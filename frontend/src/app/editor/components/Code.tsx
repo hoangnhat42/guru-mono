@@ -1,5 +1,7 @@
 import Editor from "@monaco-editor/react";
+import type { OnMount } from "@monaco-editor/react";
 import { File } from "../utils/FileManager";
+import { useTheme } from "../../../components/theme-provider";
 
 interface CodeProps {
   selectedFile: File | undefined;
@@ -7,7 +9,17 @@ interface CodeProps {
 }
 
 export const Code = ({ selectedFile, onChange }: CodeProps) => {
-  const handleEditorDidMount = (editor: any, monaco: any) => {
+  const { theme } = useTheme();
+
+  const resolvedTheme =
+    theme === "system"
+      ? typeof window !== "undefined" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+      : theme;
+
+  const handleEditorDidMount: OnMount = (editor, monaco) => {
     monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
       noSemanticValidation: true,
       noSyntaxValidation: true,
@@ -32,7 +44,7 @@ export const Code = ({ selectedFile, onChange }: CodeProps) => {
       validate: false,
     });
 
-    monaco.editor.defineTheme("no-errors", {
+    monaco.editor.defineTheme("no-errors-dark", {
       base: "vs-dark",
       inherit: true,
       rules: [],
@@ -49,15 +61,36 @@ export const Code = ({ selectedFile, onChange }: CodeProps) => {
       },
     });
 
-    monaco.editor.setTheme("no-errors");
+    monaco.editor.defineTheme("no-errors-light", {
+      base: "vs",
+      inherit: true,
+      rules: [],
+      colors: {
+        "editorError.foreground": "#00000000",
+        "editorError.background": "#00000000",
+        "editorWarning.foreground": "#00000000",
+        "editorWarning.background": "#00000000",
+        "editorInfo.foreground": "#00000000",
+        "editorInfo.background": "#00000000",
+        "editorSquiggles.error": "#00000000",
+        "editorSquiggles.warning": "#00000000",
+        "editorSquiggles.info": "#00000000",
+      },
+    });
+
+    monaco.editor.setTheme(
+      resolvedTheme === "dark" ? "no-errors-dark" : "no-errors-light"
+    );
   };
 
   if (!selectedFile) {
     return (
-      <div className="flex-1 bg-gray-900 flex items-center justify-center p-4">
+      <div className="flex-1 bg-white dark:bg-gray-900 flex items-center justify-center p-4">
         <div className="text-center">
-          <div className="text-gray-400 text-lg mb-2">No file selected</div>
-          <div className="text-gray-500 text-sm">
+          <div className="text-gray-800 dark:text-gray-200 text-lg mb-2">
+            No file selected
+          </div>
+          <div className="text-gray-500 dark:text-gray-500 text-sm">
             Select a file from the sidebar to start editing
           </div>
         </div>
@@ -73,12 +106,12 @@ export const Code = ({ selectedFile, onChange }: CodeProps) => {
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex-1 p-2">
-        <div className="w-full h-full rounded-lg overflow-hidden border border-gray-700/50">
+        <div className="w-full h-full rounded-lg overflow-hidden border border-neutral-200 dark:border-gray-700/50 bg-white dark:bg-transparent">
           <Editor
             height="100%"
             language={language}
             value={selectedFile.content}
-            theme="no-errors"
+            theme={resolvedTheme === "dark" ? "no-errors-dark" : "no-errors-light"}
             onChange={onChange}
             onMount={handleEditorDidMount}
             options={{

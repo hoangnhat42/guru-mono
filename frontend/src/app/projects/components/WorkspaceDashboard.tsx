@@ -489,12 +489,14 @@ export const WorkspaceDashboard = ({
           src="/logo-no-text-light.png"
           alt="Assistant Avatar"
         />
-        <span className="text-sm font-medium text-white/90">Assistant</span>
+        <span className="text-sm font-medium text-gray-900 dark:text-white/90">
+          Assistant
+        </span>
       </div>
-      <div className="rounded-xl px-4 py-3 text-sm leading-relaxed bg-gray-700/60 backdrop-blur-md border border-gray-600/40 text-gray-100 w-full shadow-sm relative">
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-600/10 via-transparent to-gray-700/10 rounded-xl" />
+      <div className="rounded-xl px-4 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-700/60 backdrop-blur-md border border-neutral-200 dark:border-gray-600/40 text-gray-900 dark:text-gray-100 w-full shadow-sm relative">
+        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-600/10 via-transparent to-neutral-900/5 dark:to-gray-700/10 rounded-xl" />
         <div className="relative z-10">
-          <div className="prose prose-sm prose-invert max-w-none [&_h2]:text-white [&_h3]:text-white [&_h4]:text-white [&_strong]:text-white">
+          <div className="prose prose-sm max-w-none dark:prose-invert dark:[&_h2]:text-white dark:[&_h3]:text-white dark:[&_h4]:text-white dark:[&_strong]:text-white">
             <p className="mb-2">
               👋 Welcome to your Next.js project! I'm here to help you build,
               modify, and deploy your application.
@@ -518,14 +520,14 @@ export const WorkspaceDashboard = ({
   );
 
   return (
-    <div className="flex h-screen bg-black text-white relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-gray-900/50 via-black to-black" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-white/5 via-transparent to-transparent" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent" />
+    <div className="flex h-screen bg-background text-foreground relative overflow-hidden">
+      <div className="absolute inset-0 bg-linear-to-br from-neutral-200/60 via-background to-background dark:from-gray-900/50 dark:via-black dark:to-black" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,var(--tw-gradient-stops))] from-black/5 via-transparent to-transparent dark:from-white/5" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,var(--tw-gradient-stops))] from-blue-500/10 via-transparent to-transparent dark:from-blue-900/10" />
 
       <div className="flex flex-col w-full relative z-10">
-        <div className="h-14 bg-black/70 backdrop-blur-xl border-b border-gray-800/50 flex items-center justify-between px-4 relative">
-          <div className="absolute inset-0 bg-gradient-to-r from-gray-700/5 via-transparent to-gray-700/5" />
+        <div className="h-14 bg-white/70 dark:bg-black/70 backdrop-blur-xl border-b border-neutral-200 dark:border-gray-800/50 flex items-center justify-between px-4 relative">
+          <div className="absolute inset-0 bg-linear-to-r from-neutral-900/5 dark:from-gray-700/5 via-transparent to-neutral-900/5 dark:to-gray-700/5" />
 
           <div className="flex items-center gap-3 relative z-10">
 
@@ -548,16 +550,18 @@ export const WorkspaceDashboard = ({
 
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="flex items-center gap-2 text-white/70 hover:text-white transition-colors group"
+              className="flex items-center gap-2 text-gray-600 hover:text-gray-900 dark:text-white/70 dark:hover:text-white transition-colors group"
             >
-              <div className="w-7 h-7 bg-gray-800/60 backdrop-blur-sm border border-gray-700/50 rounded-lg flex items-center justify-center group-hover:bg-gray-700/60 group-hover:border-gray-600/50 transition-all shadow-sm">
+              <div className="w-7 h-7 bg-neutral-100/80 dark:bg-gray-800/60 backdrop-blur-sm border border-neutral-200 dark:border-gray-700/50 rounded-lg flex items-center justify-center group-hover:bg-neutral-200/70 dark:group-hover:bg-gray-700/60 group-hover:border-neutral-300 dark:group-hover:border-gray-600/50 transition-all shadow-sm">
                 <Layers className="w-3.5 h-3.5" />
               </div>
               <div className="hidden sm:flex flex-col">
                 <span className="text-sm font-medium">
                   {containerId.slice(0, 8)}
                 </span>
-                <span className="text-xs text-white/50">Next.js Project</span>
+                <span className="text-xs text-gray-500 dark:text-white/50">
+                  Next.js Project
+                </span>
               </div>
               {sidebarOpen ? (
                 <ChevronLeft className="w-4 h-4" />
@@ -567,16 +571,16 @@ export const WorkspaceDashboard = ({
             </button>
           </div>
 
-          <div className="hidden md:flex items-center gap-2 text-sm text-white/60 relative z-10">
+          <div className="hidden md:flex items-center gap-2 text-sm text-gray-500 dark:text-white/60 relative z-10">
             <Link
               href="/"
-              className="hover:text-white transition-colors flex items-center gap-1"
+              className="hover:text-gray-900 dark:hover:text-white transition-colors flex items-center gap-1"
             >
               <Home className="w-3.5 h-3.5" />
               <span>Projects</span>
             </Link>
             <span>/</span>
-            <span className="text-white font-medium">
+            <span className="text-gray-900 dark:text-white font-medium">
               {containerId.slice(0, 8)}
             </span>
           </div>
@@ -585,7 +589,7 @@ export const WorkspaceDashboard = ({
             {viewMode === "preview" && (
               <button
                 onClick={() => setIsDesktopView(!isDesktopView)}
-                className="p-1.5 text-white/60 hover:text-white hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
+                className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
                 title={
                   isDesktopView
                     ? "Switch to mobile view"
@@ -600,12 +604,12 @@ export const WorkspaceDashboard = ({
               </button>
             )}
 
-            <div className="flex items-center gap-0.5 bg-gray-800/40 backdrop-blur-md rounded-lg p-0.5 border border-gray-700/40">
+            <div className="flex items-center gap-0.5 bg-white/70 dark:bg-gray-800/40 backdrop-blur-md rounded-lg p-0.5 border border-neutral-200 dark:border-gray-700/40">
               <button
                 onClick={() => setViewMode("preview")}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "preview"
-                  ? "bg-white/10 text-white shadow-sm backdrop-blur-sm"
-                  : "text-white/60 hover:text-white/80 hover:bg-white/5"
+                  ? "bg-neutral-100/80 text-gray-900 dark:bg-white/10 dark:text-white shadow-sm backdrop-blur-sm"
+                  : "text-gray-600 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white/80 dark:hover:bg-white/5"
                   }`}
               >
                 <Eye className="w-3.5 h-3.5" />
@@ -614,8 +618,8 @@ export const WorkspaceDashboard = ({
               <button
                 onClick={() => setViewMode("editor")}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "editor"
-                  ? "bg-white/10 text-white shadow-sm backdrop-blur-sm"
-                  : "text-white/60 hover:text-white/80 hover:bg-white/5"
+                  ? "bg-neutral-100/80 text-gray-900 dark:bg-white/10 dark:text-white shadow-sm backdrop-blur-sm"
+                  : "text-gray-600 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white/80 dark:hover:bg-white/5"
                   }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
@@ -627,7 +631,7 @@ export const WorkspaceDashboard = ({
 
             <button
               onClick={handleRefresh}
-              className="p-1.5 text-white/60 hover:text-white hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
+              className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
               disabled={!containerUrl}
               title="Refresh preview"
             >
@@ -636,7 +640,7 @@ export const WorkspaceDashboard = ({
 
             <button
               onClick={handleExternalLink}
-              className="p-1.5 text-white/60 hover:text-white hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
+              className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
               disabled={!containerUrl}
               title="Open in new tab"
             >
@@ -648,11 +652,11 @@ export const WorkspaceDashboard = ({
             <button
               onClick={handleExportCode}
               disabled={isExporting}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-800/40 hover:bg-gray-700/50 disabled:bg-gray-800/20 text-white/90 hover:text-white disabled:text-white/50 rounded-md text-xs font-medium transition-all border border-gray-700/40 hover:border-gray-600/50 backdrop-blur-md shadow-sm"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white/70 hover:bg-neutral-100/70 disabled:bg-white/40 dark:bg-gray-800/40 dark:hover:bg-gray-700/50 dark:disabled:bg-gray-800/20 text-gray-900/90 hover:text-gray-900 disabled:text-gray-500 dark:text-white/90 dark:hover:text-white dark:disabled:text-white/50 rounded-md text-xs font-medium transition-all border border-neutral-200 hover:border-neutral-300 dark:border-gray-700/40 dark:hover:border-gray-600/50 backdrop-blur-md shadow-sm"
               title="Export project as ZIP"
             >
               {isExporting ? (
-                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white/90 rounded-full animate-spin" />
+                <div className="w-3.5 h-3.5 border-2 border-gray-400/40 border-t-gray-900/70 dark:border-white/30 dark:border-t-white/90 rounded-full animate-spin" />
               ) : (
                 <Download className="w-3.5 h-3.5" />
               )}
@@ -667,12 +671,12 @@ export const WorkspaceDashboard = ({
           {sidebarOpen && (
             <div
               ref={sidebarRef}
-              className="w-80 bg-black/60 backdrop-blur-xl border-r border-gray-800/50 flex flex-col relative"
+              className="w-80 bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative"
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
             >
-              <div className="absolute inset-0 bg-gradient-to-b from-gray-700/10 via-gray-800/5 to-gray-700/10" />
+              <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
 
               {isDragOver && (
                 <div className="absolute inset-0 bg-blue-500/10 backdrop-blur-sm border-2 border-dashed border-blue-400/60 rounded-lg z-50 flex items-center justify-center">
@@ -680,19 +684,19 @@ export const WorkspaceDashboard = ({
                     <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-500/20 rounded-full mb-4">
                       <Upload className="w-8 h-8 text-blue-400" />
                     </div>
-                    <div className="text-lg font-medium text-white mb-2">
+                    <div className="text-lg font-medium text-gray-900 dark:text-white mb-2">
                       Drop files here
                     </div>
-                    <div className="text-sm text-blue-200">
+                    <div className="text-sm text-blue-700 dark:text-blue-200">
                       Images, PDFs, and documents supported
                     </div>
                   </div>
                 </div>
               )}
 
-              <div className="flex items-center gap-3 h-12 px-4 border-b border-gray-800/30 relative z-10">
-                <Terminal className="w-4 h-4 text-white/70" />
-                <span className="text-sm font-medium text-white/90">
+              <div className="flex items-center gap-3 h-12 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
+                <Terminal className="w-4 h-4 text-gray-600 dark:text-white/70" />
+                <span className="text-sm font-medium text-gray-900 dark:text-white/90">
                   AI Assistant
                 </span>
               </div>
@@ -713,10 +717,12 @@ export const WorkspaceDashboard = ({
                   {isLoading && !streamingMessageId && (
                     <div className="flex items-start">
                       <div className="flex items-center gap-2 mb-2">
-                        <div className="w-4 h-4 bg-gradient-to-br from-blue-500 to-purple-500 rounded" />
-                        <span className="text-sm font-medium">Assistant</span>
+                        <div className="w-4 h-4 bg-linear-to-br from-blue-500 to-purple-500 rounded" />
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">
+                          Assistant
+                        </span>
                       </div>
-                      <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-gray-800/60 backdrop-blur-md text-gray-100 ml-2 border border-gray-700/40 shadow-sm">
+                      <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-800/60 backdrop-blur-md text-gray-900 dark:text-gray-100 ml-2 border border-neutral-200 dark:border-gray-700/40 shadow-sm">
                         <div className="flex items-center gap-2">
                           <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
                           <span>Thinking...</span>
@@ -728,7 +734,7 @@ export const WorkspaceDashboard = ({
                 </div>
               </div>
 
-              <div className="border-t border-gray-800/30 relative z-10">
+              <div className="border-t border-neutral-200 dark:border-gray-800/30 relative z-10">
                 <ChatInput
                   inputValue={inputValue}
                   setInputValue={setInputValue}
@@ -743,12 +749,12 @@ export const WorkspaceDashboard = ({
             </div>
           )}
 
-          <div className="flex-1 bg-black relative">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,_rgba(148,163,184,0.15)_1px,_transparent_0)] bg-[length:32px_32px] opacity-5" />
+          <div className="flex-1 bg-background relative">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.15)_1px,transparent_0)] bg-size-[32px_32px] opacity-[0.12] dark:opacity-5" />
 
             {viewMode === "preview" ? (
               <div className="h-full p-6 relative z-10">
-                <div className="h-full bg-gray-900/40 backdrop-blur-sm rounded-xl border border-gray-800/40 overflow-hidden shadow-2xl shadow-black/20">
+                <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20">
                   <LivePreview
                     containerId={containerId}
                     isDesktopView={isDesktopView}

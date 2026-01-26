@@ -45,11 +45,13 @@ export const LivePreview = ({
 
   if (isLoading) {
     return (
-      <div className="w-full h-full bg-gray-800/60 backdrop-blur-sm rounded-lg border border-gray-700/40 flex items-center justify-center relative">
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-700/10 via-transparent to-gray-600/10 rounded-lg" />
+      <div className="w-full h-full bg-white/70 dark:bg-gray-800/60 backdrop-blur-sm rounded-lg border border-neutral-200 dark:border-gray-700/40 flex items-center justify-center relative">
+        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-600/10 rounded-lg" />
         <div className="flex flex-col items-center gap-4 relative z-10">
           <div className="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-          <span className="text-white/70 font-medium">Loading preview...</span>
+          <span className="text-gray-600 dark:text-white/70 font-medium">
+            Loading preview...
+          </span>
         </div>
       </div>
     );
@@ -57,13 +59,13 @@ export const LivePreview = ({
 
   if (error) {
     return (
-      <div className="w-full h-full bg-gray-800/60 backdrop-blur-sm rounded-lg border border-gray-700/40 flex items-center justify-center relative">
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-700/10 via-transparent to-gray-600/10 rounded-lg" />
+      <div className="w-full h-full bg-white/70 dark:bg-gray-800/60 backdrop-blur-sm rounded-lg border border-neutral-200 dark:border-gray-700/40 flex items-center justify-center relative">
+        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-600/10 rounded-lg" />
         <div className="text-center relative z-10">
           <div className="text-red-400 text-lg font-semibold mb-2">
             Preview Error
           </div>
-          <div className="text-white/60">{error}</div>
+          <div className="text-gray-600 dark:text-white/60">{error}</div>
         </div>
       </div>
     );
@@ -71,10 +73,12 @@ export const LivePreview = ({
 
   if (!container) {
     return (
-      <div className="w-full h-full bg-gray-800/60 backdrop-blur-sm rounded-lg border border-gray-700/40 flex items-center justify-center relative">
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-700/10 via-transparent to-gray-600/10 rounded-lg" />
+      <div className="w-full h-full bg-white/70 dark:bg-gray-800/60 backdrop-blur-sm rounded-lg border border-neutral-200 dark:border-gray-700/40 flex items-center justify-center relative">
+        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-600/10 rounded-lg" />
         <div className="text-center relative z-10">
-          <div className="text-white/60 text-lg">Container not found</div>
+          <div className="text-gray-600 dark:text-white/60 text-lg">
+            Container not found
+          </div>
         </div>
       </div>
     );
@@ -82,12 +86,12 @@ export const LivePreview = ({
 
   if (container.status !== "running" || !container.url) {
     return (
-      <div className="w-full h-full bg-gray-800/60 backdrop-blur-sm rounded-lg border border-gray-700/40 flex items-center justify-center relative">
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-700/10 via-transparent to-gray-600/10 rounded-lg" />
+      <div className="w-full h-full bg-white/70 dark:bg-gray-800/60 backdrop-blur-sm rounded-lg border border-neutral-200 dark:border-gray-700/40 flex items-center justify-center relative">
+        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-600/10 rounded-lg" />
         <div className="text-center max-w-md relative z-10">
-          <div className="w-16 h-16 bg-gray-700/60 backdrop-blur-sm rounded-full mx-auto mb-6 flex items-center justify-center border border-gray-600/40 shadow-sm">
+          <div className="w-16 h-16 bg-neutral-100 dark:bg-gray-700/60 backdrop-blur-sm rounded-full mx-auto mb-6 flex items-center justify-center border border-neutral-200 dark:border-gray-600/40 shadow-sm">
             <svg
-              className="w-8 h-8 text-white/50"
+              className="w-8 h-8 text-gray-500 dark:text-white/50"
               fill="currentColor"
               viewBox="0 0 20 20"
             >
@@ -98,13 +102,13 @@ export const LivePreview = ({
               />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold text-white mb-4">
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">
             Container Not Running
           </h1>
-          <p className="text-white/60 mb-6">
+          <p className="text-gray-600 dark:text-white/60 mb-6">
             Start the container to see the live preview
           </p>
-          <div className="text-sm text-white/40 bg-gray-700/40 backdrop-blur-sm px-3 py-2 rounded-lg border border-gray-600/40">
+          <div className="text-sm text-gray-600 dark:text-white/40 bg-white/60 dark:bg-gray-700/40 backdrop-blur-sm px-3 py-2 rounded-lg border border-neutral-200 dark:border-gray-600/40">
             Status: <span className="font-mono">{container.status}</span>
           </div>
         </div>
@@ -114,7 +118,7 @@ export const LivePreview = ({
 
   const previewContainer = (
     <div className="w-full h-full bg-white rounded-lg border border-zinc-300/20 overflow-hidden shadow-2xl relative">
-      <div className="absolute inset-0 bg-gradient-to-br from-white/5 via-transparent to-white/2" />
+      <div className="absolute inset-0 bg-linear-to-br from-white/5 via-transparent to-white/2" />
       <div className="bg-zinc-100/20 backdrop-blur-sm border-b border-zinc-300/20 px-4 py-3 flex items-center justify-between relative z-10">
         <div className="flex items-center gap-2">
           <div className="w-3 h-3 bg-red-500 rounded-full shadow-sm"></div>
@@ -143,18 +147,18 @@ export const LivePreview = ({
   }
 
   return (
-    <div className="w-full h-full bg-zinc-900/20 flex items-center justify-center p-6">
+    <div className="w-full h-full bg-neutral-100/70 dark:bg-zinc-900/20 flex items-center justify-center p-6">
       <div
-        className="bg-gray-800 rounded-[2.5rem] p-3 shadow-2xl border border-gray-700/50 relative"
+        className="bg-white dark:bg-gray-800 rounded-[2.5rem] p-3 shadow-2xl border border-neutral-200 dark:border-gray-700/50 relative"
         style={{
           width: "320px",
           height: "680px",
           maxHeight: "calc(100vh - 140px)",
         }}
       >
-        <div className="absolute inset-0 bg-gradient-to-br from-gray-600/10 via-transparent to-gray-700/10 rounded-[2.5rem]" />
+        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-600/10 via-transparent to-neutral-900/5 dark:to-gray-700/10 rounded-[2.5rem]" />
         <div className="w-full h-full bg-transparent rounded-[1.8rem] overflow-hidden relative z-10">
-          <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-28 h-5 bg-gray-800 rounded-b-2xl z-10"></div>
+          <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-28 h-5 bg-white dark:bg-gray-800 rounded-b-2xl z-10"></div>
 
           <div className="w-full h-full">
             <iframe

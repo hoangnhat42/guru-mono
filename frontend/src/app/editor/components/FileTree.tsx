@@ -59,14 +59,16 @@ const FileDiv = ({
 
   return (
     <div
-      className={`flex items-center cursor-pointer hover:bg-neutral-800 ${
-        isSelected ? "bg-neutral-800" : "bg-transparent"
+      className={`flex items-center cursor-pointer transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
+        isSelected ? "bg-neutral-100 dark:bg-neutral-800" : "bg-transparent"
       }`}
       style={{ paddingLeft: `${depth * 16}px` }}
       onClick={onClick}
     >
       <FileIcon name={icon} extension={file.name.split(".").pop() || ""} />
-      <span className="ml-1">{file.name}</span>
+      <span className="ml-1 text-neutral-800 dark:text-neutral-200">
+        {file.name}
+      </span>
     </div>
   );
 };
