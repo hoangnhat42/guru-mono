@@ -50,15 +50,15 @@ const parseSpecialTags = (
   let currentIndex = 0;
 
   const patterns = {
-    write: /<dec-write\s+(?:path|file_path)="([^"]+)">([\s\S]*?)<\/dec-write>/g,
-    rename: /<dec-rename\s+from="([^"]+)"\s+to="([^"]+)"\s*\/>/g,
-    delete: /<dec-delete\s+(?:path|file_path)="([^"]+)"\s*\/>/g,
+    write: /<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*?)<\/guru-write>/g,
+    rename: /<guru-rename\s+from="([^"]+)"\s+to="([^"]+)"\s*\/>/g,
+    delete: /<guru-delete\s+(?:path|file_path)="([^"]+)"\s*\/>/g,
     dependency:
-      /<dec-add-dependency(?:\s+name="([^"]+)"(?:\s+version="([^"]+)")?)?>(.*?)<\/dec-add-dependency>/g,
-    code: /<dec-code>([\s\S]*?)<\/dec-code>/g,
-    thinking: /<dec-thinking>([\s\S]*?)<\/dec-thinking>/g,
-    error: /<dec-error>([\s\S]*?)<\/dec-error>/g,
-    success: /<dec-success>([\s\S]*?)<\/dec-success>/g,
+      /<guru-add-dependency(?:\s+name="([^"]+)"(?:\s+version="([^"]+)")?)?>(.*?)<\/guru-add-dependency>/g,
+    code: /<guru-code>([\s\S]*?)<\/guru-code>/g,
+    thinking: /<guru-thinking>([\s\S]*?)<\/guru-thinking>/g,
+    error: /<guru-error>([\s\S]*?)<\/guru-error>/g,
+    success: /<guru-success>([\s\S]*?)<\/guru-success>/g,
     responseFormat: /<response_format>([\s\S]*?)<\/response_format>/g,
     userMessage: /<user_message>([\s\S]*?)<\/user_message>/g,
     aiMessage: /<ai_message>([\s\S]*?)<\/ai_message>/g,
@@ -102,8 +102,7 @@ const parseSpecialTags = (
       switch (type) {
         case "write":
           console.log(
-            `[FILE OP] Writing file: ${match[1]} (${
-              match[2].trim().length
+            `[FILE OP] Writing file: ${match[1]} (${match[2].trim().length
             } chars)`
           );
           response = await fetch(
@@ -153,8 +152,7 @@ const parseSpecialTags = (
           const packageName = match[1] || match[3]?.trim();
           const version = match[2];
           console.log(
-            `[FILE OP] Installing dependency: ${packageName} ${
-              version ? `@${version}` : ""
+            `[FILE OP] Installing dependency: ${packageName} ${version ? `@${version}` : ""
             }`
           );
           response = await fetch(
@@ -246,7 +244,7 @@ const parseSpecialTags = (
 
   if (currentIndex < content.length) {
     let remainingContent = content.slice(currentIndex);
-    remainingContent = remainingContent.replace(/<\/dec-code>/g, "");
+    remainingContent = remainingContent.replace(/<\/guru-code>/g, "");
 
     if (remainingContent.trim()) {
       components.push(
@@ -551,7 +549,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   };
 
   const hasSpecialTags =
-    /<dec-|<response_format|<user_message|<ai_message|<examples|<guidelines|<console-logs|<useful-context|<current-route|<instructions-reminder|<last-diff/.test(
+    /<guru-|<response_format|<user_message|<ai_message|<examples|<guidelines|<console-logs|<useful-context|<current-route|<instructions-reminder|<last-diff/.test(
       message.content
     );
 
@@ -576,15 +574,14 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
   return (
     <div
-      className={`flex flex-col ${
-        message.role === "user" ? "items-end" : "items-start"
-      }`}
+      className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"
+        }`}
     >
       {message.role === "assistant" && (
         <div className="flex items-center gap-2 mb-2 w-full">
           <img
             className="w-4 h-4 rounded"
-            src="/december-logo.png"
+            src="/logo-no-text-light.png"
             alt="Assistant Avatar"
           />
           <span className="text-sm font-medium text-white/90">Assistant</span>
@@ -595,11 +592,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       )}
 
       <div
-        className={`rounded-xl px-4 py-3 text-sm leading-relaxed backdrop-blur-md border shadow-sm relative ${
-          message.role === "user"
-            ? "bg-blue-600/20 border-blue-500/30 text-white ml-8 max-w-[85%]"
-            : "bg-gray-700/60 border-gray-600/40 text-gray-100 w-full"
-        }`}
+        className={`rounded-xl px-4 py-3 text-sm leading-relaxed backdrop-blur-md border shadow-sm relative ${message.role === "user"
+          ? "bg-blue-600/20 border-blue-500/30 text-white ml-8 max-w-[85%]"
+          : "bg-gray-700/60 border-gray-600/40 text-gray-100 w-full"
+          }`}
       >
         {message.role === "assistant" && (
           <div className="absolute inset-0 bg-gradient-to-br from-gray-600/10 via-transparent to-gray-700/10 rounded-xl" />
@@ -653,10 +649,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                     message.id,
                     false
                   ) || (
-                    <div className="prose prose-sm prose-invert max-w-none [&_h2]:text-white [&_h3]:text-white [&_h4]:text-white [&_strong]:text-white">
-                      {formatMessageContent(message.content)}
-                    </div>
-                  )}
+                      <div className="prose prose-sm prose-invert max-w-none [&_h2]:text-white [&_h3]:text-white [&_h4]:text-white [&_strong]:text-white">
+                        {formatMessageContent(message.content)}
+                      </div>
+                    )}
                 </>
               ) : (
                 <div className="prose prose-sm prose-invert max-w-none [&_h2]:text-white [&_h3]:text-white [&_h4]:text-white [&_strong]:text-white [&_code]:bg-gray-600/60 [&_code]:text-gray-200 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-gray-500/30">

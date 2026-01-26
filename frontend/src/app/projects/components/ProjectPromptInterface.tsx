@@ -55,7 +55,7 @@ export const ProjectPromptInterface = () => {
       <div className="text-center mb-10">
         <h1
           style={{ fontFamily: "Suisse" }}
-          className="text-2xl font-semibold mb-6 bg-gradient-to-r from-white via-gray-100 to-gray-300 bg-clip-text text-transparent"
+          className="text-2xl font-semibold mb-6 bg-gradient-to-r from-gray-900 via-gray-700 to-gray-500 dark:from-white dark:via-gray-100 dark:to-gray-300 bg-clip-text text-transparent"
         >
           What do you want to build?
         </h1>
@@ -64,7 +64,7 @@ export const ProjectPromptInterface = () => {
       <div className="group/form-container content-center relative mx-auto w-full max-w-5xl mb-16">
         <div className="relative z-10 flex w-full flex-col">
           <div className="rounded-b-xl">
-            <form className="focus-within:border-gray-500/60 bg-gray-900/30 border-gray-700/30 relative rounded-2xl border shadow-[0_8px_32px_rgba(0,0,0,0.12)] transition-all duration-300 backdrop-blur-xl bg-gradient-to-br from-white/[0.08] to-white/[0.02]">
+            <form className="focus-within:border-gray-500/60 bg-white dark:bg-gray-900/30 border-gray-200 dark:border-gray-700/30 relative rounded-2xl border shadow-[0_8px_32px_rgba(0,0,0,0.12)] transition-all duration-300 backdrop-blur-xl bg-gradient-to-br from-gray-50/50 to-white/50 dark:from-white/[0.08] dark:to-white/[0.02]">
               <div className="relative z-10 grid min-h-0 rounded-2xl">
                 <label className="sr-only" htmlFor="chat-main-textarea">
                   Chat Input
@@ -72,13 +72,13 @@ export const ProjectPromptInterface = () => {
                 <textarea
                   id="chat-main-textarea"
                   name="content"
-                  placeholder="Ask December to build..."
+                  placeholder="Ask Guru to build..."
                   spellCheck="false"
                   value={promptInput}
                   onChange={(e) => setPromptInput(e.target.value)}
                   onKeyDown={handlePromptKeyDown}
                   disabled={isCreatingFromPrompt}
-                  className="resize-none overflow-auto w-full flex-1 bg-transparent p-4 text-sm outline-none ring-0 placeholder:text-gray-400 text-white disabled:opacity-50"
+                  className="resize-none overflow-auto w-full flex-1 bg-transparent p-4 text-sm outline-none ring-0 placeholder:text-gray-400 text-gray-900 dark:text-white disabled:opacity-50"
                   style={{
                     height: "54px",
                     minHeight: "54px",
@@ -90,7 +90,7 @@ export const ProjectPromptInterface = () => {
                     <button
                       onClick={handlePromptSubmit}
                       disabled={!promptInput.trim() || isCreatingFromPrompt}
-                      className="flex items-center justify-center w-9 h-9 bg-white/90 text-black hover:bg-white disabled:bg-gray-600/50 disabled:text-gray-400 rounded-lg transition-all duration-300 shadow-lg hover:shadow-xl disabled:cursor-not-allowed cursor-pointer backdrop-blur-sm"
+                      className="flex items-center justify-center w-9 h-9 bg-gray-900 hover:bg-black dark:bg-white/90 dark:text-black dark:hover:bg-white text-white disabled:bg-gray-200 disabled:text-gray-400 dark:disabled:bg-gray-600/50 dark:disabled:text-gray-400 rounded-lg transition-all duration-300 shadow-lg hover:shadow-xl disabled:cursor-not-allowed cursor-pointer backdrop-blur-sm"
                       type="submit"
                     >
                       {isCreatingFromPrompt ? (

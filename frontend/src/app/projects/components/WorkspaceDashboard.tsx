@@ -486,7 +486,7 @@ export const WorkspaceDashboard = ({
       <div className="flex items-center gap-2 mb-2">
         <img
           className="w-4 h-4 rounded"
-          src="/december-logo.png"
+          src="/logo-no-text-light.png"
           alt="Assistant Avatar"
         />
         <span className="text-sm font-medium text-white/90">Assistant</span>
@@ -528,16 +528,20 @@ export const WorkspaceDashboard = ({
           <div className="absolute inset-0 bg-gradient-to-r from-gray-700/5 via-transparent to-gray-700/5" />
 
           <div className="flex items-center gap-3 relative z-10">
+
             <Link
               href="/"
-              className="flex items-center gap-3 text-white/90 hover:text-white transition-colors group"
             >
-              <span
-                className="text-lg bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent"
-                style={{ fontFamily: "XSpace, monospace" }}
-              >
-                DECEMBER
-              </span>
+              <img
+                src='/guru-text.png'
+                alt='Guru'
+                className='transition-all duration-300 cursor-pointer'
+                style={{
+                  objectFit: 'contain',
+                  width: '100px',
+                  height: '40px',
+                }}
+              />
             </Link>
 
             <div className="h-6 w-px bg-gray-700/50 mx-2" />
@@ -599,22 +603,20 @@ export const WorkspaceDashboard = ({
             <div className="flex items-center gap-0.5 bg-gray-800/40 backdrop-blur-md rounded-lg p-0.5 border border-gray-700/40">
               <button
                 onClick={() => setViewMode("preview")}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  viewMode === "preview"
-                    ? "bg-white/10 text-white shadow-sm backdrop-blur-sm"
-                    : "text-white/60 hover:text-white/80 hover:bg-white/5"
-                }`}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "preview"
+                  ? "bg-white/10 text-white shadow-sm backdrop-blur-sm"
+                  : "text-white/60 hover:text-white/80 hover:bg-white/5"
+                  }`}
               >
                 <Eye className="w-3.5 h-3.5" />
                 Preview
               </button>
               <button
                 onClick={() => setViewMode("editor")}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  viewMode === "editor"
-                    ? "bg-white/10 text-white shadow-sm backdrop-blur-sm"
-                    : "text-white/60 hover:text-white/80 hover:bg-white/5"
-                }`}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "editor"
+                  ? "bg-white/10 text-white shadow-sm backdrop-blur-sm"
+                  : "text-white/60 hover:text-white/80 hover:bg-white/5"
+                  }`}
               >
                 <Code2 className="w-3.5 h-3.5" />
                 Code
@@ -657,18 +659,7 @@ export const WorkspaceDashboard = ({
               <span className="hidden sm:inline">Export</span>
             </button>
 
-            <button
-              onClick={() =>
-                toast("This feature is coming soon!", {
-                  icon: "🙌",
-                  duration: 1000,
-                })
-              }
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white text-black hover:bg-gray-100 rounded-md text-xs font-medium transition-all shadow-sm hover:shadow-lg"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Deploy</span>
-            </button>
+
           </div>
         </div>
 

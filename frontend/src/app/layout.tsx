@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "react-hot-toast";
+import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -14,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "December - Your Personal Full Stack Engineer",
+  title: "GURU",
   description:
     "Idea to app in seconds, with your personal full stack engineer. Build, deploy, and manage containerized applications with AI assistance.",
   keywords: [
@@ -26,11 +27,11 @@ export const metadata: Metadata = {
     "deployment",
     "coding assistant",
   ],
-  authors: [{ name: "December" }],
-  creator: "December",
-  publisher: "December",
+  authors: [{ name: "GURU" }],
+  creator: "GURU",
+  publisher: "GURU",
   openGraph: {
-    title: "December - Your Personal Full Stack Engineer",
+    title: "GURU",
     description:
       "Idea to app in seconds, with your personal full stack engineer",
     type: "website",
@@ -38,7 +39,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "December - Your Personal Full Stack Engineer",
+    title: "GURU",
     description:
       "Idea to app in seconds, with your personal full stack engineer",
   },
@@ -60,17 +61,22 @@ export default function RootLayout({
         suppressHydrationWarning={true}
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <Toaster
-          position="top-right"
-          toastOptions={{
-            className: "bg-gray-800 text-white",
-            style: {
-              fontFamily: "var(--font-geist-sans)",
-              fontSize: "14px",
-            },
-          }}
-        />
-        {children}
+        <ThemeProvider
+          defaultTheme="system"
+          storageKey="ui-theme"
+        >
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              className: "bg-gray-800 text-white",
+              style: {
+                fontFamily: "var(--font-geist-sans)",
+                fontSize: "14px",
+              },
+            }}
+          />
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   );

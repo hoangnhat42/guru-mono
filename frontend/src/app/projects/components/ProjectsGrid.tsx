@@ -100,8 +100,8 @@ export const ProjectsGrid = () => {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-white/20 border-t-white/60 rounded-full animate-spin" />
-          <span className="text-white/70 font-medium">Loading projects...</span>
+          <div className="w-8 h-8 border-2 border-gray-200 dark:border-white/20 border-t-blue-500 dark:border-t-white/60 rounded-full animate-spin" />
+          <span className="text-gray-500 dark:text-white/70 font-medium">Loading projects...</span>
         </div>
       </div>
     );
@@ -130,9 +130,9 @@ export const ProjectsGrid = () => {
     return (
       <div className="text-center py-16">
         <div className="max-w-md mx-auto">
-          <div className="w-16 h-16 bg-white/5 backdrop-blur-sm rounded-2xl border border-white/10 flex items-center justify-center mx-auto mb-6">
+          <div className="w-16 h-16 bg-gray-50 dark:bg-white/5 backdrop-blur-sm rounded-2xl border border-gray-200 dark:border-white/10 flex items-center justify-center mx-auto mb-6">
             <svg
-              className="w-8 h-8 text-white/50"
+              className="w-8 h-8 text-gray-400 dark:text-white/50"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -145,16 +145,16 @@ export const ProjectsGrid = () => {
               />
             </svg>
           </div>
-          <h3 className="text-xl font-semibold text-white mb-3">
+          <h3 className="text-xl font-semibold text-foreground mb-3">
             No projects yet
           </h3>
-          <p className="text-gray-400 mb-6">
+          <p className="text-gray-500 dark:text-gray-400 mb-6">
             Use the prompt above to create your first project with AI
             assistance.
           </p>
           <button
             onClick={handleProjectCreated}
-            className="px-6 py-3 bg-white/10 hover:bg-white/15 text-white border border-white/20 hover:border-white/30 rounded-lg transition-all duration-200 font-medium backdrop-blur-sm cursor-pointer"
+            className="px-6 py-3 bg-gray-900 hover:bg-gray-800 dark:bg-white/10 dark:hover:bg-white/15 text-white border border-transparent dark:border-white/20 dark:hover:border-white/30 rounded-lg transition-all duration-200 font-medium backdrop-blur-sm cursor-pointer"
           >
             Create Your First Project
           </button>
@@ -168,7 +168,7 @@ export const ProjectsGrid = () => {
       {containers.map((container) => (
         <div
           key={container.id}
-          className="group relative bg-gray-900/60 hover:bg-gray-800/70 border border-gray-700/50 hover:border-gray-600/70 rounded-lg p-4 transition-all duration-200 backdrop-blur-sm"
+          className="group relative bg-white dark:bg-gray-900/60 hover:bg-gray-50 dark:hover:bg-gray-800/70 border border-gray-200 dark:border-gray-700/50 hover:border-gray-300 dark:hover:border-gray-600/70 rounded-lg p-4 transition-all duration-200 backdrop-blur-sm shadow-sm"
         >
           <div className="flex items-center gap-4">
             <div className="relative flex-shrink-0">
@@ -176,32 +176,30 @@ export const ProjectsGrid = () => {
                 <span className="text-white font-bold text-sm">D</span>
               </div>
               <div
-                className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-gray-900 ${
-                  container.status === "running"
-                    ? "bg-green-400"
-                    : "bg-gray-500"
-                }`}
+                className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-gray-900 ${container.status === "running"
+                  ? "bg-green-400"
+                  : "bg-gray-500"
+                  }`}
               />
             </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-3 mb-1">
-                <h3 className="text-white font-medium text-base truncate">
+                <h3 className="text-foreground font-medium text-base truncate">
                   {container.name?.replace("/", "") ||
-                    `dec-nextjs-${container.id.slice(0, 8)}`}
+                    `guru-nextjs-${container.id.slice(0, 8)}`}
                 </h3>
                 <span
-                  className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                    container.status === "running"
-                      ? "bg-green-500/20 text-green-400 border border-green-500/30"
-                      : "bg-gray-500/20 text-gray-400 border border-gray-500/30"
-                  }`}
+                  className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${container.status === "running"
+                    ? "bg-green-500/20 text-green-400 border border-green-500/30"
+                    : "bg-gray-500/20 text-gray-400 border border-gray-500/30"
+                    }`}
                 >
                   {container.status === "running" ? "Running" : "Exited"}
                 </span>
               </div>
 
-              <div className="flex items-center gap-4 text-sm text-gray-400">
+              <div className="flex items-center gap-4 text-sm text-gray-500 dark:text-gray-400">
                 <div className="flex items-center gap-1">
                   <Calendar className="w-4 h-4" />
                   <span>Created {formatDate(container.created)}</span>
@@ -304,7 +302,8 @@ export const ProjectsGrid = () => {
             </div>
           </div>
         </div>
-      ))}
-    </div>
+      ))
+      }
+    </div >
   );
 };

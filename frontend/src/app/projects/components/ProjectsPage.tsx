@@ -15,11 +15,11 @@ export const ProjectsPage = () => {
       <div className="mt-16">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-2xl font-bold text-white mb-2">
+            <h2 className="text-2xl font-bold text-foreground mb-2">
               Your Projects
             </h2>
-            <p className="text-gray-400">
-              Manage and access your December projects.
+            <p className="text-gray-500 dark:text-gray-400">
+              Manage and access your projects.
             </p>
           </div>
         </div>

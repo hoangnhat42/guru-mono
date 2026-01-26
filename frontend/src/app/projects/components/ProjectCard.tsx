@@ -75,22 +75,20 @@ export const ProjectCard = ({
           <div className="relative">
             <img
               className="w-12 h-12 rounded-lg shadow-lg"
-              src="/december-logo.png"
+              src="/logo-no-text-light.png"
               alt="Project Icon"
             />
             <div
-              className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-black shadow-lg ${
-                isRunning ? "bg-emerald-400" : "bg-gray-400"
-              }`}
+              className={`absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-black shadow-lg ${isRunning ? "bg-emerald-400" : "bg-gray-400"
+                }`}
             ></div>
           </div>
 
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2 bg-black/20 backdrop-blur-sm rounded-full px-3 py-1.5 border border-white/10">
               <div
-                className={`w-2 h-2 rounded-full ${
-                  isRunning ? "bg-emerald-400 animate-pulse" : "bg-gray-400"
-                }`}
+                className={`w-2 h-2 rounded-full ${isRunning ? "bg-emerald-400 animate-pulse" : "bg-gray-400"
+                  }`}
               ></div>
               <span className="text-xs text-white/90 font-medium">
                 {isRunning ? "Running" : "Stopped"}
@@ -143,13 +141,11 @@ export const ProjectCard = ({
             <button
               onClick={handleToggleStatus}
               disabled={isLoading}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-200 backdrop-blur-sm border ${
-                isRunning
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-200 backdrop-blur-sm border ${isRunning
                   ? "bg-red-500/10 hover:bg-red-500/20 text-red-300 border-red-500/20 hover:border-red-400/30"
                   : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/20 hover:border-emerald-400/30"
-              } ${
-                isLoading ? "opacity-50 cursor-not-allowed" : "hover:scale-105"
-              }`}
+                } ${isLoading ? "opacity-50 cursor-not-allowed" : "hover:scale-105"
+                }`}
             >
               {isLoading ? (
                 <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin"></div>

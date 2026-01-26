@@ -14,8 +14,8 @@ async function getAllAssignedPorts(): Promise<number[]> {
   const containers = await docker.listContainers({ all: true });
   const projectContainers = containers.filter(
     (container) =>
-      container.Labels?.project === "december" ||
-      container.Names?.some((name) => name.includes("dec-nextjs-"))
+      container.Labels?.project === "guru" ||
+      container.Names?.some((name) => name.includes("guru-nextjs-"))
   );
 
   return projectContainers
@@ -68,7 +68,7 @@ export async function buildImage(containerId: string): Promise<string> {
     const dockerfileContent = await getDockerfile();
     await fs.writeFile(path.join(tempDir, "Dockerfile"), dockerfileContent);
 
-    const imageName = `dec-nextjs-${containerId}`;
+    const imageName = `guru-nextjs-${containerId}`;
     console.log(`Building image: ${imageName}`);
 
     const tarStream = await docker.buildImage(
@@ -127,7 +127,7 @@ export async function createContainer(
   imageName: string,
   containerId: string
 ): Promise<{ container: Docker.Container; port: number }> {
-  const containerName = `dec-nextjs-${containerId}`;
+  const containerName = `guru-nextjs-${containerId}`;
   const assignedPort = await findAvailablePort();
 
   console.log(`Creating container: ${containerName} on port ${assignedPort}`);
@@ -140,7 +140,7 @@ export async function createContainer(
       PortBindings: { "3000/tcp": [{ HostPort: assignedPort.toString() }] },
     },
     Labels: {
-      project: "december",
+      project: "guru",
       type: "nextjs-app",
       assignedPort: assignedPort.toString(),
     },
@@ -186,8 +186,7 @@ export async function startContainer(
     return { port: assignedPort };
   } catch (error) {
     throw new Error(
-      `Failed to start container: ${
-        error instanceof Error ? error.message : "Unknown error"
+      `Failed to start container: ${error instanceof Error ? error.message : "Unknown error"
       }`
     );
   }
@@ -213,11 +212,11 @@ function getPortFromContainer(containerInfo: any): number {
 
 export async function cleanupImage(containerId: string): Promise<void> {
   try {
-    const imageName = `dec-nextjs-${containerId}`;
+    const imageName = `guru-nextjs-${containerId}`;
     const image = docker.getImage(imageName);
     await image.remove({ force: true });
     console.log(`Cleaned up failed image: ${imageName}`);
-  } catch (cleanupError) {}
+  } catch (cleanupError) { }
 }
 
 export function getContainer(containerId: string): Docker.Container {
@@ -231,15 +230,15 @@ export async function listProjectContainers(): Promise<any[]> {
 
   const projectContainers = containers.filter(
     (container) =>
-      container.Labels?.project === "december" ||
-      container.Names?.some((name) => name.includes("dec-nextjs-"))
+      container.Labels?.project === "guru" ||
+      container.Names?.some((name) => name.includes("guru-nextjs-"))
   );
 
   return projectContainers.map((container) => {
     const assignedPort = container.Labels?.assignedPort
       ? parseInt(container.Labels.assignedPort)
       : container.Ports?.find((p) => p.PrivatePort === 3000)?.PublicPort ||
-        null;
+      null;
 
     return {
       id: container.Id,
@@ -272,8 +271,7 @@ export async function stopContainer(containerId: string): Promise<void> {
     console.log(`Stopped container: ${containerId}, released port: ${port}`);
   } catch (error) {
     throw new Error(
-      `Failed to stop container: ${
-        error instanceof Error ? error.message : "Unknown error"
+      `Failed to stop container: ${error instanceof Error ? error.message : "Unknown error"
       }`
     );
   }
@@ -296,7 +294,7 @@ export async function deleteContainer(containerId: string): Promise<void> {
     console.log(`Deleted container: ${containerId}, freed port: ${port}`);
 
     const imageName = containerInfo.Config.Image;
-    if (imageName && imageName.includes("dec-nextjs-")) {
+    if (imageName && imageName.includes("guru-nextjs-")) {
       try {
         const image = docker.getImage(imageName);
         await image.remove({ force: true });
@@ -307,8 +305,7 @@ export async function deleteContainer(containerId: string): Promise<void> {
     }
   } catch (error) {
     throw new Error(
-      `Failed to delete container: ${
-        error instanceof Error ? error.message : "Unknown error"
+      `Failed to delete container: ${error instanceof Error ? error.message : "Unknown error"
       }`
     );
   }
