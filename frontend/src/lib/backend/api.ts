@@ -14,6 +14,9 @@ export interface Container {
     type: string;
   }>;
   labels: Record<string, string>;
+  description?: string;
+  category?: string;
+  projectId?: string;
 }
 
 export interface Message {
@@ -40,6 +43,7 @@ export interface ApiResponse<T> {
 
 export interface CreateContainerResponse {
   containerId: string;
+  projectId?: string;
   container: {
     id: string;
     containerId: string;
@@ -49,6 +53,13 @@ export interface CreateContainerResponse {
     createdAt: string;
     type: string;
   };
+}
+
+export interface CreateProjectOptions {
+  name: string;
+  description?: string;
+  category: string;
+  stream?: boolean;
 }
 
 export interface StartContainerResponse {
@@ -109,11 +120,96 @@ export async function getContainers(): Promise<Container[]> {
   return response.containers;
 }
 
-export async function createContainer(): Promise<CreateContainerResponse> {
+export async function createContainer(
+  options?: CreateProjectOptions
+): Promise<CreateContainerResponse> {
   const response = await fetchApi<
     { success: boolean } & CreateContainerResponse
-  >("/containers/create", { method: "POST" });
+  >("/containers/create", {
+    method: "POST",
+    body: JSON.stringify({
+      name: options?.name || "Untitled Project",
+      description: options?.description,
+      category: options?.category || "general",
+      stream: options?.stream || false,
+    }),
+  });
   return response;
+}
+
+export function createProjectStream(
+  options: CreateProjectOptions,
+  onLog: (log: string) => void,
+  onProgress: (progress: number, stage: string) => void,
+  onComplete: (data: CreateContainerResponse) => void,
+  onError: (error: string) => void
+): () => void {
+  const abortController = new AbortController();
+
+  fetch(`${API_BASE_URL}/containers/create`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      ...options,
+      stream: true,
+    }),
+    signal: abortController.signal,
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("No reader available");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const data = line.slice(6).trim();
+            if (!data) continue;
+
+            try {
+              const parsed = JSON.parse(data);
+
+              if (parsed.type === "log") {
+                onLog(parsed.message);
+              } else if (parsed.type === "progress") {
+                onProgress(parsed.progress, parsed.stage);
+              } else if (parsed.type === "complete") {
+                onComplete(parsed);
+              } else if (parsed.type === "error") {
+                onError(parsed.error);
+              }
+            } catch (e) {
+              console.error("Failed to parse SSE data:", data, e);
+            }
+          }
+        }
+      }
+    })
+    .catch((error) => {
+      if (error instanceof Error && error.name === "AbortError") {
+        return;
+      }
+      onError(error.message || "Connection error");
+    });
+
+  return () => {
+    abortController.abort();
+  };
 }
 
 export async function startContainer(

@@ -3,6 +3,7 @@ import Docker from "dockerode";
 import fs from "fs/promises";
 import path from "path";
 import { promisify } from "util";
+import http from "http";
 
 const execAsync = promisify(exec);
 const docker = new Docker();
@@ -22,7 +23,7 @@ async function getAllAssignedPorts(): Promise<number[]> {
     .map((container) => {
       const assignedPort = container.Labels?.assignedPort
         ? parseInt(container.Labels.assignedPort)
-        : container.Ports?.find((p) => p.PrivatePort === 3000)?.PublicPort;
+        : container.Ports?.find((p) => p.PrivatePort === 3001)?.PublicPort;
       return assignedPort || null;
     })
     .filter((port): port is number => port !== null);
@@ -60,7 +61,10 @@ export async function getDockerfile(): Promise<string> {
   return await fs.readFile("./src/Dockerfile", "utf-8");
 }
 
-export async function buildImage(containerId: string): Promise<string> {
+export async function buildImage(
+  containerId: string,
+  onLog?: (log: string) => void
+): Promise<string> {
   const tempDir = path.join("/tmp", `docker-app-${containerId}`);
   await fs.mkdir(tempDir, { recursive: true });
 
@@ -69,7 +73,9 @@ export async function buildImage(containerId: string): Promise<string> {
     await fs.writeFile(path.join(tempDir, "Dockerfile"), dockerfileContent);
 
     const imageName = `guru-nextjs-${containerId}`;
-    console.log(`Building image: ${imageName}`);
+    const logMessage = `Building image: ${imageName}`;
+    console.log(logMessage);
+    onLog?.(logMessage);
 
     const tarStream = await docker.buildImage(
       {
@@ -90,22 +96,40 @@ export async function buildImage(containerId: string): Promise<string> {
         tarStream,
         (err: any, res: any) => {
           if (err) {
+            const errorMsg = `Docker build failed: ${err.message}`;
             console.error("Build error:", err);
             console.error("Build output:", buildOutput);
-            reject(new Error(`Docker build failed: ${err.message}`));
+            onLog?.(`ERROR: ${errorMsg}`);
+            reject(new Error(errorMsg));
           } else {
-            console.log("Build completed successfully");
+            const successMsg = "Build completed successfully";
+            console.log(successMsg);
+            onLog?.(successMsg);
             resolve();
           }
         },
         (event: any) => {
           if (event.stream) {
+            const logLine = event.stream.trim();
             buildOutput += event.stream;
-            console.log("Build:", event.stream.trim());
+            console.log("Build:", logLine);
+            if (logLine) {
+              onLog?.(logLine);
+            }
           }
           if (event.error) {
+            const errorMsg = `ERROR: ${event.error}`;
             console.error("Build step error:", event.error);
-            buildOutput += `ERROR: ${event.error}\n`;
+            buildOutput += `${errorMsg}\n`;
+            onLog?.(errorMsg);
+          }
+          if (event.status) {
+            const statusMsg = event.status;
+            if (event.progress) {
+              onLog?.(`${statusMsg} ${event.progress}`);
+            } else {
+              onLog?.(statusMsg);
+            }
           }
         }
       );
@@ -113,7 +137,9 @@ export async function buildImage(containerId: string): Promise<string> {
 
     const image = docker.getImage(imageName);
     await image.inspect();
-    console.log(`Image ${imageName} created successfully`);
+    const successMsg = `Image ${imageName} created successfully`;
+    console.log(successMsg);
+    onLog?.(successMsg);
 
     await fs.rm(tempDir, { recursive: true, force: true });
     return imageName;
@@ -123,21 +149,75 @@ export async function buildImage(containerId: string): Promise<string> {
   }
 }
 
+async function waitForAppReady(
+  port: number,
+  onLog?: (log: string) => void,
+  maxRetries: number = 60
+): Promise<boolean> {
+  const url = `http://localhost:${port}`;
+  
+  onLog?.("Waiting for Next.js application to compile and start...");
+  
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const isReady = await new Promise<boolean>((resolve) => {
+        const req = http.get(url, { timeout: 3000 }, (res) => {
+          const statusCode = res.statusCode || 0;
+          resolve(statusCode === 200 || statusCode === 404 || statusCode === 500);
+        });
+        
+        req.on("error", (err: any) => {
+          if (err.code !== "ECONNREFUSED") {
+            resolve(true);
+          } else {
+            resolve(false);
+          }
+        });
+        
+        req.on("timeout", () => {
+          req.destroy();
+          resolve(false);
+        });
+      });
+      
+      if (isReady) {
+        onLog?.(`✓ Application is ready and responding on port ${port}`);
+        return true;
+      }
+    } catch (error) {
+    }
+    
+    if (i < maxRetries - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (i % 10 === 9) {
+        const elapsed = (i + 1) * 2;
+        onLog?.(`Still waiting for application... (${elapsed}s elapsed)`);
+      }
+    }
+  }
+  
+  onLog?.(`⚠ Application did not become ready within ${maxRetries * 2} seconds. It may still be compiling. The preview will be available once compilation completes.`);
+  return false;
+}
+
 export async function createContainer(
   imageName: string,
-  containerId: string
+  containerId: string,
+  onLog?: (log: string) => void
 ): Promise<{ container: Docker.Container; port: number }> {
   const containerName = `guru-nextjs-${containerId}`;
   const assignedPort = await findAvailablePort();
 
-  console.log(`Creating container: ${containerName} on port ${assignedPort}`);
+  const logMessage = `Creating container: ${containerName} on port ${assignedPort}`;
+  console.log(logMessage);
+  onLog?.(logMessage);
 
   const container = await docker.createContainer({
     Image: imageName,
     name: containerName,
-    ExposedPorts: { "3000/tcp": {} },
+    ExposedPorts: { "3001/tcp": {} },
     HostConfig: {
-      PortBindings: { "3000/tcp": [{ HostPort: assignedPort.toString() }] },
+      PortBindings: { "3001/tcp": [{ HostPort: assignedPort.toString() }] },
     },
     Labels: {
       project: "guru",
@@ -146,8 +226,63 @@ export async function createContainer(
     },
   });
 
-  console.log(`Starting container: ${container.id}`);
-  await container.start();
+  const startMsg = `Starting container: ${container.id}`;
+  console.log(startMsg);
+  onLog?.(startMsg);
+  
+  try {
+    await Promise.race([
+      container.start(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Container start timeout after 30s")), 30000)
+      ),
+    ]);
+    
+    onLog?.("Container start command executed, waiting for container to be ready...");
+    
+    let retries = 10;
+    let isRunning = false;
+    
+    while (retries > 0 && !isRunning) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const containerInfo = await container.inspect();
+      isRunning = containerInfo.State.Running;
+      
+      if (!isRunning && containerInfo.State.Error) {
+        const errorMsg = `Container failed to start: ${containerInfo.State.Error}`;
+        console.error(errorMsg);
+        onLog?.(errorMsg);
+        throw new Error(errorMsg);
+      }
+      
+      retries--;
+    }
+    
+    if (isRunning) {
+      onLog?.("Container is running, waiting for application to be ready...");
+      
+      const appReady = await waitForAppReady(assignedPort, onLog);
+      if (appReady) {
+        const readyMsg = `Container and application started successfully on port ${assignedPort}`;
+        console.log(readyMsg);
+        onLog?.(readyMsg);
+      } else {
+        const warningMsg = `Container started but application may not be ready yet. It should be available shortly.`;
+        console.warn(warningMsg);
+        onLog?.(warningMsg);
+      }
+    } else {
+      const errorMsg = `Container did not start within timeout. State: ${await container.inspect().then(info => info.State.Status)}`;
+      console.error(errorMsg);
+      onLog?.(errorMsg);
+      throw new Error(errorMsg);
+    }
+  } catch (error) {
+    const errorMsg = `Failed to start container: ${error instanceof Error ? error.message : "Unknown error"}`;
+    console.error(errorMsg);
+    onLog?.(errorMsg);
+    throw error;
+  }
 
   return { container, port: assignedPort };
 }
@@ -193,7 +328,7 @@ export async function startContainer(
 }
 
 function getPortFromContainer(containerInfo: any): number {
-  const portBindings = containerInfo.HostConfig?.PortBindings?.["3000/tcp"];
+  const portBindings = containerInfo.HostConfig?.PortBindings?.["3001/tcp"];
   if (portBindings && portBindings[0]?.HostPort) {
     const port = parseInt(portBindings[0].HostPort);
     usedPorts.add(port);
@@ -237,7 +372,7 @@ export async function listProjectContainers(): Promise<any[]> {
   return projectContainers.map((container) => {
     const assignedPort = container.Labels?.assignedPort
       ? parseInt(container.Labels.assignedPort)
-      : container.Ports?.find((p) => p.PrivatePort === 3000)?.PublicPort ||
+      : container.Ports?.find((p) => p.PrivatePort === 3001)?.PublicPort ||
       null;
 
     return {

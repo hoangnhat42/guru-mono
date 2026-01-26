@@ -1,17 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { ProjectPromptInterface } from "./ProjectPromptInterface";
+import { ProjectTemplateSelection } from "./ProjectTemplateSelection";
 import { ProjectsGrid } from "./ProjectsGrid";
 import { ProjectsLayout } from "./ProjectsLayout";
 
 export const ProjectsPage = () => {
+  const [refreshKey, setRefreshKey] = useState(0);
 
-
+  const handleProjectCreated = () => {
+    setRefreshKey((prev) => prev + 1);
+  };
 
   return (
     <ProjectsLayout>
-      <ProjectPromptInterface />
+      <ProjectTemplateSelection onProjectCreated={handleProjectCreated} />
       <div className="mt-16">
         <div className="flex items-center justify-between mb-8">
           <div>
@@ -23,7 +26,7 @@ export const ProjectsPage = () => {
             </p>
           </div>
         </div>
-        <ProjectsGrid />
+        <ProjectsGrid key={refreshKey} />
       </div>
     </ProjectsLayout>
   );
