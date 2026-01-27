@@ -168,7 +168,8 @@ export const ProjectsGrid = () => {
       {containers.map((container) => (
         <div
           key={container.id}
-          className="group relative bg-white dark:bg-gray-900/60 hover:bg-gray-50 dark:hover:bg-gray-800/70 border border-gray-200 dark:border-gray-700/50 hover:border-gray-300 dark:hover:border-gray-600/70 rounded-lg p-4 transition-all duration-200 backdrop-blur-sm shadow-sm"
+          className={`group relative bg-white dark:bg-gray-900/60 hover:bg-gray-50 dark:hover:bg-gray-800/70 border border-gray-200 dark:border-gray-700/50 hover:border-gray-300 dark:hover:border-gray-600/70 rounded-lg p-4 transition-all duration-200 backdrop-blur-sm shadow-sm ${dropdownOpen === container.id ? "z-10" : "z-0"
+            }`}
         >
           <div className="flex items-center gap-4">
             <div className="relative flex-shrink-0">
@@ -245,7 +246,7 @@ export const ProjectsGrid = () => {
                 {dropdownOpen === container.id && (
                   <div
                     ref={dropdownRef}
-                    className="absolute right-0 top-full mt-1 w-36 bg-gray-800/90 backdrop-blur-xl border border-gray-600/30 rounded-lg shadow-xl z-[9999] py-1"
+                    className="absolute right-0 top-full mt-1 w-36 bg-gray-800/90 backdrop-blur-xl border border-gray-600/30 rounded-lg shadow-xl py-1"
                   >
                     {container.status === "running" ? (
                       <button

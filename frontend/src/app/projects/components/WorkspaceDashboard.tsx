@@ -487,10 +487,10 @@ export const WorkspaceDashboard = ({
         <img
           className="w-4 h-4 rounded"
           src="/logo-no-text-light.png"
-          alt="Assistant Avatar"
+          alt="Guru Avatar"
         />
         <span className="text-sm font-medium text-gray-900 dark:text-white/90">
-          Assistant
+          Guru
         </span>
       </div>
       <div className="rounded-xl px-4 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-700/60 backdrop-blur-md border border-neutral-200 dark:border-gray-600/40 text-gray-900 dark:text-gray-100 w-full shadow-sm relative">
@@ -696,9 +696,6 @@ export const WorkspaceDashboard = ({
 
               <div className="flex items-center gap-3 h-12 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
                 <Terminal className="w-4 h-4 text-gray-600 dark:text-white/70" />
-                <span className="text-sm font-medium text-gray-900 dark:text-white/90">
-                  AI Assistant
-                </span>
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
@@ -719,7 +716,7 @@ export const WorkspaceDashboard = ({
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-4 h-4 bg-linear-to-br from-blue-500 to-purple-500 rounded" />
                         <span className="text-sm font-medium text-gray-900 dark:text-white">
-                          Assistant
+                          Guru
                         </span>
                       </div>
                       <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-800/60 backdrop-blur-md text-gray-900 dark:text-gray-100 ml-2 border border-neutral-200 dark:border-gray-700/40 shadow-sm">
