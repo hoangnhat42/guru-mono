@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { UserMenu } from "@/components/auth/UserMenu";
 
 interface TopNavigationProps {
   sidebarOpen: boolean;
@@ -159,6 +160,7 @@ export const TopNavigation = ({
             )}
 
             <ThemeToggle />
+            <UserMenu />
           </div>
 
           <div className="flex items-center gap-2">

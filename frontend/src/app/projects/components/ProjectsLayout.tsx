@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { UserMenu } from "@/components/auth/UserMenu";
 
 interface ProjectsLayoutProps {
   children: ReactNode;
@@ -29,14 +30,8 @@ export const ProjectsLayout = ({ children }: ProjectsLayoutProps) => {
               </div>
 
               <div className="flex items-center gap-4">
-                <Link
-                  style={{ fontFamily: "Suisse" }}
-                  href="/"
-                  className="text-foreground transition-colors text-sm font-medium"
-                >
-                  Projects
-                </Link>
                 <ThemeToggle />
+                <UserMenu />
               </div>
             </div>
           </div>

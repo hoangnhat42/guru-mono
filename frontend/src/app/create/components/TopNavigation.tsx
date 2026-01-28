@@ -8,6 +8,8 @@ import {
   Smartphone,
 } from "lucide-react";
 import { useState } from "react";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { UserMenu } from "@/components/auth/UserMenu";
 
 type TopNavigationProps = {
   sidebarOpen: boolean;
@@ -72,6 +74,8 @@ export const TopNavigation = ({
             <Globe className="h-4 w-4" />
             <span className="hidden xl:block">Publish</span>
           </button>
+          <ThemeToggle />
+          <UserMenu />
         </div>
       </nav>
     </div>
