@@ -582,9 +582,9 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           <img
             className="w-4 h-4 rounded"
             src="/logo-no-text-light.png"
-            alt="Assistant Avatar"
+            alt="Guru Avatar"
           />
-          <span className="text-sm font-medium text-white/90">Assistant</span>
+          <span className="text-sm font-medium text-gray-900 dark:text-white/90">Guru</span>
           <span className="text-xs text-white/40 ml-auto">
             {formatTimestamp(message.timestamp)}
           </span>

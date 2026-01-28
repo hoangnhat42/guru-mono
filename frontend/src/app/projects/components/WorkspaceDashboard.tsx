@@ -17,7 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
   getChatHistory,
@@ -51,10 +51,15 @@ export const WorkspaceDashboard = ({
   );
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(320);
+  const [isResizing, setIsResizing] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamCancelRef = useRef<(() => void) | null>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const resizeStartXRef = useRef<number>(0);
+  const resizeStartWidthRef = useRef<number>(320);
+  const isResizingRef = useRef<boolean>(false);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -361,6 +366,50 @@ export const WorkspaceDashboard = ({
     setPendingFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleResize = useCallback((e: MouseEvent) => {
+    if (!isResizingRef.current) return;
+
+    const diff = e.clientX - resizeStartXRef.current;
+    const newWidth = resizeStartWidthRef.current + diff;
+
+    const minWidth = 240;
+    const maxWidth = 600;
+
+    if (newWidth >= minWidth && newWidth <= maxWidth) {
+      setSidebarWidth(newWidth);
+    }
+  }, []);
+
+  const handleResizeEnd = useCallback(() => {
+    setIsResizing(false);
+    isResizingRef.current = false;
+    document.removeEventListener("mousemove", handleResize);
+    document.removeEventListener("mouseup", handleResizeEnd);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  }, [handleResize]);
+
+  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+    isResizingRef.current = true;
+    resizeStartXRef.current = e.clientX;
+    resizeStartWidthRef.current = sidebarWidth;
+    document.addEventListener("mousemove", handleResize);
+    document.addEventListener("mouseup", handleResizeEnd);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  }, [sidebarWidth, handleResize, handleResizeEnd]);
+
+  useEffect(() => {
+    return () => {
+      document.removeEventListener("mousemove", handleResize);
+      document.removeEventListener("mouseup", handleResizeEnd);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+  }, [handleResize, handleResizeEnd]);
+
   const handleRefresh = () => {
     const iframe = document.querySelector("iframe");
     if (iframe) {
@@ -487,10 +536,10 @@ export const WorkspaceDashboard = ({
         <img
           className="w-4 h-4 rounded"
           src="/logo-no-text-light.png"
-          alt="Assistant Avatar"
+          alt="Guru Avatar"
         />
         <span className="text-sm font-medium text-gray-900 dark:text-white/90">
-          Assistant
+          Guru
         </span>
       </div>
       <div className="rounded-xl px-4 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-700/60 backdrop-blur-md border border-neutral-200 dark:border-gray-600/40 text-gray-900 dark:text-gray-100 w-full shadow-sm relative">
@@ -669,13 +718,15 @@ export const WorkspaceDashboard = ({
 
         <div className="flex min-h-0 flex-1">
           {sidebarOpen && (
-            <div
-              ref={sidebarRef}
-              className="w-80 bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative"
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-            >
+            <>
+              <div
+                ref={sidebarRef}
+                className="bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative shrink-0"
+                style={{ width: `${sidebarWidth}px` }}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+              >
               <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
 
               {isDragOver && (
@@ -696,9 +747,6 @@ export const WorkspaceDashboard = ({
 
               <div className="flex items-center gap-3 h-12 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
                 <Terminal className="w-4 h-4 text-gray-600 dark:text-white/70" />
-                <span className="text-sm font-medium text-gray-900 dark:text-white/90">
-                  AI Assistant
-                </span>
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
@@ -719,7 +767,7 @@ export const WorkspaceDashboard = ({
                       <div className="flex items-center gap-2 mb-2">
                         <div className="w-4 h-4 bg-linear-to-br from-blue-500 to-purple-500 rounded" />
                         <span className="text-sm font-medium text-gray-900 dark:text-white">
-                          Assistant
+                          Guru
                         </span>
                       </div>
                       <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-800/60 backdrop-blur-md text-gray-900 dark:text-gray-100 ml-2 border border-neutral-200 dark:border-gray-700/40 shadow-sm">
@@ -747,6 +795,16 @@ export const WorkspaceDashboard = ({
                 />
               </div>
             </div>
+
+            <div
+              className={`w-1 hover:bg-blue-500/20 cursor-col-resize shrink-0 relative group transition-colors ${isResizing ? "bg-blue-500/20" : ""}`}
+              onMouseDown={handleResizeStart}
+            >
+              <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 flex items-center justify-center">
+                <div className="w-1.5 h-10 bg-gray-400 dark:bg-gray-500 rounded-full opacity-60 group-hover:opacity-100 group-active:opacity-100 transition-opacity" />
+              </div>
+            </div>
+          </>
           )}
 
           <div className="flex-1 bg-background relative">
