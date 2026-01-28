@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/theme-provider";
+import { AuthProvider } from "@/contexts/AuthContext";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -61,22 +62,24 @@ export default function RootLayout({
         suppressHydrationWarning={true}
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <ThemeProvider
-          defaultTheme="system"
-          storageKey="ui-theme"
-        >
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              className: "bg-gray-800 text-white",
-              style: {
-                fontFamily: "var(--font-geist-sans)",
-                fontSize: "14px",
-              },
-            }}
-          />
-          {children}
-        </ThemeProvider>
+        <AuthProvider>
+          <ThemeProvider
+            defaultTheme="system"
+            storageKey="ui-theme"
+          >
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                className: "bg-gray-800 text-white",
+                style: {
+                  fontFamily: "var(--font-geist-sans)",
+                  fontSize: "14px",
+                },
+              }}
+            />
+            {children}
+          </ThemeProvider>
+        </AuthProvider>
       </body>
     </html>
   );
