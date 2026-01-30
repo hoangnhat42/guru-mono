@@ -25,8 +25,14 @@ export const ChatSidebar = ({
   formatMessageContent,
 }: ChatSidebarProps) => {
   return (
-    <div className="w-80 bg-white dark:bg-gray-900 border-r border-neutral-200 dark:border-gray-800 flex flex-col">
-      <div className="flex-1 custom-scrollbar overflow-y-auto p-4">
+    <div className="w-80 glass-strong border-r border-[var(--glass-border)] flex flex-col relative">
+      {/* Ambient glow effect */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute -top-20 -left-20 w-40 h-40 rounded-full bg-[var(--guru-accent)]/10 blur-[60px]" />
+        <div className="absolute -bottom-10 -right-10 w-32 h-32 rounded-full bg-[var(--guru-glow)]/10 blur-[40px]" />
+      </div>
+      
+      <div className="flex-1 custom-scrollbar overflow-y-auto p-4 relative z-10">
         <div className="space-y-4">
           {messages.map((message) => (
             <ChatMessage
@@ -39,13 +45,15 @@ export const ChatSidebar = ({
         </div>
       </div>
 
-      <ChatInput
-        inputValue={inputValue}
-        setInputValue={setInputValue}
-        onSendMessage={onSendMessage}
-        textareaRef={textareaRef}
-        onKeyDown={onKeyDown}
-      />
+      <div className="relative z-10">
+        <ChatInput
+          inputValue={inputValue}
+          setInputValue={setInputValue}
+          onSendMessage={onSendMessage}
+          textareaRef={textareaRef}
+          onKeyDown={onKeyDown}
+        />
+      </div>
     </div>
   );
 };

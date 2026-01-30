@@ -33,9 +33,9 @@ export function UserMenu() {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-1.5 bg-gray-100/50 hover:bg-gray-200/50 dark:bg-gray-800/50 dark:hover:bg-gray-700/50 rounded-lg border border-gray-200/50 dark:border-gray-700/50 backdrop-blur-sm transition-all duration-200 cursor-pointer"
+        className="flex items-center gap-2 px-3 py-1.5 btn-glass rounded-lg transition-all duration-200 cursor-pointer hover:scale-105"
       >
-        <div className="w-7 h-7 rounded-full overflow-hidden ring-2 ring-white dark:ring-gray-900 flex-shrink-0">
+        <div className="w-7 h-7 rounded-full overflow-hidden ring-2 ring-[var(--background)] flex-shrink-0">
           {user.avatar && !avatarError ? (
             <img
               src={user.avatar}
@@ -44,23 +44,23 @@ export function UserMenu() {
               onError={() => setAvatarError(true)}
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-xs font-bold">
+            <div className="w-full h-full bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] flex items-center justify-center text-white text-xs font-bold">
               {user.fullName?.charAt(0).toUpperCase() || 'U'}
             </div>
           )}
         </div>
-        <span className="hidden lg:block text-sm font-medium text-gray-700 dark:text-gray-300">
+        <span className="hidden lg:block text-sm font-medium text-[var(--foreground)]">
           {user.fullName}
         </span>
-        <FiChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+        <FiChevronDown className={`w-4 h-4 text-[var(--muted-foreground)] transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-50 animate-slideIn">
+        <div className="absolute right-0 mt-2 w-64 glass-strong rounded-xl shadow-2xl border border-[var(--glass-border)] overflow-hidden z-50 animate-slideIn">
           {/* User Info */}
-          <div className="p-4 bg-gradient-to-br from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border-b border-gray-200 dark:border-gray-700">
+          <div className="p-4 bg-gradient-to-br from-[var(--guru-accent)]/10 to-[var(--guru-glow)]/10 border-b border-[var(--glass-border)]">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full overflow-hidden ring-2 ring-white dark:ring-gray-800 flex-shrink-0">
+              <div className="w-12 h-12 rounded-full overflow-hidden ring-2 ring-[var(--background)] flex-shrink-0">
                 {user.avatar && !avatarError ? (
                   <img
                     src={user.avatar}
@@ -69,16 +69,16 @@ export function UserMenu() {
                     onError={() => setAvatarError(true)}
                   />
                 ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-lg font-bold">
+                  <div className="w-full h-full bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] flex items-center justify-center text-white text-lg font-bold">
                     {user.fullName?.charAt(0).toUpperCase() || 'U'}
                   </div>
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
+                <p className="text-sm font-semibold text-[var(--foreground)] truncate">
                   {user.fullName}
                 </p>
-                <p className="text-xs text-gray-600 dark:text-gray-400 truncate">
+                <p className="text-xs text-[var(--muted-foreground)] truncate">
                   {user.email}
                 </p>
               </div>
@@ -90,7 +90,7 @@ export function UserMenu() {
             <Link
               href="/profile"
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors cursor-pointer"
+              className="flex items-center gap-3 px-4 py-2.5 text-sm text-[var(--foreground)] hover:bg-[var(--glass-bg)] transition-colors cursor-pointer"
             >
               <FiUser className="w-4 h-4" />
               <span>My Profile</span>
@@ -99,10 +99,10 @@ export function UserMenu() {
           </div>
 
           {/* Logout */}
-          <div className="border-t border-gray-200 dark:border-gray-700 py-2">
+          <div className="border-t border-[var(--glass-border)] py-2">
             <button
               onClick={handleLogout}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer w-full"
+              className="flex items-center gap-3 px-4 py-2.5 text-sm text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer w-full"
             >
               <FiLogOut className="w-4 h-4" />
               <span>Logout</span>
