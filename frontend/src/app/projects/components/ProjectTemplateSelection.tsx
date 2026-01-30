@@ -2,12 +2,25 @@
 
 import { useState } from "react";
 import { CreateProjectModal } from "./CreateProjectModal";
+import {
+  Package,
+  Warehouse,
+  Receipt,
+  BarChart3,
+  Users,
+  ShoppingCart,
+  Settings,
+  CheckCircle,
+  Wrench,
+  TrendingUp,
+  LucideIcon,
+} from "lucide-react";
 
 interface ProjectTemplate {
   id: string;
   name: string;
   description: string;
-  icon: string;
+  icon: LucideIcon;
 }
 
 const templates: ProjectTemplate[] = [
@@ -15,61 +28,61 @@ const templates: ProjectTemplate[] = [
     id: "procurement",
     name: "Procurement System",
     description: "Supplier management, PO, approvals",
-    icon: "📦",
+    icon: Package,
   },
   {
     id: "warehouse",
     name: "Warehouse Management",
     description: "Inventory tracking, stock movements",
-    icon: "🏭",
+    icon: Warehouse,
   },
   {
     id: "invoice",
     name: "Invoice Management",
     description: "Invoicing, payments, tracking",
-    icon: "💰",
+    icon: Receipt,
   },
   {
     id: "inventory",
     name: "Inventory",
     description: "Stock management and tracking",
-    icon: "📊",
+    icon: BarChart3,
   },
   {
     id: "crm",
     name: "CRM",
     description: "Customer relationship management",
-    icon: "👥",
+    icon: Users,
   },
   {
     id: "orders",
     name: "Orders",
     description: "Order processing and fulfillment",
-    icon: "🛒",
+    icon: ShoppingCart,
   },
   {
     id: "manufacturing",
     name: "Manufacturing",
     description: "Production planning and control",
-    icon: "⚙️",
+    icon: Settings,
   },
   {
     id: "quality",
     name: "Quality",
     description: "Quality assurance and control",
-    icon: "✅",
+    icon: CheckCircle,
   },
   {
     id: "maintenance",
     name: "Maintenance",
     description: "Equipment maintenance tracking",
-    icon: "🔧",
+    icon: Wrench,
   },
   {
     id: "analytics",
     name: "Analytics",
     description: "Business intelligence and reporting",
-    icon: "📈",
+    icon: TrendingUp,
   },
 ];
 
@@ -127,7 +140,9 @@ export const ProjectTemplateSelection = ({
             className="group relative bg-white dark:bg-gray-900/30 border border-gray-200 dark:border-gray-700/30 rounded-xl p-6 hover:border-gray-300 dark:hover:border-gray-600 hover:shadow-lg transition-all duration-300 text-left"
           >
             <div className="flex items-start gap-4">
-              <div className="text-3xl">{template.icon}</div>
+              <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white">
+                <template.icon className="w-6 h-6" />
+              </div>
               <div className="flex-1">
                 <h3 className="font-semibold text-gray-900 dark:text-white mb-1 group-hover:text-gray-700 dark:group-hover:text-gray-200 transition-colors">
                   {template.name}

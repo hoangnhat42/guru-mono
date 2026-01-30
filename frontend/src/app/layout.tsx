@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, Geist_Mono } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -60,7 +61,7 @@ export default function RootLayout({
     <html suppressHydrationWarning={true} lang="en">
       <body
         suppressHydrationWarning={true}
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+        className={`${inter.variable} ${geistMono.variable} antialiased`}
       >
         <AuthProvider>
           <ThemeProvider
@@ -70,10 +71,14 @@ export default function RootLayout({
             <Toaster
               position="top-right"
               toastOptions={{
-                className: "bg-gray-800 text-white",
+                className: "glass text-foreground",
                 style: {
-                  fontFamily: "var(--font-geist-sans)",
+                  fontFamily: "var(--font-inter)",
                   fontSize: "14px",
+                  background: "var(--glass-bg-strong)",
+                  backdropFilter: "blur(20px)",
+                  border: "1px solid var(--glass-border)",
+                  color: "var(--foreground)",
                 },
               }}
             />

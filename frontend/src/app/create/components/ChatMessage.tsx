@@ -16,6 +16,8 @@ import {
   Trash2,
 } from "lucide-react";
 import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { messageUser, messageAI, springTransition } from "@/lib/motion";
 
 interface Attachment {
   type: "image" | "document";
@@ -275,20 +277,20 @@ const renderSpecialComponent = (
       return (
         <div
           key={`write-${index}`}
-          className="my-4 bg-blue-500/10 border border-blue-500/30 rounded-lg overflow-hidden"
+          className="my-4 glass border border-[var(--guru-accent)]/30 rounded-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 bg-blue-500/20 px-3 py-2 border-b border-blue-500/30">
-            <File className="w-4 h-4 text-blue-400" />
-            <span className="text-sm font-medium text-blue-400">
+          <div className="flex items-center gap-2 bg-[var(--guru-accent)]/20 px-3 py-2 border-b border-[var(--guru-accent)]/30">
+            <File className="w-4 h-4 text-[var(--guru-glow)]" />
+            <span className="text-sm font-medium text-[var(--guru-glow)]">
               Create/Update File
             </span>
-            <code className="ml-auto text-xs text-blue-300 bg-blue-500/20 px-2 py-0.5 rounded">
+            <code className="ml-auto text-xs text-[var(--guru-light)] bg-[var(--guru-accent)]/20 px-2 py-0.5 rounded">
               {match[1]}
             </code>
           </div>
           <div className="p-3">
-            <pre className="bg-gray-800/60 rounded p-3 text-xs overflow-x-auto">
-              <code className="text-gray-300">{match[2].trim()}</code>
+            <pre className="glass-subtle rounded p-3 text-xs overflow-x-auto">
+              <code className="text-[var(--foreground)]">{match[2].trim()}</code>
             </pre>
           </div>
         </div>
@@ -341,14 +343,14 @@ const renderSpecialComponent = (
       return (
         <div
           key={`dependency-${index}`}
-          className="my-3 bg-purple-500/10 border border-purple-500/30 rounded-lg p-3"
+          className="my-3 glass border border-[var(--guru-glow)]/30 rounded-lg p-3"
         >
           <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-purple-400" />
-            <span className="text-sm font-medium text-purple-400">
+            <Package className="w-4 h-4 text-[var(--guru-glow)]" />
+            <span className="text-sm font-medium text-[var(--guru-glow)]">
               Add Dependency
             </span>
-            <code className="text-xs text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded">
+            <code className="text-xs text-[var(--guru-light)] bg-[var(--guru-accent)]/20 px-2 py-0.5 rounded">
               {packageName}
             </code>
           </div>
@@ -359,17 +361,17 @@ const renderSpecialComponent = (
       return (
         <div
           key={`code-${index}`}
-          className="my-4 bg-gray-500/10 border border-gray-500/30 rounded-lg overflow-hidden"
+          className="my-4 glass border border-[var(--glass-border)] rounded-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 bg-gray-500/20 px-3 py-2 border-b border-gray-500/30">
-            <Code className="w-4 h-4 text-gray-400" />
-            <span className="text-sm font-medium text-gray-400">
+          <div className="flex items-center gap-2 bg-[var(--glass-bg-strong)] px-3 py-2 border-b border-[var(--glass-border)]">
+            <Code className="w-4 h-4 text-[var(--muted-foreground)]" />
+            <span className="text-sm font-medium text-[var(--muted-foreground)]">
               Code Block
             </span>
           </div>
           <div className="p-3">
-            <pre className="bg-gray-800/60 rounded p-3 text-xs overflow-x-auto">
-              <code className="text-gray-300">{match[1].trim()}</code>
+            <pre className="glass-subtle rounded p-3 text-xs overflow-x-auto">
+              <code className="text-[var(--foreground)]">{match[1].trim()}</code>
             </pre>
           </div>
         </div>
@@ -379,15 +381,15 @@ const renderSpecialComponent = (
       return (
         <div
           key={`thinking-${index}`}
-          className="my-3 bg-indigo-500/10 border border-indigo-500/30 rounded-lg p-3"
+          className="my-3 glass border border-[var(--guru-accent)]/30 rounded-lg p-3"
         >
           <div className="flex items-center gap-2 mb-2">
-            <Brain className="w-4 h-4 text-indigo-400" />
-            <span className="text-sm font-medium text-indigo-400">
+            <Brain className="w-4 h-4 text-[var(--guru-glow)]" />
+            <span className="text-sm font-medium text-[var(--guru-glow)]">
               Thinking Process
             </span>
           </div>
-          <div className="text-sm text-indigo-300 italic">
+          <div className="text-sm text-[var(--muted-foreground)] italic">
             {match[1].trim()}
           </div>
         </div>
@@ -425,16 +427,16 @@ const renderSpecialComponent = (
       return (
         <div
           key={`console-${index}`}
-          className="my-4 bg-gray-800/60 border border-gray-600/40 rounded-lg overflow-hidden"
+          className="my-4 glass border border-[var(--glass-border)] rounded-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 bg-gray-700/40 px-3 py-2 border-b border-gray-600/40">
-            <Terminal className="w-4 h-4 text-gray-400" />
-            <span className="text-sm font-medium text-gray-400">
+          <div className="flex items-center gap-2 bg-[var(--glass-bg-strong)] px-3 py-2 border-b border-[var(--glass-border)]">
+            <Terminal className="w-4 h-4 text-[var(--muted-foreground)]" />
+            <span className="text-sm font-medium text-[var(--muted-foreground)]">
               Console Output
             </span>
           </div>
           <div className="p-3">
-            <pre className="text-xs text-green-400 font-mono">
+            <pre className="text-xs text-emerald-400 font-mono">
               <code>{match[1].trim()}</code>
             </pre>
           </div>
@@ -573,35 +575,48 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   ]);
 
   return (
-    <div
+    <motion.div
       className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"
         }`}
+      variants={message.role === "user" ? messageUser : messageAI}
+      initial="initial"
+      animate="animate"
     >
       {message.role === "assistant" && (
         <div className="flex items-center gap-2 mb-2 w-full">
-          <img
-            className="w-4 h-4 rounded"
-            src="/logo-no-text-light.png"
-            alt="Guru Avatar"
-          />
-          <span className="text-sm font-medium text-gray-900 dark:text-white/90">Guru</span>
-          <span className="text-xs text-white/40 ml-auto">
+          <div className="relative">
+            <img
+              className="w-4 h-4 rounded"
+              src="/logo-no-text-light.png"
+              alt="Guru Avatar"
+            />
+            {isStreaming && (
+              <motion.div
+                className="absolute -inset-1 rounded-full bg-[var(--guru-accent)]/30"
+                animate={{ scale: [1, 1.3, 1], opacity: [0.5, 0.2, 0.5] }}
+                transition={{ duration: 2, repeat: Infinity }}
+              />
+            )}
+          </div>
+          <span className="text-sm font-medium text-[var(--foreground)]">Guru</span>
+          <span className="text-xs text-[var(--muted-foreground)] ml-auto">
             {formatTimestamp(message.timestamp)}
           </span>
         </div>
       )}
 
       <div
-        className={`rounded-xl px-4 py-3 text-sm leading-relaxed backdrop-blur-md border shadow-sm relative ${message.role === "user"
-          ? "bg-blue-600/20 border-blue-500/30 text-white ml-8 max-w-[85%]"
-          : "bg-gray-700/60 border-gray-600/40 text-gray-100 w-full"
+        className={`rounded-xl px-4 py-3 text-sm leading-relaxed backdrop-blur-md border shadow-sm relative overflow-hidden ${message.role === "user"
+          ? "glass bg-[var(--guru-accent)]/15 border-[var(--guru-accent)]/30 text-[var(--foreground)] ml-8 max-w-[85%]"
+          : "glass border-[var(--glass-border)] text-[var(--foreground)] w-full"
           }`}
       >
+        {/* Gradient overlay */}
         {message.role === "assistant" && (
-          <div className="absolute inset-0 bg-gradient-to-br from-gray-600/10 via-transparent to-gray-700/10 rounded-xl" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[var(--guru-mid)]/5 via-transparent to-[var(--guru-accent)]/5 rounded-xl pointer-events-none" />
         )}
         {message.role === "user" && (
-          <div className="absolute inset-0 bg-gradient-to-br from-blue-500/10 via-transparent to-blue-600/10 rounded-xl" />
+          <div className="absolute inset-0 bg-gradient-to-br from-[var(--guru-accent)]/10 via-transparent to-[var(--guru-glow)]/10 rounded-xl pointer-events-none" />
         )}
 
         <div className="relative z-10">
@@ -610,11 +625,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
               {message.attachments.map((attachment, index) => (
                 <div
                   key={index}
-                  className="flex items-center gap-2 bg-black/20 rounded-lg px-3 py-2 border border-white/10"
+                  className="flex items-center gap-2 glass-subtle rounded-lg px-3 py-2 border border-[var(--glass-border)]"
                 >
                   {attachment.type === "image" ? (
                     <>
-                      <Image className="w-4 h-4 text-green-400" />
+                      <Image className="w-4 h-4 text-emerald-400" />
                       <img
                         src={`data:${attachment.mimeType};base64,${attachment.data}`}
                         alt={attachment.name}
@@ -622,13 +637,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                       />
                     </>
                   ) : (
-                    <FileText className="w-4 h-4 text-blue-400" />
+                    <FileText className="w-4 h-4 text-[var(--guru-glow)]" />
                   )}
                   <div className="flex flex-col">
                     <span className="text-xs font-medium truncate max-w-24">
                       {attachment.name}
                     </span>
-                    <span className="text-xs text-white/60">
+                    <span className="text-xs text-[var(--muted-foreground)]">
                       {formatFileSize(attachment.size)}
                     </span>
                   </div>
@@ -649,13 +664,13 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                     message.id,
                     false
                   ) || (
-                      <div className="prose prose-sm prose-invert max-w-none [&_h2]:text-white [&_h3]:text-white [&_h4]:text-white [&_strong]:text-white">
+                      <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
                         {formatMessageContent(message.content)}
                       </div>
                     )}
                 </>
               ) : (
-                <div className="prose prose-sm prose-invert max-w-none [&_h2]:text-white [&_h3]:text-white [&_h4]:text-white [&_strong]:text-white [&_code]:bg-gray-600/60 [&_code]:text-gray-200 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-gray-500/30">
+                <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">
                   {formatMessageContent(message.content)}
                 </div>
               )}
@@ -665,10 +680,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       </div>
 
       {message.role === "user" && (
-        <span className="text-xs text-white/40 mt-1.5 mr-2">
+        <span className="text-xs text-[var(--muted-foreground)] mt-1.5 mr-2">
           {formatTimestamp(message.timestamp)}
         </span>
       )}
-    </div>
+    </motion.div>
   );
 };

@@ -2,7 +2,20 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import {
+  X,
+  Package,
+  BarChart3,
+  Users,
+  ShoppingCart,
+  Settings,
+  CheckCircle,
+  Wrench,
+  TrendingUp,
+  Warehouse,
+  Receipt,
+  LucideIcon,
+} from "lucide-react";
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -11,17 +24,17 @@ interface CreateProjectModalProps {
   onProjectCreated?: (containerId: string, projectId: string) => void;
 }
 
-const categories = [
-  { id: "procurement", name: "Procurement", icon: "📦" },
-  { id: "inventory", name: "Inventory", icon: "📊" },
-  { id: "crm", name: "CRM", icon: "👥" },
-  { id: "orders", name: "Orders", icon: "🛒" },
-  { id: "manufacturing", name: "Manufacturing", icon: "⚙️" },
-  { id: "quality", name: "Quality", icon: "✅" },
-  { id: "maintenance", name: "Maintenance", icon: "🔧" },
-  { id: "analytics", name: "Analytics", icon: "📈" },
-  { id: "warehouse", name: "Warehouse Management", icon: "🏭" },
-  { id: "invoice", name: "Invoice Management", icon: "💰" },
+const categories: { id: string; name: string; icon: LucideIcon }[] = [
+  { id: "procurement", name: "Procurement", icon: Package },
+  { id: "inventory", name: "Inventory", icon: BarChart3 },
+  { id: "crm", name: "CRM", icon: Users },
+  { id: "orders", name: "Orders", icon: ShoppingCart },
+  { id: "manufacturing", name: "Manufacturing", icon: Settings },
+  { id: "quality", name: "Quality", icon: CheckCircle },
+  { id: "maintenance", name: "Maintenance", icon: Wrench },
+  { id: "analytics", name: "Analytics", icon: TrendingUp },
+  { id: "warehouse", name: "Warehouse Management", icon: Warehouse },
+  { id: "invoice", name: "Invoice Management", icon: Receipt },
 ];
 
 export const CreateProjectModal = ({
@@ -207,7 +220,9 @@ export const CreateProjectModal = ({
                             : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
                         }`}
                       >
-                        <div className="text-2xl mb-1">{category.icon}</div>
+                        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white mb-1 mx-auto">
+                          <category.icon className="w-5 h-5" />
+                        </div>
                         <div className="text-sm font-medium text-gray-900 dark:text-white">
                           {category.name}
                         </div>

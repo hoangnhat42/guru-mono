@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  BarChart3,
+  CheckCircle,
   ChevronLeft,
   Code2,
   Download,
@@ -9,12 +11,21 @@ import {
   Globe,
   Home,
   Layers,
+  LucideIcon,
   Menu,
   Monitor,
+  Package,
+  Receipt,
   RefreshCw,
+  Settings,
+  ShoppingCart,
   Smartphone,
   Terminal,
+  TrendingUp,
   Upload,
+  Users,
+  Warehouse,
+  Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,6 +41,26 @@ import { ChatMessage } from "../../create/components/ChatMessage";
 import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
 
+const categoryIcons: Record<string, LucideIcon> = {
+  procurement: Package,
+  warehouse: Warehouse,
+  invoice: Receipt,
+  inventory: BarChart3,
+  crm: Users,
+  orders: ShoppingCart,
+  manufacturing: Settings,
+  quality: CheckCircle,
+  maintenance: Wrench,
+  analytics: TrendingUp,
+  general: Layers,
+};
+
+interface ProjectInfo {
+  name: string;
+  description?: string;
+  category?: string;
+}
+
 interface WorkspaceDashboardProps {
   containerId: string;
 }
@@ -40,6 +71,8 @@ export const WorkspaceDashboard = ({
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState<string>("");
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [projectInfo, setProjectInfo] = useState<ProjectInfo | null>(null);
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"preview" | "editor">("preview");
   const [isDesktopView, setIsDesktopView] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -79,8 +112,15 @@ export const WorkspaceDashboard = ({
             const container = data.containers.find(
               (c: any) => c.id === containerId
             );
-            if (container && container.url) {
-              setContainerUrl(container.url);
+            if (container) {
+              if (container.url) {
+                setContainerUrl(container.url);
+              }
+              setProjectInfo({
+                name: container.name?.replace("/", "") || `Project ${containerId.slice(0, 8)}`,
+                description: container.description,
+                category: container.category,
+              });
             }
           }
         } catch (error) {
@@ -601,17 +641,14 @@ export const WorkspaceDashboard = ({
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="flex items-center gap-2 text-gray-600 hover:text-gray-900 dark:text-white/70 dark:hover:text-white transition-colors group"
             >
-              <div className="w-7 h-7 bg-neutral-100/80 dark:bg-gray-800/60 backdrop-blur-sm border border-neutral-200 dark:border-gray-700/50 rounded-lg flex items-center justify-center group-hover:bg-neutral-200/70 dark:group-hover:bg-gray-700/60 group-hover:border-neutral-300 dark:group-hover:border-gray-600/50 transition-all shadow-sm">
-                <Layers className="w-3.5 h-3.5" />
-              </div>
-              <div className="hidden sm:flex flex-col">
-                <span className="text-sm font-medium">
-                  {containerId.slice(0, 8)}
-                </span>
-                <span className="text-xs text-gray-500 dark:text-white/50">
-                  Next.js Project
-                </span>
-              </div>
+              {(() => {
+                const IconComponent = categoryIcons[projectInfo?.category || "general"] || Layers;
+                return (
+                  <div className="w-8 h-8 bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] rounded-lg flex items-center justify-center shadow-sm">
+                    <IconComponent className="w-4 h-4 text-white" />
+                  </div>
+                );
+              })()}
               {sidebarOpen ? (
                 <ChevronLeft className="w-4 h-4" />
               ) : (
@@ -629,9 +666,30 @@ export const WorkspaceDashboard = ({
               <span>Projects</span>
             </Link>
             <span>/</span>
-            <span className="text-gray-900 dark:text-white font-medium">
-              {containerId.slice(0, 8)}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-gray-900 dark:text-white font-medium truncate max-w-[150px]">
+                {projectInfo?.name || containerId.slice(0, 8)}
+              </span>
+              {projectInfo?.description && (
+                <div className="relative flex items-center">
+                  <span className="text-gray-500 dark:text-white/50 text-xs max-w-[150px] truncate">
+                    {isDescriptionExpanded ? projectInfo.description : `${projectInfo.description.slice(0, 20)}${projectInfo.description.length > 20 ? '...' : ''}`}
+                  </span>
+                  {projectInfo.description.length > 20 && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsDescriptionExpanded(!isDescriptionExpanded);
+                      }}
+                      className="ml-1 w-4 h-4 flex items-center justify-center rounded bg-neutral-200/80 dark:bg-gray-700/60 hover:bg-neutral-300 dark:hover:bg-gray-600 text-gray-600 dark:text-white/70 text-xs font-medium transition-colors"
+                      title={isDescriptionExpanded ? "Collapse" : "Expand"}
+                    >
+                      {isDescriptionExpanded ? '−' : '+'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 relative z-10">
