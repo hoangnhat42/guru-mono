@@ -78,3 +78,7 @@ next-env.d.ts
 
 # project data
 backend/data/
+
+config.ts
+
+backend/config.ts

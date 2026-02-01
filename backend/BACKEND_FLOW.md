@@ -317,7 +317,7 @@ export const config = {
   aiSdk: {
     baseUrl: "https://openrouter.ai/api/v1",
     apiKey: "sk-or-v1-xxx",
-    model: "anthropic/claude-3-haiku",
+    model: "minimax/minimax-m2.1",
   },
 }
 ```
@@ -358,7 +358,7 @@ func Load() *Config {
         AIConfig: AIConfig{
             BaseURL: getEnv("AI_BASE_URL", "https://openrouter.ai/api/v1"),
             APIKey:  os.Getenv("AI_API_KEY"),
-            Model:   getEnv("AI_MODEL", "anthropic/claude-3-haiku"),
+            Model:   getEnv("AI_MODEL", "minimax/minimax-m2.1"),
         },
     }
 }
@@ -491,7 +491,7 @@ func (l *LLMService) SendMessage(ctx context.Context, containerId, message strin
     
     // Call OpenAI
     resp, err := l.client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
-        Model:    "anthropic/claude-3-haiku",
+        Model:    "minimax/minimax-m2.1",
         Messages: messages,
     })
     
