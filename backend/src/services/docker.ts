@@ -7,7 +7,7 @@ import http from "http";
 
 const execAsync = promisify(exec);
 const docker = new Docker();
-const BASE_PORT = 8000;
+const BASE_PORT = 30000;
 
 const usedPorts = new Set<number>();
 
@@ -155,9 +155,9 @@ async function waitForAppReady(
   maxRetries: number = 60
 ): Promise<boolean> {
   const url = `http://localhost:${port}`;
-  
+
   onLog?.("Waiting for Next.js application to compile and start...");
-  
+
   for (let i = 0; i < maxRetries; i++) {
     try {
       const isReady = await new Promise<boolean>((resolve) => {
@@ -165,7 +165,7 @@ async function waitForAppReady(
           const statusCode = res.statusCode || 0;
           resolve(statusCode === 200 || statusCode === 404 || statusCode === 500);
         });
-        
+
         req.on("error", (err: any) => {
           if (err.code !== "ECONNREFUSED") {
             resolve(true);
@@ -173,20 +173,20 @@ async function waitForAppReady(
             resolve(false);
           }
         });
-        
+
         req.on("timeout", () => {
           req.destroy();
           resolve(false);
         });
       });
-      
+
       if (isReady) {
         onLog?.(`✓ Application is ready and responding on port ${port}`);
         return true;
       }
     } catch (error) {
     }
-    
+
     if (i < maxRetries - 1) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       if (i % 10 === 9) {
@@ -195,7 +195,7 @@ async function waitForAppReady(
       }
     }
   }
-  
+
   onLog?.(`⚠ Application did not become ready within ${maxRetries * 2} seconds. It may still be compiling. The preview will be available once compilation completes.`);
   return false;
 }
@@ -229,7 +229,7 @@ export async function createContainer(
   const startMsg = `Starting container: ${container.id}`;
   console.log(startMsg);
   onLog?.(startMsg);
-  
+
   try {
     await Promise.race([
       container.start(),
@@ -237,30 +237,30 @@ export async function createContainer(
         setTimeout(() => reject(new Error("Container start timeout after 30s")), 30000)
       ),
     ]);
-    
+
     onLog?.("Container start command executed, waiting for container to be ready...");
-    
+
     let retries = 10;
     let isRunning = false;
-    
+
     while (retries > 0 && !isRunning) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       const containerInfo = await container.inspect();
       isRunning = containerInfo.State.Running;
-      
+
       if (!isRunning && containerInfo.State.Error) {
         const errorMsg = `Container failed to start: ${containerInfo.State.Error}`;
         console.error(errorMsg);
         onLog?.(errorMsg);
         throw new Error(errorMsg);
       }
-      
+
       retries--;
     }
-    
+
     if (isRunning) {
       onLog?.("Container is running, waiting for application to be ready...");
-      
+
       const appReady = await waitForAppReady(assignedPort, onLog);
       if (appReady) {
         const readyMsg = `Container and application started successfully on port ${assignedPort}`;
