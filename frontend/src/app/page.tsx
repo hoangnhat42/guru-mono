@@ -1,5 +1,5 @@
-import { ProjectsPage } from "./projects/components/ProjectsPage";
+import { redirect } from "next/navigation";
 
-export default function Projects() {
-  return <ProjectsPage />;
+export default function Home() {
+  redirect("/chat");
 }

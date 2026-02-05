@@ -5,35 +5,19 @@
    GURU Premium Design System - Glassmorphism Theme
    ═══════════════════════════════════════════════════════════════════════════ */
 
-@font-face {
-  font-family: "XSpace";
-  src: url("/xspace.ttf") format("truetype");
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Suisse";
-  src: url("/suisse.ttf") format("truetype");
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-montserrat);
   --font-mono: var(--font-geist-mono);
-  
+
   /* GURU Brand Colors */
   --color-guru-navy: #11162A;
   --color-guru-mid: #242E6F;
   --color-guru-accent: #3137B1;
   --color-guru-glow: #4F5BD5;
   --color-guru-light: #6B73E8;
-  
+
   /* Glass Effect Colors */
   --color-glass-light: rgba(255, 255, 255, 0.08);
   --color-glass-medium: rgba(255, 255, 255, 0.12);
@@ -55,20 +39,20 @@
   --card: rgba(255, 255, 255, 0.85);
   --card-foreground: #1e293b;
   --border: rgba(30, 41, 59, 0.12);
-  
+
   /* GURU Brand Palette */
   --guru-navy: #11162A;
   --guru-mid: #242E6F;
   --guru-accent: #3137B1;
   --guru-glow: #4F5BD5;
   --guru-light: #6B73E8;
-  
+
   /* Gradient Definitions */
   --gradient-main: linear-gradient(135deg, #11162A 0%, #242E6F 50%, #3137B1 100%);
   --gradient-accent: linear-gradient(135deg, #3137B1 0%, #4F5BD5 50%, #6B73E8 100%);
   --gradient-glow: linear-gradient(135deg, rgba(49, 55, 177, 0.4) 0%, rgba(79, 91, 213, 0.2) 100%);
   --gradient-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 250, 252, 0.95) 100%);
-  
+
   /* Glass Effect Tokens - Light Mode */
   --glass-blur: 20px;
   --glass-saturation: 180%;
@@ -79,18 +63,18 @@
   --glass-shadow: 0 8px 32px rgba(17, 22, 42, 0.08);
   --glass-shadow-lg: 0 24px 48px rgba(17, 22, 42, 0.12);
   --glass-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8);
-  
+
   /* Glow Effects - Light Mode */
   --glow-accent: 0 0 20px rgba(49, 55, 177, 0.3);
   --glow-accent-strong: 0 0 40px rgba(49, 55, 177, 0.4);
   --glow-ring: 0 0 0 2px rgba(49, 55, 177, 0.2);
   --glow-ring-hover: 0 0 0 3px rgba(49, 55, 177, 0.3);
-  
+
   /* Scrollbar - Light Mode */
   --scrollbar-track: rgba(30, 41, 59, 0.06);
   --scrollbar-thumb: rgba(49, 55, 177, 0.25);
   --scrollbar-thumb-hover: rgba(49, 55, 177, 0.4);
-  
+
   /* Animation Tokens */
   --transition-fast: 150ms;
   --transition-normal: 250ms;
@@ -113,10 +97,10 @@
   --card: rgba(36, 46, 111, 0.3);
   --card-foreground: #e2e8f0;
   --border: rgba(255, 255, 255, 0.1);
-  
+
   /* Gradient Definitions - Dark Mode */
   --gradient-surface: linear-gradient(180deg, rgba(36, 46, 111, 0.4) 0%, rgba(17, 22, 42, 0.6) 100%);
-  
+
   /* Glass Effect Tokens - Dark Mode */
   --glass-bg: rgba(36, 46, 111, 0.25);
   --glass-bg-strong: rgba(36, 46, 111, 0.4);
@@ -125,13 +109,13 @@
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
   --glass-shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.4);
   --glass-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
-  
+
   /* Glow Effects - Dark Mode (Enhanced) */
   --glow-accent: 0 0 30px rgba(79, 91, 213, 0.4);
   --glow-accent-strong: 0 0 60px rgba(79, 91, 213, 0.5);
   --glow-ring: 0 0 0 2px rgba(79, 91, 213, 0.3);
   --glow-ring-hover: 0 0 0 3px rgba(79, 91, 213, 0.5);
-  
+
   /* Scrollbar - Dark Mode */
   --scrollbar-track: rgba(255, 255, 255, 0.04);
   --scrollbar-thumb: rgba(79, 91, 213, 0.35);
@@ -145,14 +129,14 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-montserrat), "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 /* Dark mode ambient gradient background */
 .dark body {
-  background: 
+  background:
     radial-gradient(ellipse 80% 50% at 50% -20%, rgba(49, 55, 177, 0.15), transparent),
     radial-gradient(ellipse 60% 40% at 100% 100%, rgba(36, 46, 111, 0.2), transparent),
     var(--background);
@@ -306,12 +290,15 @@ body {
   0% {
     transform: translate(0px, 0px) scale(1);
   }
+
   33% {
     transform: translate(30px, -50px) scale(1.1);
   }
+
   66% {
     transform: translate(-20px, 20px) scale(0.9);
   }
+
   100% {
     transform: translate(0px, 0px) scale(1);
   }
@@ -335,6 +322,7 @@ body {
     opacity: 0;
     transform: translateY(-10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -351,9 +339,12 @@ body {
 
 /* Ambient gradient shift for backgrounds */
 @keyframes gradientShift {
-  0%, 100% {
+
+  0%,
+  100% {
     background-position: 0% 50%;
   }
+
   50% {
     background-position: 100% 50%;
   }
@@ -366,9 +357,12 @@ body {
 
 /* Glow pulse for AI elements */
 @keyframes glowPulse {
-  0%, 100% {
+
+  0%,
+  100% {
     box-shadow: 0 0 20px rgba(79, 91, 213, 0.3);
   }
+
   50% {
     box-shadow: 0 0 40px rgba(79, 91, 213, 0.5);
   }
@@ -380,10 +374,14 @@ body {
 
 /* Typing indicator dots */
 @keyframes typingDot {
-  0%, 60%, 100% {
+
+  0%,
+  60%,
+  100% {
     opacity: 0.3;
     transform: translateY(0);
   }
+
   30% {
     opacity: 1;
     transform: translateY(-4px);
@@ -404,10 +402,13 @@ body {
 
 /* Particle glow effect */
 @keyframes particleFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0) scale(1);
     opacity: 0.6;
   }
+
   50% {
     transform: translateY(-8px) scale(1.1);
     opacity: 1;
@@ -423,27 +424,29 @@ body {
   0% {
     background-position: -200% 0;
   }
+
   100% {
     background-position: 200% 0;
   }
 }
 
 .animate-shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(79, 91, 213, 0.1) 50%,
-    transparent 100%
-  );
+  background: linear-gradient(90deg,
+      transparent 0%,
+      rgba(79, 91, 213, 0.1) 50%,
+      transparent 100%);
   background-size: 200% 100%;
   animation: shimmer 2s ease-in-out infinite;
 }
 
 /* Float animation for cards */
 @keyframes float {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0);
   }
+
   50% {
     transform: translateY(-8px);
   }
@@ -455,9 +458,12 @@ body {
 
 /* Border glow animation */
 @keyframes borderGlow {
-  0%, 100% {
+
+  0%,
+  100% {
     border-color: rgba(79, 91, 213, 0.3);
   }
+
   50% {
     border-color: rgba(79, 91, 213, 0.6);
   }
@@ -473,6 +479,7 @@ body {
     opacity: 0;
     transform: translateY(20px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -489,6 +496,7 @@ body {
     opacity: 0;
     transform: scale(0.95);
   }
+
   to {
     opacity: 1;
     transform: scale(1);

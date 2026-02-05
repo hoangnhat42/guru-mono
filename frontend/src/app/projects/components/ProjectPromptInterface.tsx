@@ -54,7 +54,6 @@ export const ProjectPromptInterface = () => {
     <>
       <div className="text-center mb-10">
         <h1
-          style={{ fontFamily: "Suisse" }}
           className="text-2xl font-semibold mb-6 bg-gradient-to-r from-gray-900 via-gray-700 to-gray-500 dark:from-white dark:via-gray-100 dark:to-gray-300 bg-clip-text text-transparent"
         >
           What do you want to build?

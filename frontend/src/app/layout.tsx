@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { Inter, Geist_Mono } from "next/font/google";
+import { Montserrat, Geist_Mono } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
   subsets: ["latin"],
   display: "swap",
 });
@@ -61,7 +61,7 @@ export default function RootLayout({
     <html suppressHydrationWarning={true} lang="en">
       <body
         suppressHydrationWarning={true}
-        className={`${inter.variable} ${geistMono.variable} antialiased`}
+        className={`${montserrat.variable} ${geistMono.variable} antialiased`}
       >
         <AuthProvider>
           <ThemeProvider
@@ -73,7 +73,7 @@ export default function RootLayout({
               toastOptions={{
                 className: "glass text-foreground",
                 style: {
-                  fontFamily: "var(--font-inter)",
+                  fontFamily: "var(--font-montserrat)",
                   fontSize: "14px",
                   background: "var(--glass-bg-strong)",
                   backdropFilter: "blur(20px)",

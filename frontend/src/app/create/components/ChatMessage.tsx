@@ -586,17 +586,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
         <div className="flex items-center gap-2 mb-2 w-full">
           <div className="relative">
             <img
-              className="w-4 h-4 rounded"
+              className="size-8 rounded"
               src="/logo-no-text-light.png"
               alt="Guru Avatar"
             />
-            {isStreaming && (
-              <motion.div
-                className="absolute -inset-1 rounded-full bg-[var(--guru-accent)]/30"
-                animate={{ scale: [1, 1.3, 1], opacity: [0.5, 0.2, 0.5] }}
-                transition={{ duration: 2, repeat: Infinity }}
-              />
-            )}
           </div>
           <span className="text-sm font-medium text-[var(--foreground)]">Guru</span>
           <span className="text-xs text-[var(--muted-foreground)] ml-auto">

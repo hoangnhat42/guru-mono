@@ -574,7 +574,7 @@ export const WorkspaceDashboard = ({
     <div className="flex flex-col items-start mb-4">
       <div className="flex items-center gap-2 mb-2">
         <img
-          className="w-4 h-4 rounded"
+          className="size-8 rounded"
           src="/logo-no-text-light.png"
           alt="Guru Avatar"
         />
@@ -587,20 +587,12 @@ export const WorkspaceDashboard = ({
         <div className="relative z-10">
           <div className="prose prose-sm max-w-none dark:prose-invert dark:[&_h2]:text-white dark:[&_h3]:text-white dark:[&_h4]:text-white dark:[&_strong]:text-white">
             <p className="mb-2">
-              👋 Welcome to your Next.js project! I'm here to help you build,
+              Welcome to GURU! I'm here to help you build,
               modify, and deploy your application.
             </p>
-            <p className="mb-2">I can help you with:</p>
-            <ul className="list-disc ml-4 mb-2">
-              <li>Adding new features and components</li>
-              <li>Modifying existing code</li>
-              <li>Installing packages and dependencies</li>
-              <li>Debugging and troubleshooting</li>
-              <li>Optimizing performance</li>
-            </ul>
             <p className="mb-0">
               Just describe what you'd like to build or change, and I'll help
-              you make it happen! 🚀
+              you make it happen!
             </p>
           </div>
         </div>
@@ -785,84 +777,88 @@ export const WorkspaceDashboard = ({
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
               >
-              <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
+                <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
 
-              {isDragOver && (
-                <div className="absolute inset-0 bg-blue-500/10 backdrop-blur-sm border-2 border-dashed border-blue-400/60 rounded-lg z-50 flex items-center justify-center">
-                  <div className="text-center p-8">
-                    <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-500/20 rounded-full mb-4">
-                      <Upload className="w-8 h-8 text-blue-400" />
-                    </div>
-                    <div className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                      Drop files here
-                    </div>
-                    <div className="text-sm text-blue-700 dark:text-blue-200">
-                      Images, PDFs, and documents supported
+                {isDragOver && (
+                  <div className="absolute inset-0 bg-blue-500/10 backdrop-blur-sm border-2 border-dashed border-blue-400/60 rounded-lg z-50 flex items-center justify-center">
+                    <div className="text-center p-8">
+                      <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-500/20 rounded-full mb-4">
+                        <Upload className="w-8 h-8 text-blue-400" />
+                      </div>
+                      <div className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                        Drop files here
+                      </div>
+                      <div className="text-sm text-blue-700 dark:text-blue-200">
+                        Images, PDFs, and documents supported
+                      </div>
                     </div>
                   </div>
+                )}
+
+                <div className="flex items-center gap-3 h-12 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
+                  <Terminal className="w-4 h-4 text-gray-600 dark:text-white/70" />
                 </div>
-              )}
 
-              <div className="flex items-center gap-3 h-12 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
-                <Terminal className="w-4 h-4 text-gray-600 dark:text-white/70" />
-              </div>
+                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
+                  <div className="space-y-4">
+                    {messages.length === 0 && <WelcomeMessage />}
 
-              <div className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
-                <div className="space-y-4">
-                  {messages.length === 0 && <WelcomeMessage />}
-
-                  {messages.map((message) => (
-                    <ChatMessage
-                      key={message.id}
-                      message={message}
-                      formatMessageContent={formatMessageContent}
-                      containerId={containerId}
-                      isStreaming={streamingMessageId === message.id}
-                    />
-                  ))}
-                  {isLoading && !streamingMessageId && (
-                    <div className="flex items-start">
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className="w-4 h-4 bg-linear-to-br from-blue-500 to-purple-500 rounded" />
-                        <span className="text-sm font-medium text-gray-900 dark:text-white">
-                          Guru
-                        </span>
-                      </div>
-                      <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-800/60 backdrop-blur-md text-gray-900 dark:text-gray-100 ml-2 border border-neutral-200 dark:border-gray-700/40 shadow-sm">
-                        <div className="flex items-center gap-2">
-                          <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-                          <span>Thinking...</span>
+                    {messages.map((message) => (
+                      <ChatMessage
+                        key={message.id}
+                        message={message}
+                        formatMessageContent={formatMessageContent}
+                        containerId={containerId}
+                        isStreaming={streamingMessageId === message.id}
+                      />
+                    ))}
+                    {isLoading && !streamingMessageId && (
+                      <div className="flex items-start">
+                        <div className="flex items-center gap-2 mb-2">
+                          <div className="relative">
+                            <img
+                              className="size-8 rounded"
+                              src="/logo-no-text-light.png"
+                              alt="Guru Avatar"
+                            />
+                          </div>
+                          <span className="text-sm font-medium text-[var(--foreground)]">Guru</span>
+                        </div>
+                        <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-800/60 backdrop-blur-md text-gray-900 dark:text-gray-100 ml-2 border border-neutral-200 dark:border-gray-700/40 shadow-sm">
+                          <div className="flex items-center gap-2">
+                            <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
+                            <span>Thinking...</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
-                  <div ref={messagesEndRef} />
+                    )}
+                    <div ref={messagesEndRef} />
+                  </div>
+                </div>
+
+                <div className="border-t border-neutral-200 dark:border-gray-800/30 relative z-10">
+                  <ChatInput
+                    inputValue={inputValue}
+                    setInputValue={setInputValue}
+                    onSendMessage={handleSendMessage}
+                    textareaRef={textareaRef}
+                    onKeyDown={handleTextareaKeyDown}
+                    disabled={isLoading}
+                    pendingFiles={pendingFiles}
+                    onRemovePendingFile={removePendingFile}
+                  />
                 </div>
               </div>
 
-              <div className="border-t border-neutral-200 dark:border-gray-800/30 relative z-10">
-                <ChatInput
-                  inputValue={inputValue}
-                  setInputValue={setInputValue}
-                  onSendMessage={handleSendMessage}
-                  textareaRef={textareaRef}
-                  onKeyDown={handleTextareaKeyDown}
-                  disabled={isLoading}
-                  pendingFiles={pendingFiles}
-                  onRemovePendingFile={removePendingFile}
-                />
+              <div
+                className={`w-1 hover:bg-blue-500/20 cursor-col-resize shrink-0 relative group transition-colors ${isResizing ? "bg-blue-500/20" : ""}`}
+                onMouseDown={handleResizeStart}
+              >
+                <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 flex items-center justify-center">
+                  <div className="w-1.5 h-10 bg-gray-400 dark:bg-gray-500 rounded-full opacity-60 group-hover:opacity-100 group-active:opacity-100 transition-opacity" />
+                </div>
               </div>
-            </div>
-
-            <div
-              className={`w-1 hover:bg-blue-500/20 cursor-col-resize shrink-0 relative group transition-colors ${isResizing ? "bg-blue-500/20" : ""}`}
-              onMouseDown={handleResizeStart}
-            >
-              <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 flex items-center justify-center">
-                <div className="w-1.5 h-10 bg-gray-400 dark:bg-gray-500 rounded-full opacity-60 group-hover:opacity-100 group-active:opacity-100 transition-opacity" />
-              </div>
-            </div>
-          </>
+            </>
           )}
 
           <div className="flex-1 bg-background relative">
