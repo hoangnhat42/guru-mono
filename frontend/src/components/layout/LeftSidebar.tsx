@@ -20,7 +20,10 @@ import {
   FiPlay,
   FiSquare,
   FiTrash2,
+  FiSun,
+  FiMoon,
 } from "react-icons/fi";
+import { useTheme } from "@/components/theme-provider";
 import {
   Package,
   Warehouse,
@@ -79,6 +82,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const { theme, setTheme } = useTheme();
 
   const getProjectIcon = (category?: string) => {
     switch (category) {
@@ -388,6 +392,15 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
 
       {/* Footer */}
       <div className="mt-auto border-t border-[var(--glass-border)]">
+        {/* Theme Toggle */}
+        <button
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          className={`w-full flex items-center gap-3 px-4 py-3 text-sm text-[var(--muted-foreground)] hover:bg-[var(--glass-bg)] hover:text-[var(--foreground)] transition-colors ${isCollapsed ? "justify-center" : ""}`}
+        >
+          {theme !== "dark" ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
+          {!isCollapsed && <span>{theme !== "dark" ? "Light Mode" : "Dark Mode"}</span>}
+        </button>
+
         {/* About GURU */}
         <Link
           href="/about"

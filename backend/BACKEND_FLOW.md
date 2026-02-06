@@ -10,7 +10,7 @@ Backend này là một API server được xây dựng bằng **Express.js (Type
 - **Language**: TypeScript
 - **Docker SDK**: dockerode
 - **AI**: OpenAI SDK (OpenRouter)
-- **Port**: 4000 (default)
+- **Port**: 9933 (default)
 
 ---
 
@@ -24,7 +24,7 @@ Backend này là một API server được xây dựng bằng **Express.js (Type
                                   ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                     Express.js API Server                        │
-│                         (Port: 4000)                             │
+│                         (Port: 9933)                             │
 ├─────────────────────────────────────────────────────────────────┤
 │  ┌─────────────────┐  ┌─────────────────────────────────────┐   │
 │  │   /containers   │  │            /chat                     │   │
@@ -317,7 +317,7 @@ export const config = {
   aiSdk: {
     baseUrl: "https://openrouter.ai/api/v1",
     apiKey: "sk-or-v1-xxx",
-    model: "minimax/minimax-m2.1",
+    model: "anthropic/claude-sonnet-4.5",
   },
 }
 ```
@@ -354,11 +354,11 @@ type AIConfig struct {
 
 func Load() *Config {
     return &Config{
-        Port: getEnv("PORT", "4000"),
+        Port: getEnv("PORT", "9933"),
         AIConfig: AIConfig{
             BaseURL: getEnv("AI_BASE_URL", "https://openrouter.ai/api/v1"),
             APIKey:  os.Getenv("AI_API_KEY"),
-            Model:   getEnv("AI_MODEL", "minimax/minimax-m2.1"),
+            Model:   getEnv("AI_MODEL", "anthropic/claude-sonnet-4.5"),
         },
     }
 }
@@ -491,7 +491,7 @@ func (l *LLMService) SendMessage(ctx context.Context, containerId, message strin
     
     // Call OpenAI
     resp, err := l.client.CreateChatCompletion(ctx, openai.ChatCompletionRequest{
-        Model:    "minimax/minimax-m2.1",
+        Model:    "anthropic/claude-sonnet-4.5",
         Messages: messages,
     })
     

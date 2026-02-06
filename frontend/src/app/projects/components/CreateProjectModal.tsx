@@ -70,7 +70,7 @@ export const CreateProjectModal = ({
     setProgress(0);
 
     try {
-      const response = await fetch("http://localhost:4000/containers/create", {
+      const response = await fetch("http://localhost:9933/containers/create", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -214,11 +214,10 @@ export const CreateProjectModal = ({
                         key={category.id}
                         onClick={() => setSelectedCategory(category.id)}
                         disabled={isCreating}
-                        className={`p-4 rounded-lg border-2 transition-all ${
-                          selectedCategory === category.id
+                        className={`p-4 rounded-lg border-2 transition-all ${selectedCategory === category.id
                             ? "border-gray-900 dark:border-white bg-gray-50 dark:bg-gray-800"
                             : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white mb-1 mx-auto">
                           <category.icon className="w-5 h-5" />
@@ -287,11 +286,10 @@ export const CreateProjectModal = ({
                     logs.map((log, index) => (
                       <div
                         key={index}
-                        className={`${
-                          log.startsWith("ERROR")
+                        className={`${log.startsWith("ERROR")
                             ? "text-red-600 dark:text-red-400"
                             : "text-gray-700 dark:text-gray-300"
-                        }`}
+                          }`}
                       >
                         {log}
                       </div>
