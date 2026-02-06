@@ -6,6 +6,7 @@ import { FileTree } from "./components/FileTree";
 import Sidebar from "./components/Sidebar";
 import { Code } from "./utils/Code";
 import { Directory, File, Type } from "./utils/FileManager";
+import { API_BASE_URL } from "@/lib/backend/api";
 
 interface CodeEditorProps {
   containerId: string;
@@ -44,7 +45,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
       try {
         setIsLoading(true);
         const response = await fetch(
-          `http://localhost:9933/containers/${containerId}/file-tree`
+          `${API_BASE_URL}/containers/${containerId}/file-tree`
         );
 
         if (!response.ok) {
@@ -188,7 +189,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
   const loadFileContent = async (file: File) => {
     try {
       const response = await fetch(
-        `http://localhost:9933/containers/${containerId}/file?path=${encodeURIComponent(
+        `${API_BASE_URL}/containers/${containerId}/file?path=${encodeURIComponent(
           file.path || file.id
         )}`
       );
@@ -257,7 +258,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
 
     try {
       const response = await fetch(
-        `http://localhost:9933/containers/${containerId}/files`,
+        `${API_BASE_URL}/containers/${containerId}/files`,
         {
           method: "PUT",
           headers: {
@@ -347,8 +348,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
                   <div
                     key={tab.file.id}
                     className={`flex items-center gap-2 px-3 py-1.5 text-xs cursor-pointer transition-colors border-r border-neutral-200 dark:border-gray-700 last:border-r-0 min-w-0 ${index === activeTabIndex
-                        ? "bg-white dark:bg-gray-950 text-gray-900 dark:text-white"
-                        : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-gray-800"
+                      ? "bg-white dark:bg-gray-950 text-gray-900 dark:text-white"
+                      : "text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-gray-800"
                       }`}
                     onClick={() => setActiveTabIndex(index)}
                   >
@@ -377,8 +378,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
             onClick={handleSave}
             disabled={!activeFile || isSaving}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all duration-200 ${activeFile && !isSaving
-                ? "bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
-                : "bg-neutral-200 dark:bg-gray-700 text-gray-500 cursor-not-allowed"
+              ? "bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+              : "bg-neutral-200 dark:bg-gray-700 text-gray-500 cursor-not-allowed"
               } ${saveStatus === "success"
                 ? "bg-green-600 hover:bg-green-700"
                 : saveStatus === "error"

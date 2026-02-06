@@ -18,6 +18,7 @@ import {
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { messageUser, messageAI, springTransition } from "@/lib/motion";
+import { API_BASE_URL } from "@/lib/backend/api";
 
 interface Attachment {
   type: "image" | "document";
@@ -108,7 +109,7 @@ const parseSpecialTags = (
             } chars)`
           );
           response = await fetch(
-            `http://localhost:9933/containers/${containerId}/files`,
+            `${API_BASE_URL}/containers/${containerId}/files`,
             {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
@@ -125,7 +126,7 @@ const parseSpecialTags = (
         case "rename":
           console.log(`[FILE OP] Renaming file: ${match[1]} → ${match[2]}`);
           response = await fetch(
-            `http://localhost:9933/containers/${containerId}/files/rename`,
+            `${API_BASE_URL}/containers/${containerId}/files/rename`,
             {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
@@ -139,7 +140,7 @@ const parseSpecialTags = (
         case "delete":
           console.log(`[FILE OP] Deleting file: ${match[1]}`);
           response = await fetch(
-            `http://localhost:9933/containers/${containerId}/files`,
+            `${API_BASE_URL}/containers/${containerId}/files`,
             {
               method: "DELETE",
               headers: { "Content-Type": "application/json" },
@@ -158,7 +159,7 @@ const parseSpecialTags = (
             }`
           );
           response = await fetch(
-            `http://localhost:9933/containers/${containerId}/dependencies`,
+            `${API_BASE_URL}/containers/${containerId}/dependencies`,
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
