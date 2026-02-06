@@ -9,6 +9,6 @@ RUN bun install --frozen-lockfile
 
 COPY . .
 
-EXPOSE 4000
+EXPOSE 9933
 
 CMD ["bun", "run", "src/index.ts"]

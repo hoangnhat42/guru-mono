@@ -12,29 +12,29 @@ export function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { login } = useAuth();
-  
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!email || !password) {
       toast.error('Please fill in all fields');
       return;
     }
-    
+
     setIsSubmitting(true);
-    
+
     try {
       const result = await login(email, password);
       if (!result.success) {
         toast.error(result.error || 'Login failed');
       } else {
-        toast.success('Welcome back! 🎉');
+        toast.success('Welcome back!');
       }
     } finally {
       setIsSubmitting(false);
     }
   };
-  
+
   return (
     <div className="w-[30vw] min-w-[320px]">
       <div className="glass-strong rounded-2xl p-8 border border-[var(--glass-border)] noise-overlay">
@@ -45,7 +45,7 @@ export function LoginForm() {
           <h2 className="text-3xl font-bold text-[var(--foreground)] mb-2">Welcome Back</h2>
           <p className="text-[var(--muted-foreground)]">Sign in to continue to GURU</p>
         </div>
-        
+
         <form onSubmit={handleSubmit} className="space-y-6 relative z-10">
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-[var(--foreground)] mb-2">
@@ -66,7 +66,7 @@ export function LoginForm() {
               />
             </div>
           </div>
-          
+
           <div>
             <label htmlFor="password" className="block text-sm font-medium text-[var(--foreground)] mb-2">
               Password
@@ -97,7 +97,7 @@ export function LoginForm() {
               </button>
             </div>
           </div>
-          
+
           <button
             type="submit"
             disabled={isSubmitting}
@@ -116,7 +116,7 @@ export function LoginForm() {
             )}
           </button>
         </form>
-        
+
         <div className="mt-6 text-center relative z-10">
           <p className="text-sm text-[var(--muted-foreground)]">
             Don't have an account?{' '}

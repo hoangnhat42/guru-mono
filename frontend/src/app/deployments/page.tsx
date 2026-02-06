@@ -99,10 +99,10 @@ export default function DeploymentsPage() {
         ports: container.ports,
         category: container.category,
         environment: (["PRODUCTION", "STAGING", "DEVELOPMENT"] as Environment[])[index % 3],
-        deploymentUrl: container.status === "running" 
-          ? `${container.name.toLowerCase().replace(/\s+/g, "-")}.beguru.ai` 
+        deploymentUrl: container.status === "running"
+          ? `${container.name.toLowerCase().replace(/\s+/g, "-")}.beguru.ai`
           : undefined,
-        visits: Math.floor(Math.random() * 3000),
+        visits: 0,
         uptime: container.status === "running" ? 99 + Math.random() : 0,
       }));
       setDeployments(deploymentsData);
@@ -176,7 +176,7 @@ export default function DeploymentsPage() {
             {/* Header */}
             <div className="flex items-center justify-between mb-8">
               <h1 className="text-3xl font-bold text-foreground">My Deployments</h1>
-              
+
               {/* Stats */}
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-3 px-4 py-3 glass rounded-xl">
@@ -208,11 +208,10 @@ export default function DeploymentsPage() {
                   <button
                     key={tab.id}
                     onClick={() => setActiveFilter(tab.id)}
-                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${
-                      activeFilter === tab.id
+                    className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 ${activeFilter === tab.id
                         ? "bg-[var(--guru-accent)] text-white shadow-lg shadow-[var(--guru-accent)]/25"
                         : "bg-[var(--glass-bg)] text-[var(--muted-foreground)] hover:bg-[var(--glass-bg-strong)] hover:text-[var(--foreground)]"
-                    }`}
+                      }`}
                   >
                     {tab.label} {count > 0 && `(${count})`}
                   </button>
@@ -275,7 +274,7 @@ export default function DeploymentsPage() {
                             </p>
                           </div>
                         </div>
-                        <button 
+                        <button
                           className="p-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--glass-bg)] transition-colors"
                           onClick={(e) => e.stopPropagation()}
                         >

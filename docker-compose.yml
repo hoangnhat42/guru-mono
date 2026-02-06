@@ -1,27 +1,22 @@
 services:
-  backend:
-    image: december-backend:latest
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    ports:
-      - "4000:4000"
-    environment:
-      - PORT=4000
-      - NODE_ENV=production
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    restart: always
-
   frontend:
-    image: december-frontend:latest
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
+    image: guru-ai-fe:${TAG:-latest}
+    container_name: guru-ai-fe
+    restart: always
     ports:
-      - "3000:3000"
+      - "3399:3000"
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:4000
+      - NEXT_PUBLIC_BACKEND_API_URL=http://${SERVER_IP:-localhost}:9933
     depends_on:
       - backend
+
+  backend:
+    image: guru-ai-be:${TAG:-latest}
+    container_name: guru-ai-be
     restart: always
+    ports:
+      - "9933:9933"
+    environment:
+      - PORT=9933
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

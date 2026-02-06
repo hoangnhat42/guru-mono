@@ -34,11 +34,11 @@ export const Code = ({ selectedFile, onChange }: CodeProps) => {
 
     monaco.languages.html.htmlDefaults.setOptions({
       validate: false,
-    });
+    } as any);
 
     monaco.languages.css.cssDefaults.setOptions({
       validate: false,
-    });
+    } as any);
 
     monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
       validate: false,
