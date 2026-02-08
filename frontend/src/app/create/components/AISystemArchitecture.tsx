@@ -645,12 +645,12 @@ const AISystemArchitecture: React.FC<AISystemArchitectureProps> = ({
 
   if (compact) {
     return (
-      <div className="w-full my-3 rounded-xl overflow-hidden relative border border-blue-500/20 bg-gradient-to-br from-slate-900/80 via-blue-950/60 to-slate-900/80">
-        <div className="h-32 flex items-center justify-center opacity-40">
+      <div className="w-full my-3 rounded-xl overflow-hidden relative border border-blue-500/20 bg-gradient-to-br from-slate-900 via-blue-950/90 to-slate-900">
+        <div className="h-32 flex items-center justify-center">
           {svgContent}
         </div>
 
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/95 via-slate-900/40 to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-transparent to-transparent pointer-events-none" />
 
         <div className="absolute bottom-0 left-0 right-0 flex items-center justify-center gap-2.5 pb-3.5">
           <div className="flex gap-1">
