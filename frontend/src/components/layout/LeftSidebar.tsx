@@ -36,6 +36,7 @@ import {
   Wrench,
   TrendingUp,
 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface NavItemProps {
   href: string;
@@ -83,6 +84,10 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const { theme, setTheme } = useTheme();
+  const [deleteDialog, setDeleteDialog] = useState<{ isOpen: boolean; project: Container | null }>({
+    isOpen: false,
+    project: null,
+  });
 
   const getProjectIcon = (category?: string) => {
     switch (category) {
@@ -181,19 +186,19 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
 
   const handleDeleteProject = async (e: React.MouseEvent, project: Container) => {
     e.stopPropagation();
+    setDeleteDialog({ isOpen: true, project });
+  };
 
-    // Confirm before delete
-    if (!confirm(`Are you sure you want to delete "${project.name}"? This action cannot be undone.`)) {
-      return;
-    }
+  const confirmDeleteProject = async () => {
+    if (!deleteDialog.project) return;
 
+    const project = deleteDialog.project;
     setActionLoading(project.id);
     try {
       await deleteContainer(project.id);
       toast.success(`Project "${project.name}" deleted successfully`);
       fetchProjects();
 
-      // If currently viewing this project, navigate to projects list
       if (pathname === `/projects/${project.id}`) {
         router.push("/projects");
       }
@@ -468,6 +473,17 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={deleteDialog.isOpen}
+        onClose={() => setDeleteDialog({ isOpen: false, project: null })}
+        onConfirm={confirmDeleteProject}
+        title="Delete Project"
+        message={`Are you sure you want to delete "${deleteDialog.project?.name}"? This action cannot be undone.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+      />
     </aside>
   );
 };

@@ -6,12 +6,14 @@ import { AuthGuard } from '@/components/auth/AuthGuard';
 import toast from 'react-hot-toast';
 import { FiUser, FiMail, FiPhone, FiMapPin, FiSave, FiLogOut, FiImage } from 'react-icons/fi';
 import Link from 'next/link';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 function ProfileContent() {
   const { user, updateUser, logout } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
+  const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   
   const [formData, setFormData] = useState({
     fullName: user?.fullName || '',
@@ -39,10 +41,8 @@ function ProfileContent() {
   };
   
   const handleLogout = async () => {
-    if (confirm('Are you sure you want to logout?')) {
-      await logout();
-      toast.success('Logged out successfully');
-    }
+    await logout();
+    toast.success('Logged out successfully');
   };
   
   return (
@@ -93,7 +93,7 @@ function ProfileContent() {
                   Home
                 </Link>
                 <button
-                  onClick={handleLogout}
+                  onClick={() => setShowLogoutDialog(true)}
                   className="px-4 py-2 bg-red-500/10 text-red-500 rounded-lg hover:bg-red-500/20 transition duration-200 flex items-center gap-2 border border-red-500/20 cursor-pointer"
                 >
                   <FiLogOut className="w-4 h-4" />
@@ -243,6 +243,17 @@ function ProfileContent() {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={showLogoutDialog}
+        onClose={() => setShowLogoutDialog(false)}
+        onConfirm={handleLogout}
+        title="Logout"
+        message="Are you sure you want to logout?"
+        confirmText="Logout"
+        cancelText="Cancel"
+        variant="warning"
+      />
     </div>
   );
 }

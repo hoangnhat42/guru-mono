@@ -8,6 +8,16 @@ interface LivePreviewProps {
   isDesktopView?: boolean;
 }
 
+const normalizeUrl = (url: string): string => {
+  if (!url) return url;
+  
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+  
+  return `http://${url}`;
+};
+
 export const LivePreview = ({
   containerId,
   isDesktopView = true,
@@ -116,6 +126,8 @@ export const LivePreview = ({
     );
   }
 
+  const normalizedUrl = normalizeUrl(container.url);
+
   const previewContainer = (
     <div className="w-full h-full bg-white rounded-lg border border-zinc-300/20 overflow-hidden shadow-2xl relative">
       <div className="absolute inset-0 bg-linear-to-br from-white/5 via-transparent to-white/2" />
@@ -126,7 +138,7 @@ export const LivePreview = ({
           <div className="w-3 h-3 bg-green-500 rounded-full shadow-sm"></div>
         </div>
         <div className="text-sm text-zinc-600 font-mono bg-white/80 backdrop-blur-sm px-3 py-1 rounded border border-zinc-300/30 shadow-sm">
-          {container.url}
+          {normalizedUrl}
         </div>
         <div className="flex items-center gap-2">
           <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse shadow-sm"></div>
@@ -134,7 +146,7 @@ export const LivePreview = ({
         </div>
       </div>
       <iframe
-        src={container.url}
+        src={normalizedUrl}
         className="w-full h-full border-0 relative z-10"
         title={`Preview of ${container.name || container.id}`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
@@ -162,7 +174,7 @@ export const LivePreview = ({
 
           <div className="w-full h-full">
             <iframe
-              src={container.url}
+              src={normalizedUrl}
               className="w-full h-full border-0 rounded-[1.8rem]"
               title={`Mobile Preview of ${container.name || container.id}`}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
