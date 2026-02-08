@@ -18,9 +18,10 @@ import {
   Trash2,
 } from "lucide-react";
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { messageUser, messageAI, springTransition } from "@/lib/motion";
 import { API_BASE_URL } from "@/lib/backend/api";
+import AISystemArchitecture from "./AISystemArchitecture";
 
 interface Attachment {
   type: "image" | "document";
@@ -719,6 +720,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       initial="initial"
       animate="animate"
     >
+
       {message.role === "assistant" && (
         <div className="flex items-center gap-2 mb-2 w-full">
           <div className="relative">
@@ -808,6 +810,21 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           )}
         </div>
       </div>
+
+      <AnimatePresence>
+        {isStreaming && message.role === "assistant" && (
+          <motion.div
+            key="streaming-indicator"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.4, ease: "easeInOut" }}
+            className="w-full"
+          >
+            <AISystemArchitecture compact />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {message.role === "user" && (
         <span className="text-xs text-[var(--muted-foreground)] mt-1.5 mr-2">
