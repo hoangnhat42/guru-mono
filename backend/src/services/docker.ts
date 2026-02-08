@@ -4,6 +4,7 @@ import fs from "fs/promises";
 import path from "path";
 import { promisify } from "util";
 import http from "http";
+import { APP_HOST, INTERNAL_APP_HOST } from "../config";
 
 const execAsync = promisify(exec);
 const docker = new Docker();
@@ -154,7 +155,7 @@ async function waitForAppReady(
   onLog?: (log: string) => void,
   maxRetries: number = 60
 ): Promise<boolean> {
-  const url = `http://localhost:${port}`;
+  const url = `http://${INTERNAL_APP_HOST}:${port}`;
 
   onLog?.("Waiting for Next.js application to compile and start...");
 
@@ -382,7 +383,7 @@ export async function listProjectContainers(): Promise<any[]> {
       image: container.Image,
       created: new Date(container.Created * 1000).toISOString(),
       assignedPort,
-      url: assignedPort ? `http://localhost:${assignedPort}` : null,
+      url: assignedPort ? `http://${APP_HOST}:${assignedPort}` : null,
       ports:
         container.Ports?.map((port) => ({
           private: port.PrivatePort,

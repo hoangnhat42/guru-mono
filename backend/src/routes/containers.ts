@@ -1,5 +1,6 @@
 import express from "express";
 import { v4 as uuidv4 } from "uuid";
+import { APP_HOST } from "../config";
 import * as dockerService from "../services/docker";
 import * as exportService from "../services/export";
 import * as fileService from "../services/file";
@@ -104,7 +105,7 @@ router.post("/create", async (req, res) => {
             containerId: container.id,
             status: "running",
             port: port,
-            url: `http://localhost:${port}`,
+            url: `http://${APP_HOST}:${port}`,
             createdAt: new Date().toISOString(),
             type: "Next.js App",
           },
@@ -146,7 +147,7 @@ router.post("/create", async (req, res) => {
           containerId: container.id,
           status: "running",
           port: port,
-          url: `http://localhost:${port}`,
+          url: `http://${APP_HOST}:${port}`,
           createdAt: new Date().toISOString(),
           type: "Next.js App",
         },
@@ -172,7 +173,7 @@ router.post("/:containerId/start", async (req, res) => {
       success: true,
       containerId,
       port,
-      url: `http://localhost:${port}`,
+      url: `http://${APP_HOST}:${port}`,
       status: "running",
       message: "Container started successfully",
     });

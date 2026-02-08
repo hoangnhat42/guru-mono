@@ -3,6 +3,8 @@ import {
   BookOpen,
   Brain,
   CheckCircle,
+  ChevronDown,
+  ChevronRight,
   Code,
   Edit3,
   File,
@@ -42,6 +44,110 @@ interface ChatMessageProps {
   containerId?: string;
   isStreaming?: boolean;
 }
+
+// Collapsible Code Block Component - v0/lovable style
+const CollapsibleCodeBlock = ({
+  code,
+  filename,
+  type = "code",
+  defaultExpanded = false,
+}: {
+  code: string;
+  filename?: string;
+  type?: "write" | "code";
+  defaultExpanded?: boolean;
+}) => {
+  const lineCount = code.split("\n").length;
+  const shouldCollapse = lineCount > 1;
+  const [isExpanded, setIsExpanded] = useState(
+    defaultExpanded || !shouldCollapse
+  );
+
+  const getFileExtension = (path: string) => {
+    const ext = path.split(".").pop()?.toLowerCase();
+    return ext || "txt";
+  };
+
+  const getLanguageColor = (ext: string) => {
+    const colors: Record<string, string> = {
+      tsx: "text-blue-400",
+      ts: "text-blue-400",
+      jsx: "text-yellow-400",
+      js: "text-yellow-400",
+      css: "text-pink-400",
+      scss: "text-pink-400",
+      json: "text-green-400",
+      md: "text-gray-400",
+      html: "text-orange-400",
+    };
+    return colors[ext] || "text-gray-400";
+  };
+
+  const ext = filename ? getFileExtension(filename) : "txt";
+
+  return (
+    <div className="my-3 glass border border-[var(--glass-border)] rounded-lg overflow-hidden">
+      {/* Header - Always visible */}
+      <button
+        onClick={() => shouldCollapse && setIsExpanded(!isExpanded)}
+        className={`w-full flex items-center gap-2 px-3 py-2.5 border-b border-[var(--glass-border)] transition-colors ${shouldCollapse
+          ? "hover:bg-[var(--glass-bg-strong)] cursor-pointer"
+          : "cursor-default"
+          } ${type === "write"
+            ? "bg-[var(--guru-accent)]/20"
+            : "bg-[var(--glass-bg-strong)]"
+          }`}
+      >
+        {shouldCollapse && (
+          <span className="text-[var(--muted-foreground)]">
+            {isExpanded ? (
+              <ChevronDown className="w-4 h-4" />
+            ) : (
+              <ChevronRight className="w-4 h-4" />
+            )}
+          </span>
+        )}
+        <File
+          className={`w-4 h-4 ${type === "write" ? "text-[var(--guru-glow)]" : getLanguageColor(ext)
+            }`}
+        />
+        {filename ? (
+          <code className="text-xs font-medium text-[var(--foreground)] truncate">
+            {filename}
+          </code>
+        ) : (
+          <span className="text-sm font-medium text-[var(--muted-foreground)]">
+            Code Block
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-2">
+          <span className="text-xs text-[var(--muted-foreground)] bg-[var(--glass-bg)] px-2 py-0.5 rounded-full">
+            {lineCount} lines
+          </span>
+          {type === "write" && (
+            <span className="text-xs text-[var(--guru-glow)] bg-[var(--guru-accent)]/30 px-2 py-0.5 rounded-full">
+              {isExpanded ? "Created" : "View Code"}
+            </span>
+          )}
+        </span>
+      </button>
+
+      {/* Code content - Collapsible */}
+      <div
+        className={`transition-all duration-300 ease-in-out overflow-hidden ${isExpanded ? "max-h-[400px] opacity-100" : "max-h-0 opacity-0"
+          }`}
+      >
+        <div className="p-3 overflow-auto max-h-[380px]">
+          <pre className="glass-subtle rounded p-3 text-xs overflow-x-auto">
+            <code className="text-[var(--foreground)] whitespace-pre">
+              {code}
+            </code>
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const parseSpecialTags = (
   content: string,
@@ -212,7 +318,10 @@ const parseSpecialTags = (
     const { type, match, start, end } = matchData;
 
     if (start > currentIndex) {
-      const beforeContent = content.slice(currentIndex, start);
+      let beforeContent = content.slice(currentIndex, start);
+      // Clean up any stray closing tags
+      beforeContent = beforeContent.replace(/<\/guru-code>/g, "");
+      beforeContent = beforeContent.replace(/<\/guru-write>/g, "");
       if (beforeContent.trim()) {
         components.push(
           <div
@@ -239,15 +348,66 @@ const parseSpecialTags = (
       executeFileOperation(type, match);
     }
 
-    if (type !== "code") {
-      components.push(renderSpecialComponent(type, match, index));
-    }
+    // Now render the component (removed code skip condition)
+    components.push(renderSpecialComponent(type, match, index));
     currentIndex = end;
   });
 
   if (currentIndex < content.length) {
     let remainingContent = content.slice(currentIndex);
+
+    // Clean up closing tags
     remainingContent = remainingContent.replace(/<\/guru-code>/g, "");
+    remainingContent = remainingContent.replace(/<\/guru-write>/g, "");
+
+    // Detect partial/streaming guru-write tag (incomplete - still being streamed)
+    const partialWriteMatch = remainingContent.match(/<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*)?$/);
+    if (partialWriteMatch) {
+      const filename = partialWriteMatch[1];
+      const partialCode = partialWriteMatch[2] || "";
+      components.push(
+        <CollapsibleCodeBlock
+          key="partial-write"
+          code={partialCode.trim() || "// Writing file..."}
+          filename={filename}
+          type="write"
+        />
+      );
+      // Remove the partial tag from remaining content
+      remainingContent = remainingContent.replace(/<guru-write\s+(?:path|file_path)="[^"]+">[\s\S]*$/, "");
+    }
+
+    // Detect partial/streaming guru-code tag
+    const partialCodeMatch = remainingContent.match(/<guru-code>([\s\S]*)?$/);
+    if (partialCodeMatch) {
+      components.push(
+        <CollapsibleCodeBlock
+          key="partial-code"
+          code={partialCodeMatch[1]?.trim() || "// Loading..."}
+          type="code"
+        />
+      );
+      remainingContent = remainingContent.replace(/<guru-code>[\s\S]*$/, "");
+    }
+
+    // Also hide any raw code-like content (lines starting with common code patterns)
+    remainingContent = remainingContent
+      .split("\n")
+      .filter((line) => {
+        const trimmed = line.trim();
+        // Filter out lines that look like code
+        if (trimmed.startsWith("import ")) return false;
+        if (trimmed.startsWith("export ")) return false;
+        if (trimmed.startsWith("const ")) return false;
+        if (trimmed.startsWith("function ")) return false;
+        if (trimmed.startsWith("<") && !trimmed.startsWith("<guru")) return false;
+        if (trimmed.startsWith("}")) return false;
+        if (trimmed.startsWith("{")) return false;
+        if (trimmed.startsWith("return (")) return false;
+        if (trimmed.startsWith("className=")) return false;
+        return true;
+      })
+      .join("\n");
 
     if (remainingContent.trim()) {
       components.push(
@@ -276,25 +436,12 @@ const renderSpecialComponent = (
   switch (type) {
     case "write":
       return (
-        <div
+        <CollapsibleCodeBlock
           key={`write-${index}`}
-          className="my-4 glass border border-[var(--guru-accent)]/30 rounded-lg overflow-hidden"
-        >
-          <div className="flex items-center gap-2 bg-[var(--guru-accent)]/20 px-3 py-2 border-b border-[var(--guru-accent)]/30">
-            <File className="w-4 h-4 text-[var(--guru-glow)]" />
-            <span className="text-sm font-medium text-[var(--guru-glow)]">
-              Create/Update File
-            </span>
-            <code className="ml-auto text-xs text-[var(--guru-light)] bg-[var(--guru-accent)]/20 px-2 py-0.5 rounded">
-              {match[1]}
-            </code>
-          </div>
-          <div className="p-3">
-            <pre className="glass-subtle rounded p-3 text-xs overflow-x-auto">
-              <code className="text-[var(--foreground)]">{match[2].trim()}</code>
-            </pre>
-          </div>
-        </div>
+          code={match[2].trim()}
+          filename={match[1]}
+          type="write"
+        />
       );
 
     case "rename":
@@ -360,22 +507,11 @@ const renderSpecialComponent = (
 
     case "code":
       return (
-        <div
+        <CollapsibleCodeBlock
           key={`code-${index}`}
-          className="my-4 glass border border-[var(--glass-border)] rounded-lg overflow-hidden"
-        >
-          <div className="flex items-center gap-2 bg-[var(--glass-bg-strong)] px-3 py-2 border-b border-[var(--glass-border)]">
-            <Code className="w-4 h-4 text-[var(--muted-foreground)]" />
-            <span className="text-sm font-medium text-[var(--muted-foreground)]">
-              Code Block
-            </span>
-          </div>
-          <div className="p-3">
-            <pre className="glass-subtle rounded p-3 text-xs overflow-x-auto">
-              <code className="text-[var(--foreground)]">{match[1].trim()}</code>
-            </pre>
-          </div>
-        </div>
+          code={match[1].trim()}
+          type="code"
+        />
       );
 
     case "thinking":

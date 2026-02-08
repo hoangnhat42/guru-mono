@@ -1,6 +1,7 @@
 import { FileText, Image, Paperclip, Send, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "react-hot-toast";
+import { parseExcelFile } from "@/lib/excel";
 
 interface ChatInputProps {
   inputValue: string;
@@ -24,6 +25,7 @@ export const ChatInput = ({
   onRemovePendingFile,
 }: ChatInputProps) => {
   const [attachments, setAttachments] = useState<File[]>([]);
+  const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const allFiles = [...pendingFiles, ...attachments];
@@ -43,7 +45,12 @@ export const ChatInput = ({
         "text/plain",
         "application/msword",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      ].includes(file.type);
+        // Excel types
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel",
+        "message/rfc822", // .eml
+        "text/csv"
+      ].includes(file.type) || file.name.endsWith('.xlsx') || file.name.endsWith('.xls'); // Fallback for name check as mime type can depend on system
 
       if (!isImage && !isDocument) {
         toast.error(`${file.name} is not a supported file type`);
@@ -73,19 +80,61 @@ export const ChatInput = ({
     fileInputRef.current?.click();
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    const validFiles = validateFiles(files);
+    if (files.length === 0) return;
 
-    if (validFiles.length > 0) {
-      setAttachments((prev) => [...prev, ...validFiles]);
-      if (validFiles.length !== files.length) {
-        toast.success(`${validFiles.length} of ${files.length} files added`);
-      }
+    // First validate types and size (raw files)
+    const validRawFiles = validateFiles(files);
+
+    if (validRawFiles.length === 0) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
     }
 
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+    setIsProcessing(true);
+    const processedFiles: File[] = [];
+
+    try {
+      for (const file of validRawFiles) {
+        const isExcel =
+          file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+          file.type === "application/vnd.ms-excel" ||
+          file.name.endsWith(".xlsx") ||
+          file.name.endsWith(".xls");
+
+        if (isExcel) {
+          try {
+            const parsedContent = await parseExcelFile(file);
+            console.log("FINAL PARSED CONTENT for " + file.name + ":\n", parsedContent); // Debug log
+            const newFile = new File([parsedContent], `${file.name}.txt`, {
+              type: "text/plain",
+              lastModified: new Date().getTime(),
+            });
+            processedFiles.push(newFile);
+          } catch (error) {
+            console.error("Failed to parse Excel file:", error);
+            toast.error(`Failed to parse ${file.name} content`);
+          }
+        } else {
+          processedFiles.push(file);
+        }
+      }
+
+      if (processedFiles.length > 0) {
+        setAttachments((prev) => [...prev, ...processedFiles]);
+        if (processedFiles.length !== files.length) {
+          toast.success(`${processedFiles.length} of ${files.length} files added`);
+        }
+      }
+    } catch (error) {
+      console.error("Error processing files:", error);
+      toast.error("Error processing files");
+    } finally {
+      setIsProcessing(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
     }
   };
 
@@ -100,6 +149,7 @@ export const ChatInput = ({
   };
 
   const handleSend = () => {
+    if (isProcessing) return;
     onSendMessage(attachments.length > 0 ? attachments : undefined);
     setAttachments([]);
   };
@@ -174,9 +224,16 @@ export const ChatInput = ({
               ref={textareaRef}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder="What do you want to build?"
-              disabled={disabled}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                } else {
+                  onKeyDown(e);
+                }
+              }}
+              placeholder={isProcessing ? "Processing files..." : "What do you want to build?"}
+              disabled={disabled || isProcessing}
               className="w-full bg-transparent text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] resize-none focus:outline-none py-2 px-0 min-h-[44px] max-h-[120px] text-sm leading-relaxed disabled:opacity-50"
               rows={1}
               style={{
@@ -194,7 +251,7 @@ export const ChatInput = ({
           <button
             type="button"
             onClick={handleSend}
-            disabled={(!inputValue.trim() && allFiles.length === 0) || disabled}
+            disabled={(!inputValue.trim() && allFiles.length === 0) || disabled || isProcessing}
             className="shrink-0 p-2.5 btn-gradient text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all hover:shadow-[var(--glow-accent-strong)] disabled:shadow-none"
           >
             <Send className="w-4 h-4" />
@@ -207,7 +264,7 @@ export const ChatInput = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,.pdf,.txt,.doc,.docx"
+              accept="image/*,.pdf,.txt,.doc,.docx,.xlsx,.xls"
               onChange={handleFileSelect}
               className="hidden"
             />
@@ -215,10 +272,10 @@ export const ChatInput = ({
               type="button"
               onClick={handleAttachClick}
               className="flex items-center gap-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] btn-glass px-3 py-1.5 rounded-md transition-all disabled:opacity-50"
-              disabled={disabled}
+              disabled={disabled || isProcessing}
             >
               <Paperclip className="w-4 h-4" />
-              <span>Attach</span>
+              <span>{isProcessing ? "Processing..." : "Attach"}</span>
             </button>
           </div>
 

@@ -5,8 +5,6 @@ services:
     restart: always
     ports:
       - "3399:3000"
-    environment:
-      - NEXT_PUBLIC_BACKEND_API_URL=http://${SERVER_IP:-localhost}:9933
     depends_on:
       - backend
 
@@ -18,5 +16,9 @@ services:
       - "9933:9933"
     environment:
       - PORT=9933
+      - APP_HOST=${APP_HOST:-localhost}
+      - INTERNAL_APP_HOST=host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
