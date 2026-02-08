@@ -18,9 +18,10 @@ router.post("/:containerId/messages", async (req, res) => {
   try {
     if (stream) {
       res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
       res.setHeader("Connection", "keep-alive");
       res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("X-Accel-Buffering", "no");
 
       const messageStream = llmService.sendMessageStream(
         containerId,
