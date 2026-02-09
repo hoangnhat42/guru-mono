@@ -84,6 +84,9 @@ export async function updateProject(
   projects[index] = {
     ...projects[index],
     ...updates,
+    id: projects[index].id,
+    containerId: projects[index].containerId,
+    createdAt: projects[index].createdAt,
     updatedAt: new Date().toISOString(),
   };
 

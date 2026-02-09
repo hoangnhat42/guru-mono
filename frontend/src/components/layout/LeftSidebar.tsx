@@ -203,10 +203,11 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
 
     const project = deleteDialog.project;
     setActionLoading(project.id);
+    setDeleteDialog({ isOpen: false, project: null });
     try {
       await deleteContainer(project.id);
+      setProjects((prev) => prev.filter((p) => p.id !== project.id));
       toast.success(`Project "${project.name}" deleted successfully`);
-      fetchProjects();
 
       if (pathname === `/projects/${project.id}`) {
         router.push("/projects");

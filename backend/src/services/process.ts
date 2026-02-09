@@ -140,12 +140,21 @@ export async function stopProcess(id: string): Promise<void> {
 
 export async function deleteProcess(id: string): Promise<void> {
   const info = processes.get(id);
-  if (!info) throw new Error("Prozess nicht gefunden");
-  if (info.proc) {
-    info.proc.kill();
+
+  if (info) {
+    // In-memory process — kill and clean up
+    if (info.proc) {
+      info.proc.kill();
+    }
+    await fs.rm(info.cwd, { recursive: true, force: true });
+    processes.delete(id);
+  } else {
+    // Not in memory (e.g. after backend restart) — try disk cleanup
+    const candidate = path.join(BASE_DIR, id);
+    if (existsSync(candidate)) {
+      await fs.rm(candidate, { recursive: true, force: true });
+    }
   }
-  await fs.rm(info.cwd, { recursive: true, force: true });
-  processes.delete(id);
 }
 
 export function getProcessInfo(id: string): ProcessInfo | undefined {

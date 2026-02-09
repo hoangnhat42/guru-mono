@@ -191,6 +191,7 @@ router.delete("/:containerId", async (req, res) => {
 
   try {
     await processService.deleteProcess(containerId);
+    await projectService.deleteProject(containerId);
 
     res.json({
       success: true,

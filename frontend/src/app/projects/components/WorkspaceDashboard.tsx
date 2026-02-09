@@ -104,35 +104,43 @@ export const WorkspaceDashboard = ({
   }, [messages]);
 
   useEffect(() => {
-    if (containerId) {
-      const fetchContainerUrl = async () => {
-        try {
-          const response = await fetch(`${API_BASE_URL}/containers`);
-          const data = await response.json();
-          if (data.success) {
-            const container = data.containers.find(
-              (c: any) => c.id === containerId
-            );
-            if (container) {
-              if (container.url) {
-                setContainerUrl(container.url);
-              }
-              setProjectInfo({
-                name: container.name?.replace("/", "") || `Project ${containerId.slice(0, 8)}`,
-                description: container.description,
-                category: container.category,
-              });
-            }
-          }
-        } catch (error) {
-          console.error("Error fetching container URL:", error);
-        }
-      };
+    if (!containerId) return;
 
-      fetchContainerUrl();
-      const interval = setInterval(fetchContainerUrl, 10000);
-      return () => clearInterval(interval);
-    }
+    const controller = new AbortController();
+
+    const fetchContainerUrl = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/containers`, {
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (data.success) {
+          const container = data.containers.find(
+            (c: any) => c.id === containerId
+          );
+          if (container) {
+            if (container.url) {
+              setContainerUrl(container.url);
+            }
+            setProjectInfo({
+              name: container.name?.replace("/", "") || `Project ${containerId.slice(0, 8)}`,
+              description: container.description,
+              category: container.category,
+            });
+          }
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        console.error("Error fetching container URL:", error);
+      }
+    };
+
+    fetchContainerUrl();
+    const interval = setInterval(fetchContainerUrl, 10000);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
   }, [containerId]);
 
   useEffect(() => {

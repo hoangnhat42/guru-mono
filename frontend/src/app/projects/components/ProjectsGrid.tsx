@@ -18,12 +18,13 @@ export const ProjectsGrid = () => {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const fetchContainers = async () => {
+  const fetchContainers = async (signal?: AbortSignal) => {
     try {
       setError(null);
-      const data = await getContainers();
+      const data = await getContainers(signal);
       setContainers(data);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Failed to fetch projects");
     } finally {
       setIsLoading(false);
@@ -31,7 +32,9 @@ export const ProjectsGrid = () => {
   };
 
   useEffect(() => {
-    fetchContainers();
+    const controller = new AbortController();
+    fetchContainers(controller.signal);
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {

@@ -29,10 +29,12 @@ export const LivePreview = ({
 
   // Fetch container metadata
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchContainer = async () => {
       try {
         setError(null);
-        const containers = await getContainers();
+        const containers = await getContainers(controller.signal);
         const found = containers.find((c) => c.id === containerId);
         if (!found) {
           setError("Container not found");
@@ -40,6 +42,7 @@ export const LivePreview = ({
         }
         setContainer(found);
       } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof Error ? err.message : "Failed to fetch container");
       } finally {
         setIsLoading(false);
@@ -48,7 +51,10 @@ export const LivePreview = ({
 
     fetchContainer();
     const interval = setInterval(fetchContainer, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
   }, [containerId]);
 
   // Poll /ready endpoint until the dev server is actually accepting connections
@@ -56,10 +62,13 @@ export const LivePreview = ({
     if (!container || container.status !== "running" || !container.url) return;
     if (isServerReady) return;
 
+    const controller = new AbortController();
+
     const poll = async () => {
       try {
         const res = await fetch(
-          `${API_BASE_URL}/containers/${containerId}/ready`
+          `${API_BASE_URL}/containers/${containerId}/ready`,
+          { signal: controller.signal }
         );
         const data = await res.json();
         if (data.ready) {
@@ -67,13 +76,14 @@ export const LivePreview = ({
           if (readyPollRef.current) clearInterval(readyPollRef.current);
         }
       } catch {
-        // backend unreachable, keep trying
+        // aborted or backend unreachable, keep trying
       }
     };
 
     poll(); // immediate first check
     readyPollRef.current = setInterval(poll, 1500);
     return () => {
+      controller.abort();
       if (readyPollRef.current) clearInterval(readyPollRef.current);
     };
   }, [container, containerId, isServerReady]);

@@ -38,28 +38,36 @@ export const TopNavigation = ({
   const [containerUrl, setContainerUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (containerId) {
-      const fetchContainerUrl = async () => {
-        try {
-          const response = await fetch(`${API_BASE_URL}/containers`);
-          const data = await response.json();
-          if (data.success) {
-            const container = data.containers.find(
-              (c: any) => c.id === containerId
-            );
-            if (container && container.url) {
-              setContainerUrl(container.url);
-            }
-          }
-        } catch (error) {
-          console.error("Error fetching container URL:", error);
-        }
-      };
+    if (!containerId) return;
 
-      fetchContainerUrl();
-      const interval = setInterval(fetchContainerUrl, 10000);
-      return () => clearInterval(interval);
-    }
+    const controller = new AbortController();
+
+    const fetchContainerUrl = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/containers`, {
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (data.success) {
+          const container = data.containers.find(
+            (c: any) => c.id === containerId
+          );
+          if (container && container.url) {
+            setContainerUrl(container.url);
+          }
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        console.error("Error fetching container URL:", error);
+      }
+    };
+
+    fetchContainerUrl();
+    const interval = setInterval(fetchContainerUrl, 10000);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
   }, [containerId]);
 
   const handleRefresh = () => {

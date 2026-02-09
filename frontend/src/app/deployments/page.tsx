@@ -82,13 +82,15 @@ export default function DeploymentsPage() {
   const [activeFilter, setActiveFilter] = useState("all");
 
   useEffect(() => {
-    fetchDeployments();
+    const controller = new AbortController();
+    fetchDeployments(controller.signal);
+    return () => controller.abort();
   }, []);
 
-  const fetchDeployments = async () => {
+  const fetchDeployments = async (signal?: AbortSignal) => {
     setIsLoading(true);
     try {
-      const containers = await getContainers();
+      const containers = await getContainers(signal);
       // Map containers to deployments with mock additional data
       const deploymentsData: Deployment[] = containers.map((container, index) => ({
         id: container.id,
@@ -107,6 +109,7 @@ export default function DeploymentsPage() {
       }));
       setDeployments(deploymentsData);
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       console.error("Failed to fetch deployments:", error);
     } finally {
       setIsLoading(false);
