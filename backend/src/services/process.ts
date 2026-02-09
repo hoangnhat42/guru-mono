@@ -57,7 +57,7 @@ export async function createProcess(id: string): Promise<{ port: number }> {
   // Clone template project
   await runCommand("git", [
     "clone",
-    "https://github.com/ntegrals/december-nextjs-template.git",
+    "https://github.com/beguruuu/guru-nextjs-template.git",
     cwd,
   ], process.cwd());
 

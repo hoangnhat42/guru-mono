@@ -1,5 +1,5 @@
 export const AUTH_CONFIG = {
-  API_BASE_URL: process.env.NEXT_PUBLIC_AUTH_API_URL || 'http://194.233.87.195:8083',
+  API_BASE_URL: process.env.NEXT_PUBLIC_AUTH_API_URL || 'https://api.beguru.ai',
   TENANT_ID: process.env.NEXT_PUBLIC_TENANT_ID || '00000000-0000-0000-0000-000000000001',
   
   // Cookie/Storage keys
