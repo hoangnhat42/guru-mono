@@ -14,6 +14,7 @@
     "@types/dockerode": "^3.3.39",
     "dockerode": "^4.0.6",
     "express": "^5.1.0",
+    "get-port": "^7.1.0",
     "openai": "^5.0.1",
     "uuid": "^11.1.0"
   }

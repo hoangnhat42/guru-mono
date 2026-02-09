@@ -1,7 +1,7 @@
 import express from "express";
 import { v4 as uuidv4 } from "uuid";
 import { APP_HOST } from "../config";
-import * as dockerService from "../services/docker";
+import * as processService from "../services/process";
 import * as exportService from "../services/export";
 import * as fileService from "../services/file";
 import * as packageService from "../services/package";
@@ -11,20 +11,16 @@ const router = express.Router();
 
 router.get("/", async (req, res) => {
   try {
-    const containers = await dockerService.listProjectContainers();
+    const processList = await processService.listProjectProcesses();
     const projects = await projectService.getAllProjects();
 
-    const containersWithMetadata = containers.map((container) => {
+    const containersWithMetadata = processList.map((proc) => {
       const project = projects.find(
-        (p) =>
-          p.containerId === container.id ||
-          p.containerId === container.name ||
-          container.id?.startsWith(p.containerId) ||
-          container.name?.includes(p.containerId)
+        (p) => p.containerId === proc.id
       );
       return {
-        ...container,
-        name: project?.name || container.name,
+        ...proc,
+        name: project?.name || proc.id,
         description: project?.description,
         category: project?.category,
         projectId: project?.id,
@@ -69,17 +65,9 @@ router.post("/create", async (req, res) => {
       sendLog("Initializing project setup...");
       sendProgress(10, "Initializing");
 
-      sendLog("Building Docker image...");
-      sendProgress(20, "Building image");
-      const imageName = await dockerService.buildImage(containerId, sendLog);
-
-      sendLog("Creating container...");
-      sendProgress(70, "Creating container");
-      const { container, port } = await dockerService.createContainer(
-        imageName,
-        containerId,
-        sendLog
-      );
+      sendLog("Cloning template and installing dependencies...");
+      sendProgress(20, "Setting up project");
+      const { port } = await processService.createProcess(containerId);
 
       sendLog("Saving project metadata...");
       sendProgress(90, "Finalizing");
@@ -87,7 +75,7 @@ router.post("/create", async (req, res) => {
         projectId,
         name || "Untitled Project",
         category || "general",
-        container.id,
+        containerId,
         description
       );
 
@@ -98,13 +86,13 @@ router.post("/create", async (req, res) => {
         `data: ${JSON.stringify({
           type: "complete",
           success: true,
-          containerId: container.id,
+          containerId,
           projectId,
           container: {
             id: projectId,
-            containerId: container.id,
+            containerId,
             status: "running",
-            port: port,
+            port,
             url: `http://${APP_HOST}:${port}`,
             createdAt: new Date().toISOString(),
             type: "Next.js App",
@@ -113,7 +101,6 @@ router.post("/create", async (req, res) => {
       );
       res.end();
     } catch (error) {
-      await dockerService.cleanupImage(containerId);
       res.write(
         `data: ${JSON.stringify({
           type: "error",
@@ -124,37 +111,31 @@ router.post("/create", async (req, res) => {
     }
   } else {
     try {
-      const imageName = await dockerService.buildImage(containerId);
-      const { container, port } = await dockerService.createContainer(
-        imageName,
-        containerId
-      );
+      const { port } = await processService.createProcess(containerId);
 
       await projectService.createProject(
         projectId,
         name || "Untitled Project",
         category || "general",
-        container.id,
+        containerId,
         description
       );
 
       res.json({
         success: true,
-        containerId: container.id,
+        containerId,
         projectId,
         container: {
           id: projectId,
-          containerId: container.id,
+          containerId,
           status: "running",
-          port: port,
+          port,
           url: `http://${APP_HOST}:${port}`,
           createdAt: new Date().toISOString(),
           type: "Next.js App",
         },
       });
     } catch (error) {
-      await dockerService.cleanupImage(containerId);
-
       res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : "Unknown error",
@@ -167,7 +148,7 @@ router.post("/:containerId/start", async (req, res) => {
   const { containerId } = req.params;
 
   try {
-    const { port } = await dockerService.startContainer(containerId);
+    const { port } = await processService.startProcess(containerId);
 
     res.json({
       success: true,
@@ -175,7 +156,7 @@ router.post("/:containerId/start", async (req, res) => {
       port,
       url: `http://${APP_HOST}:${port}`,
       status: "running",
-      message: "Container started successfully",
+      message: "Process started successfully",
     });
   } catch (error) {
     res.status(500).json({
@@ -189,13 +170,13 @@ router.post("/:containerId/stop", async (req, res) => {
   const { containerId } = req.params;
 
   try {
-    await dockerService.stopContainer(containerId);
+    await processService.stopProcess(containerId);
 
     res.json({
       success: true,
       containerId,
       status: "stopped",
-      message: "Container stopped successfully",
+      message: "Process stopped successfully",
     });
   } catch (error) {
     res.status(500).json({
@@ -209,12 +190,12 @@ router.delete("/:containerId", async (req, res) => {
   const { containerId } = req.params;
 
   try {
-    await dockerService.deleteContainer(containerId);
+    await processService.deleteProcess(containerId);
 
     res.json({
       success: true,
       containerId,
-      message: "Container deleted successfully",
+      message: "Process deleted successfully",
     });
   } catch (error) {
     res.status(500).json({
@@ -230,7 +211,6 @@ router.get("/:containerId/files", async (req, res) => {
 
   try {
     const files = await fileService.listFiles(
-      dockerService.docker,
       containerId,
       containerPath as string
     );
@@ -253,7 +233,6 @@ router.get("/:containerId/file-tree", async (req, res) => {
 
   try {
     const fileTree = await fileService.getFileTree(
-      dockerService.docker,
       containerId
     );
 
@@ -274,7 +253,6 @@ router.get("/:containerId/file-content-tree", async (req, res) => {
 
   try {
     const fileContentTree = await fileService.getFileContentTree(
-      dockerService.docker,
       containerId
     );
 
@@ -304,7 +282,6 @@ router.get("/:containerId/file", async (req, res) => {
 
   try {
     const content = await fileService.readFile(
-      dockerService.docker,
       containerId,
       filePath as string
     );
@@ -407,7 +384,7 @@ router.get("/:containerId/export", async (req, res) => {
   const { containerId } = req.params;
 
   try {
-    const zipBuffer = await exportService.exportContainerCode(containerId);
+    const zipBuffer = await exportService.exportProjectCode(containerId);
 
     res.setHeader("Content-Type", "application/zip");
     res.setHeader(
