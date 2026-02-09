@@ -181,7 +181,7 @@ export async function listProjectProcesses(): Promise<any[]> {
       status: info.status,
       port: info.port,
       ready: info.ready,
-      url: `http://localhost:${info.port}`,
+      url: `http://localhost:${info.port}`, // internal only
       pid: info.proc?.pid,
       createdAt: info.createdAt,
     });

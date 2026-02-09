@@ -8,10 +8,11 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const accessToken = request.cookies.get('guru_access_token')?.value;
   
-  // Skip API routes and static files
+  // Skip API routes, static files, and preview proxy paths
   if (
     pathname.startsWith('/api') ||
     pathname.startsWith('/_next') ||
+    pathname.startsWith('/containers') ||
     pathname.includes('.')
   ) {
     return NextResponse.next();

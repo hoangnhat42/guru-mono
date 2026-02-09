@@ -53,7 +53,7 @@ export const TopNavigation = ({
             (c: any) => c.id === containerId
           );
           if (container && container.url) {
-            setContainerUrl(container.url);
+            setContainerUrl(`${API_BASE_URL}/containers/${containerId}/preview`);
           }
         }
       } catch (error) {

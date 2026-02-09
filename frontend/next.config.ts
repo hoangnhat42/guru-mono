@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
         source: "/api/backend/:path*",
         destination: `${BACKEND_URL}/:path*`,
       },
+      {
+        // Preview assets: the iframe's rewritten /_next/ paths resolve here
+        source: "/containers/:path*",
+        destination: `${BACKEND_URL}/containers/:path*`,
+      },
     ];
   },
 };
