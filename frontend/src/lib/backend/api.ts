@@ -112,11 +112,20 @@ async function fetchApi<T>(
   return response.json();
 }
 
-export async function getContainers(): Promise<Container[]> {
-  const response = await fetchApi<{
+// Overload with signal support
+async function fetchApiWithSignal<T>(
+  endpoint: string,
+  signal?: AbortSignal,
+  options?: RequestInit
+): Promise<T> {
+  return fetchApi<T>(endpoint, { ...options, signal });
+}
+
+export async function getContainers(signal?: AbortSignal): Promise<Container[]> {
+  const response = await fetchApiWithSignal<{
     success: boolean;
     containers: Container[];
-  }>("/containers");
+  }>("/containers", signal);
   return response.containers;
 }
 

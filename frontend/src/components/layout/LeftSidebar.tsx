@@ -131,22 +131,31 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
 
   // Fetch projects when on projects route
   useEffect(() => {
-    if (isProjectsRoute) {
-      fetchProjects();
-    }
-  }, [isProjectsRoute, refreshKey]);
+    if (!isProjectsRoute) return;
 
-  const fetchProjects = async () => {
-    setIsLoadingProjects(true);
-    try {
-      const data = await getContainers();
-      setProjects(data);
-    } catch (error) {
-      console.error("Failed to fetch projects:", error);
-    } finally {
-      setIsLoadingProjects(false);
-    }
-  };
+    const controller = new AbortController();
+    let cancelled = false;
+
+    const fetchProjects = async () => {
+      setIsLoadingProjects(true);
+      try {
+        const data = await getContainers(controller.signal);
+        if (!cancelled) setProjects(data);
+      } catch (error) {
+        if (!cancelled && !(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Failed to fetch projects:", error);
+        }
+      } finally {
+        if (!cancelled) setIsLoadingProjects(false);
+      }
+    };
+
+    fetchProjects();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [isProjectsRoute, refreshKey]);
 
   const handleLogout = async () => {
     setIsUserMenuOpen(false);
