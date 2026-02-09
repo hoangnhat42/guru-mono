@@ -80,6 +80,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
   const [avatarError, setAvatarError] = useState(false);
   const [recentChats] = useState<RecentChat[]>([]); // Empty for now
   const [projects, setProjects] = useState<Container[]>([]);
+  const [internalRefreshKey, setInternalRefreshKey] = useState(0);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -155,7 +156,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
       cancelled = true;
       controller.abort();
     };
-  }, [isProjectsRoute, refreshKey]);
+  }, [isProjectsRoute, refreshKey, internalRefreshKey]);
 
   const handleLogout = async () => {
     setIsUserMenuOpen(false);
@@ -184,7 +185,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
         await startContainer(project.id);
         toast.success(`Project "${project.name}" started successfully`);
       }
-      fetchProjects();
+      setInternalRefreshKey((k) => k + 1);
     } catch (error) {
       console.error("Failed to toggle container status:", error);
       toast.error(`Failed to ${action} project "${project.name}"`);

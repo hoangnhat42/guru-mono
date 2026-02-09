@@ -119,7 +119,7 @@ export const ProjectsGrid = () => {
           </div>
           <div className="text-white/60 mb-4">{error}</div>
           <button
-            onClick={fetchContainers}
+            onClick={() => fetchContainers()}
             className="px-6 py-3 bg-white text-black hover:bg-gray-100 rounded-lg transition-all duration-200 font-medium shadow-lg hover:shadow-xl cursor-pointer"
           >
             Retry
