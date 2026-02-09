@@ -285,6 +285,16 @@ const parseSpecialTags = (
       }
 
       console.log(`[FILE OP] ${type} operation completed successfully`);
+
+      // Notify the preview iframe to refresh after file operations
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("guru-file-op", {
+            detail: { type, containerId, messageId },
+          })
+        );
+      }
+
       if (messageId && containerId) {
         markMessageExecuted(containerId, messageId);
       }

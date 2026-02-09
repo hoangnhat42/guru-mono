@@ -90,7 +90,7 @@ app.use("/chat", chatRoutes);
 
 const PORT = process.env.PORT || 9933;
 app.listen(PORT, () => {
-  console.log(`Docker Container API running on port ${PORT}`);
+  console.log(`Guru API running on port ${PORT}`);
 });
 
 export default app;

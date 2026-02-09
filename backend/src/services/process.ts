@@ -10,6 +10,7 @@ interface ProcessInfo {
   port: number;
   proc?: ChildProcess;
   status: "running" | "stopped";
+  ready: boolean;
   createdAt: string;
 }
 
@@ -24,6 +25,29 @@ async function runCommand(cmd: string, args: string[], cwd: string): Promise<voi
     });
     child.on("error", reject);
   });
+}
+
+/**
+ * Wait until the dev server on `port` responds with HTTP 200.
+ * Polls every 500ms, gives up after `timeoutMs`.
+ */
+async function waitForServerReady(
+  port: number,
+  timeoutMs: number = 60_000
+): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`http://localhost:${port}`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok || res.status === 404) return true;
+    } catch {
+      // not ready yet
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
 }
 
 export async function createProcess(id: string): Promise<{ port: number }> {
@@ -47,22 +71,32 @@ export async function createProcess(id: string): Promise<{ port: number }> {
     stdio: "inherit",
   });
 
-  processes.set(id, {
+  const info: ProcessInfo = {
     id,
     cwd,
     port,
     proc,
     status: "running",
+    ready: false,
     createdAt: new Date().toISOString(),
-  });
+  };
+  processes.set(id, info);
 
   proc.on("exit", () => {
-    const info = processes.get(id);
-    if (info) {
-      info.status = "stopped";
-      info.proc = undefined;
+    const p = processes.get(id);
+    if (p) {
+      p.status = "stopped";
+      p.ready = false;
+      p.proc = undefined;
     }
   });
+
+  // Wait for the dev server to become reachable before returning
+  const isReady = await waitForServerReady(port, 60_000);
+  info.ready = isReady;
+  if (!isReady) {
+    console.warn(`[process] Dev server for ${id} did not become ready within timeout`);
+  }
 
   return { port };
 }
@@ -82,11 +116,16 @@ export async function startProcess(id: string): Promise<{ port: number }> {
   info.port = port;
   info.proc = proc;
   info.status = "running";
+  info.ready = false;
 
   proc.on("exit", () => {
     info.status = "stopped";
+    info.ready = false;
     info.proc = undefined;
   });
+
+  const isReady = await waitForServerReady(port, 60_000);
+  info.ready = isReady;
 
   return { port };
 }
@@ -132,10 +171,40 @@ export async function listProjectProcesses(): Promise<any[]> {
       id: info.id,
       status: info.status,
       port: info.port,
+      ready: info.ready,
       url: `http://localhost:${info.port}`,
       pid: info.proc?.pid,
       createdAt: info.createdAt,
     });
   }
   return list;
+}
+
+export function isProcessReady(id: string): boolean {
+  const info = processes.get(id);
+  return !!info && info.ready;
+}
+
+/**
+ * Live-probe the dev server for a container.
+ * Falls back to an HTTP fetch when the in-memory flag is not set.
+ */
+export async function probeProcessReady(id: string): Promise<boolean> {
+  const info = processes.get(id);
+  if (!info) return false;
+  if (info.ready) return true;
+
+  // Live probe — maybe the flag was missed
+  try {
+    const res = await fetch(`http://localhost:${info.port}`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    if (res.ok || res.status === 404) {
+      info.ready = true;
+      return true;
+    }
+  } catch {
+    // not reachable
+  }
+  return false;
 }

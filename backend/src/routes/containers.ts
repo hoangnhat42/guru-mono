@@ -205,6 +205,12 @@ router.delete("/:containerId", async (req, res) => {
   }
 });
 
+router.get("/:containerId/ready", async (req, res) => {
+  const { containerId } = req.params;
+  const ready = await processService.probeProcessReady(containerId);
+  res.json({ success: true, ready });
+});
+
 router.get("/:containerId/files", async (req, res) => {
   const { containerId } = req.params;
   const { path: containerPath = "/app/my-nextjs-app" } = req.query;
@@ -308,6 +314,8 @@ router.put("/:containerId/files", async (req, res) => {
     res.json({
       success: true,
       message: "File updated successfully",
+      path: filePath,
+      shouldRefreshPreview: true,
     });
   } catch (error) {
     res.status(500).json({
