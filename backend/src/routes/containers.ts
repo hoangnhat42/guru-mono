@@ -148,35 +148,23 @@ router.post("/:containerId/start", async (req, res) => {
   const { containerId } = req.params;
 
   try {
-    const { port } = await processService.startProcess(containerId);
+    const info = await processService.ensureProcessRunning(containerId);
+    if (!info) {
+      res.status(404).json({
+        success: false,
+        error: "Project not found on disk",
+      });
+      return;
+    }
 
     res.json({
       success: true,
       containerId,
-      port,
-      url: `http://${APP_HOST}:${port}`,
-      status: "running",
-      message: "Process started successfully",
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    });
-  }
-});
-
-router.post("/:containerId/stop", async (req, res) => {
-  const { containerId } = req.params;
-
-  try {
-    await processService.stopProcess(containerId);
-
-    res.json({
-      success: true,
-      containerId,
-      status: "stopped",
-      message: "Process stopped successfully",
+      port: info.port,
+      url: `http://${APP_HOST}:${info.port}`,
+      status: info.status,
+      ready: info.ready,
+      message: "Process is running",
     });
   } catch (error) {
     res.status(500).json({
@@ -208,6 +196,13 @@ router.delete("/:containerId", async (req, res) => {
 
 router.get("/:containerId/ready", async (req, res) => {
   const { containerId } = req.params;
+
+  const info = await processService.ensureProcessRunning(containerId);
+  if (!info) {
+    res.json({ success: true, ready: false });
+    return;
+  }
+
   const ready = await processService.probeProcessReady(containerId);
   res.json({ success: true, ready });
 });

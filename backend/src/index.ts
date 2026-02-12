@@ -89,11 +89,10 @@ app.get("/health/ai", async (_req, res) => {
 import http from "http";
 import * as processService from "./services/process";
 
-// ─── Preview Proxy ─────────────────────────────────────────────────────────
-// Proxies browser requests to the spawned dev-server for a container.
-// HTML & JS responses are rewritten so that absolute /_next/ paths point back
-// through this proxy — preventing the browser from fetching the *main* app's
-// webpack chunks instead of the preview's.
+processService.recoverProcesses().catch((err) => {
+  console.error("[startup] Failed to recover processes:", err);
+});
+
 app.use((req, res, next) => {
   const match = req.path.match(/^\/containers\/([^\/]+)\/preview(\/.*)?$/);
   if (!match) return next();
@@ -101,83 +100,89 @@ app.use((req, res, next) => {
   const containerId = match[1]!;
   const subPath = match[2] || "/";
 
-  const info = processService.getProcessInfo(containerId);
-  if (!info || info.status !== "running") {
-    console.warn(`[preview-proxy] Container ${containerId} not found or not running`);
-    res.status(502).json({ error: "Container not running", containerId });
-    return;
-  }
-
-  // Build the URL that the internal dev-server understands
-  const target = new URL(subPath, `http://localhost:${info.port}`);
-  const qs = req.originalUrl.indexOf("?");
-  if (qs !== -1) target.search = req.originalUrl.slice(qs);
-
-  // Forward headers but force uncompressed so we can rewrite content
-  const fwdHeaders: Record<string, string | string[] | undefined> = {
-    ...req.headers,
-    host: `localhost:${info.port}`,
-  };
-  delete fwdHeaders["accept-encoding"];
-
-  const proxyReq = http.request(
-    target.toString(),
-    { method: req.method, headers: fwdHeaders as any },
-    (proxyRes) => {
-      const ct = (proxyRes.headers["content-type"] || "").toLowerCase();
-      const prefix = `/containers/${containerId}/preview`;
-
-      // HTML & JS may contain absolute /_next/ paths that must be rewritten
-      const needsRewrite =
-        (ct.includes("text/html") || ct.includes("javascript")) &&
-        !ct.includes("text/event-stream");
-
-      if (needsRewrite) {
-        const chunks: Buffer[] = [];
-        proxyRes.on("data", (c: Buffer) => chunks.push(c));
-        proxyRes.on("end", () => {
-          let body = Buffer.concat(chunks).toString("utf8");
-
-          // Rewrite absolute Next.js internal paths so they route through
-          // this proxy instead of hitting the main frontend.
-          body = body.replaceAll("/_next/", `${prefix}/_next/`);
-          body = body.replaceAll("/__nextjs", `${prefix}/__nextjs`);
-
-          // Copy response headers – drop length/encoding since we changed body
-          const outHeaders: Record<string, string | string[]> = {};
-          for (const [k, v] of Object.entries(proxyRes.headers)) {
-            if (
-              v != null &&
-              !["content-length", "content-encoding", "transfer-encoding"].includes(k)
-            ) {
-              outHeaders[k] = v as string | string[];
-            }
-          }
-          outHeaders["content-length"] = String(Buffer.byteLength(body));
-
-          res.writeHead(proxyRes.statusCode ?? 200, outHeaders);
-          res.end(body);
-        });
-      } else {
-        // Binary / CSS / SSE / fonts / images — stream through untouched
-        res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers);
-        proxyRes.pipe(res, { end: true });
+  processService
+    .ensureProcessRunning(containerId)
+    .then((info) => {
+      if (!info || info.status !== "running") {
+        console.warn(
+          `[preview-proxy] Process ${containerId.slice(0, 8)} not found or could not be started`
+        );
+        res.status(502).json({ error: "Process not running", containerId });
+        return;
       }
-    }
-  );
 
-  proxyReq.on("error", (err) => {
-    console.error(`[preview-proxy] ${containerId}:${info.port} – ${err.message}`);
-    if (!res.headersSent) {
-      res.status(502).json({
-        error: "Dev server unreachable",
-        containerId,
-        port: info.port,
+      const target = new URL(subPath, `http://localhost:${info.port}`);
+      const qs = req.originalUrl.indexOf("?");
+      if (qs !== -1) target.search = req.originalUrl.slice(qs);
+
+      const fwdHeaders: Record<string, string | string[] | undefined> = {
+        ...req.headers,
+        host: `localhost:${info.port}`,
+      };
+      delete fwdHeaders["accept-encoding"];
+
+      const proxyReq = http.request(
+        target.toString(),
+        { method: req.method, headers: fwdHeaders as Record<string, string | string[]> },
+        (proxyRes) => {
+          const ct = (proxyRes.headers["content-type"] || "").toLowerCase();
+          const prefix = `/containers/${containerId}/preview`;
+
+          const needsRewrite =
+            (ct.includes("text/html") || ct.includes("javascript")) &&
+            !ct.includes("text/event-stream");
+
+          if (needsRewrite) {
+            const chunks: Buffer[] = [];
+            proxyRes.on("data", (c: Buffer) => chunks.push(c));
+            proxyRes.on("end", () => {
+              let body = Buffer.concat(chunks).toString("utf8");
+
+              body = body.replaceAll("/_next/", `${prefix}/_next/`);
+              body = body.replaceAll("/__nextjs", `${prefix}/__nextjs`);
+
+              const outHeaders: Record<string, string | string[]> = {};
+              for (const [k, v] of Object.entries(proxyRes.headers)) {
+                if (
+                  v != null &&
+                  !["content-length", "content-encoding", "transfer-encoding"].includes(k)
+                ) {
+                  outHeaders[k] = v as string | string[];
+                }
+              }
+              outHeaders["content-length"] = String(Buffer.byteLength(body));
+
+              res.writeHead(proxyRes.statusCode ?? 200, outHeaders);
+              res.end(body);
+            });
+          } else {
+            res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers);
+            proxyRes.pipe(res, { end: true });
+          }
+        }
+      );
+
+      proxyReq.on("error", (err) => {
+        console.error(
+          `[preview-proxy] ${containerId.slice(0, 8)}:${info.port} – ${err.message}`
+        );
+        if (!res.headersSent) {
+          res.status(502).json({
+            error: "Dev server unreachable",
+            containerId,
+            port: info.port,
+          });
+        }
       });
-    }
-  });
 
-  req.pipe(proxyReq, { end: true });
+      req.pipe(proxyReq, { end: true });
+    })
+    .catch((err) => {
+      console.error(`[preview-proxy] Error ensuring process:`, err);
+      if (!res.headersSent) {
+        res.status(502).json({ error: "Failed to start process", containerId });
+      }
+    });
 });
 
 app.use("/containers", containerRoutes);
