@@ -41,7 +41,6 @@ app.get("/health/ai", async (_req, res) => {
         { role: "user", content: "Say hello in one word." },
       ],
       stream: true,
-      temperature: config.aiSdk.temperature,
     });
 
     let content = "";

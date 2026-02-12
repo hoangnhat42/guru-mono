@@ -10,6 +10,48 @@ export interface GuruCommand {
   package?: string;
 }
 
+const SRC_APP_DIRS = ['app/'];
+const SRC_DIRS = ['components/', 'hooks/', 'utils/', 'types/', 'lib/', 'styles/', 'context/', 'services/', 'helpers/'];
+
+function normalizeFilePath(filePath: string): string {
+  let normalized = filePath.replace(/^\/+/, '').replace(/^\.\//, '');
+
+  if (normalized.startsWith('src/')) {
+    return normalized;
+  }
+
+  for (const dir of SRC_APP_DIRS) {
+    if (normalized.startsWith(dir)) {
+      const corrected = 'src/' + normalized;
+      console.log(`[normalizeFilePath] Corrected path: "${filePath}" -> "${corrected}"`);
+      return corrected;
+    }
+  }
+
+  for (const dir of SRC_DIRS) {
+    if (normalized.startsWith(dir)) {
+      const corrected = 'src/' + normalized;
+      console.log(`[normalizeFilePath] Corrected path: "${filePath}" -> "${corrected}"`);
+      return corrected;
+    }
+  }
+
+  const topLevelNextFiles = [
+    'page.tsx', 'page.ts', 'page.jsx', 'page.js',
+    'layout.tsx', 'layout.ts', 'layout.jsx', 'layout.js',
+    'globals.css', 'global.css',
+    'loading.tsx', 'error.tsx', 'not-found.tsx',
+    'template.tsx', 'default.tsx',
+  ];
+  if (topLevelNextFiles.includes(normalized)) {
+    const corrected = 'src/app/' + normalized;
+    console.log(`[normalizeFilePath] Corrected bare file: "${filePath}" -> "${corrected}"`);
+    return corrected;
+  }
+
+  return normalized;
+}
+
 export interface ProcessedResponse {
   cleanedContent: string;
   commands: GuruCommand[];
@@ -27,7 +69,8 @@ export function parseGuruTags(response: string): ProcessedResponse {
   const writeRegex = /<guru-write\s+file_path="([^"]+)">([\s\S]*?)<\/guru-write>/g;
   let writeMatch;
   while ((writeMatch = writeRegex.exec(response)) !== null) {
-    const filePath = writeMatch[1];
+    const rawPath = writeMatch[1] ?? '';
+    const filePath = normalizeFilePath(rawPath);
     const content = writeMatch[2]?.trim() || '';
     
     commands.push({
@@ -36,32 +79,35 @@ export function parseGuruTags(response: string): ProcessedResponse {
       content
     });
     
-    console.log(`Parsed guru-write command for: ${filePath}`);
+    console.log(`Parsed guru-write command for: ${rawPath}${rawPath !== filePath ? ` (normalized to: ${filePath})` : ''}`);
   }
 
   // Parse <guru-rename> tags
   const renameRegex = /<guru-rename\s+from="([^"]+)"\s+to="([^"]+)"\s*\/>/g;
   let renameMatch;
   while ((renameMatch = renameRegex.exec(response)) !== null) {
+    const rawOld = renameMatch[1] ?? '';
+    const rawNew = renameMatch[2] ?? '';
     commands.push({
       type: 'rename',
-      oldPath: renameMatch[1],
-      newPath: renameMatch[2]
+      oldPath: normalizeFilePath(rawOld),
+      newPath: normalizeFilePath(rawNew)
     });
     
-    console.log(`Parsed guru-rename command: ${renameMatch[1]} -> ${renameMatch[2]}`);
+    console.log(`Parsed guru-rename command: ${rawOld} -> ${rawNew}`);
   }
 
   // Parse <guru-delete> tags
   const deleteRegex = /<guru-delete\s+file_path="([^"]+)"\s*\/>/g;
   let deleteMatch;
   while ((deleteMatch = deleteRegex.exec(response)) !== null) {
+    const rawPath = deleteMatch[1] ?? '';
     commands.push({
       type: 'delete',
-      filePath: deleteMatch[1]
+      filePath: normalizeFilePath(rawPath)
     });
     
-    console.log(`Parsed guru-delete command for: ${deleteMatch[1]}`);
+    console.log(`Parsed guru-delete command for: ${rawPath}`);
   }
 
   // Parse <guru-add-dependency> tags
@@ -99,6 +145,45 @@ export function parseGuruTags(response: string): ProcessedResponse {
 }
 
 /**
+ * Detect if AI created sub-route pages but did NOT update src/app/page.tsx.
+ * Returns the first sub-route path found (e.g. "/invoice") or null.
+ */
+function detectMissingRootPage(commands: GuruCommand[]): string | null {
+  const writeCommands = commands.filter(c => c.type === 'write' && c.filePath);
+  
+  const wroteRootPage = writeCommands.some(
+    c => c.filePath === 'src/app/page.tsx'
+  );
+  
+  if (wroteRootPage) {
+    return null;
+  }
+
+  const subRoutePageRegex = /^src\/app\/([^/]+)\/page\.(tsx|ts|jsx|js)$/;
+  for (const cmd of writeCommands) {
+    const match = cmd.filePath?.match(subRoutePageRegex);
+    if (match && match[1] !== 'api') {
+      console.log(`[detectMissingRootPage] Found sub-route page: ${cmd.filePath} but src/app/page.tsx was NOT written`);
+      return '/' + match[1];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Generate a redirect page for src/app/page.tsx that points to the sub-route
+ */
+function generateRedirectPage(subRoute: string): string {
+  return `import { redirect } from "next/navigation";
+
+export default function Home() {
+  redirect("${subRoute}");
+}
+`;
+}
+
+/**
  * Execute Guru commands
  */
 export async function executeGuruCommands(
@@ -106,6 +191,16 @@ export async function executeGuruCommands(
   commands: GuruCommand[]
 ): Promise<{ success: boolean; errors: string[] }> {
   const errors: string[] = [];
+
+  const missingRootRoute = detectMissingRootPage(commands);
+  if (missingRootRoute) {
+    console.log(`[executeGuruCommands] AI created sub-route "${missingRootRoute}" but did not update src/app/page.tsx. Auto-generating redirect.`);
+    commands.push({
+      type: 'write',
+      filePath: 'src/app/page.tsx',
+      content: generateRedirectPage(missingRootRoute),
+    });
+  }
   
   for (const command of commands) {
     try {

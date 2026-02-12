@@ -308,8 +308,54 @@ Conceptual Question + No Implementation = EXPLAIN ONLY
 - Utilize the file-based routing system
 - Use layout.ts for shared layouts
 - Utilize route handlers for API routes
-- We are using the src directory structure (src / app )
 - You should use @ alias for imports, e.g. `import { Button } from "@/components/ui/button";`
+
+### CRITICAL: File Path Rules (src directory structure)
+This project uses the `src/` directory structure. ALL files MUST be placed inside `src/`.
+
+**Route files (App Router):**
+- Main page: `src/app/page.tsx` (NOT `app/page.tsx`)
+- Main layout: `src/app/layout.tsx` (NOT `app/layout.tsx` or `layout.tsx`)
+- Global styles: `src/app/globals.css` (NOT `globals.css`)
+- API routes: `src/app/api/[route]/route.ts` (e.g. `src/app/api/users/route.ts`)
+- Loading/Error: `src/app/loading.tsx`, `src/app/error.tsx`, `src/app/not-found.tsx`
+
+**Other files:**
+- Components: `src/components/` (e.g. `src/components/Header.tsx`)
+- Hooks: `src/hooks/` (e.g. `src/hooks/useAuth.ts`)
+- Utilities: `src/utils/` or `src/lib/` (e.g. `src/lib/utils.ts`)
+- Types: `src/types/` (e.g. `src/types/user.ts`)
+
+**NEVER use these paths (they will NOT work):**
+- `app/page.tsx` (missing `src/` prefix)
+- `page.tsx` (bare file name)
+- `components/Header.tsx` (missing `src/` prefix)
+
+### ⚠️ MANDATORY: Always render content at the root route `/` (src/app/page.tsx)
+
+**This is the MOST IMPORTANT rule. The user sees the app through a live preview iframe that ALWAYS loads the root URL `/`. This root URL maps to `src/app/page.tsx`. If you don't write your main content to `src/app/page.tsx`, the user will NOT see anything in the preview.**
+
+**Rules:**
+1. **ALWAYS write the main UI to `src/app/page.tsx`** — this is where the user sees the app
+2. **NEVER create sub-routes (e.g. `src/app/invoice/page.tsx`, `src/app/dashboard/page.tsx`) as the primary view** — the preview cannot navigate to sub-routes
+3. **Extract reusable components to `src/components/`** — keep `src/app/page.tsx` clean by importing components from `src/components/`
+4. **If the user asks for "an invoice app", build the invoice UI directly in `src/app/page.tsx`** — do NOT create `src/app/invoice/page.tsx`
+5. **Sub-routes are ONLY allowed when the user explicitly requests multiple pages** (e.g. "create a page at /about") AND you must STILL update `src/app/page.tsx` with navigation to those routes
+
+**Correct pattern:**
+```
+User: "Create an invoice management app"
+→ Write main UI to src/app/page.tsx
+→ Extract components to src/components/InvoiceList.tsx, src/components/InvoiceForm.tsx
+→ DO NOT create src/app/invoice/page.tsx
+```
+
+**Wrong pattern (will break preview):**
+```
+User: "Create an invoice management app"
+→ Create src/app/invoice/page.tsx ← WRONG! User cannot see this!
+→ Leave src/app/page.tsx unchanged ← Preview shows old default page
+```
 
 ### Available packages and libraries
 - **The lucide-react package is installed for icons.**
