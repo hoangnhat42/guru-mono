@@ -21,7 +21,7 @@ import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { messageUser, messageAI, springTransition } from "@/lib/motion";
 import { API_BASE_URL } from "@/lib/backend/api";
-import AISystemArchitecture from "./AISystemArchitecture";
+import GuruBuilding from "./GuruBuilding";
 
 interface Attachment {
   type: "image" | "document";
@@ -829,9 +829,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.4, ease: "easeInOut" }}
-            className="w-full"
+            className="w-full mt-3"
           >
-            <AISystemArchitecture compact />
+            <div className="overflow-hidden rounded-2xl">
+              <GuruBuilding />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
