@@ -3,10 +3,12 @@ import { motion, AnimatePresence } from "framer-motion";
 
 interface AISystemArchitectureProps {
   compact?: boolean;
+  fullscreen?: boolean;
 }
 
 const AISystemArchitecture: React.FC<AISystemArchitectureProps> = ({
   compact = false,
+  fullscreen = false,
 }) => {
   const [dataFlow, setDataFlow] = useState<Array<{ id: number; start: number }>>(
     []
@@ -642,6 +644,67 @@ const AISystemArchitecture: React.FC<AISystemArchitectureProps> = ({
       )}
     </svg>
   );
+
+  if (fullscreen) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 flex items-center justify-center overflow-hidden relative">
+        {/* Ambient orbs backdrop */}
+        <div className="absolute inset-0 pointer-events-none">
+          {[
+            { x: "10%", y: "20%", size: "400px", color: "rgba(99,102,241,0.15)" },
+            { x: "80%", y: "60%", size: "500px", color: "rgba(139,92,246,0.12)" },
+            { x: "50%", y: "80%", size: "450px", color: "rgba(34,211,238,0.10)" },
+          ].map((orb, i) => (
+            <div
+              key={i}
+              style={{
+                position: "absolute",
+                left: orb.x,
+                top: orb.y,
+                width: orb.size,
+                height: orb.size,
+                borderRadius: "50%",
+                background: `radial-gradient(circle, ${orb.color} 0%, transparent 70%)`,
+                filter: "blur(40px)",
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="relative z-10 flex flex-col items-center gap-8 w-full max-w-6xl px-8">
+          <div className="text-center space-y-4">
+            <h1 className="text-5xl font-bold text-slate-100 tracking-tight">Guru</h1>
+            <p className="text-lg text-blue-300/80 font-medium">Build Pipeline Active</p>
+          </div>
+
+          <div className="w-full scale-75 origin-top">
+            {svgContent}
+          </div>
+
+          <div className="flex items-center justify-center gap-3">
+            <div className="flex gap-1.5">
+              {[0, 150, 300].map((delay) => (
+                <motion.div
+                  key={delay}
+                  className="w-2 h-2 bg-blue-400 rounded-full"
+                  animate={{ y: [0, -8, 0], opacity: [0.6, 1, 0.6] }}
+                  transition={{
+                    duration: 0.8,
+                    repeat: Infinity,
+                    delay: delay / 1000,
+                    ease: "easeInOut",
+                  }}
+                />
+              ))}
+            </div>
+            <span className="text-sm text-blue-300/80 font-medium tracking-wide">
+              Guru is building your project...
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (compact) {
     return (
