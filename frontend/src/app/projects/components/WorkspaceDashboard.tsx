@@ -672,8 +672,8 @@ export const WorkspaceDashboard = ({
                 {projectInfo?.name || containerId.slice(0, 8)}
               </span>
               {projectInfo?.description && (
-                <div className="relative flex items-center">
-                  <span className="text-gray-500 dark:text-white/50 text-xs max-w-[150px] truncate">
+                <div className="relative flex items-start">
+                  <span className={`text-gray-500 dark:text-white/50 text-xs ${isDescriptionExpanded ? 'whitespace-pre-wrap break-all' : 'max-w-[150px] truncate'}`}>
                     {isDescriptionExpanded ? projectInfo.description : `${projectInfo.description.slice(0, 20)}${projectInfo.description.length > 20 ? '...' : ''}`}
                   </span>
                   {projectInfo.description.length > 20 && (

@@ -92,7 +92,7 @@ export default function GuruBuilding() {
 
   return (
     <div style={{
-      minHeight: 260,
+      minHeight: 210,
       background: "#050810",
       display: "flex",
       alignItems: "center",
@@ -134,14 +134,14 @@ export default function GuruBuilding() {
       {/* Main card */}
       <div style={{
         width: "100%",
-        maxWidth: 540,
+        maxWidth: 520,
         background: "rgba(10,13,28,0.92)",
         border: "1px solid rgba(99,102,241,0.22)",
         borderRadius: 20,
-        boxShadow: "0 0 0 1px rgba(99,102,241,0.08), 0 32px 80px rgba(0,0,0,0.7), 0 0 60px rgba(99,102,241,0.08)",
+        boxShadow: "0 0 0 1px rgba(99,102,241,0.08), 0 24px 60px rgba(0,0,0,0.7), 0 0 40px rgba(99,102,241,0.08)",
         overflow: "hidden",
         position: "relative",
-        backdropFilter: "blur(20px)",
+        backdropFilter: "blur(18px)",
       }}>
 
         {/* Title bar */}
@@ -160,10 +160,10 @@ export default function GuruBuilding() {
         </div>
 
         {/* Body */}
-        <div style={{ padding: "28px 28px 24px" }}>
+        <div style={{ padding: "18px 18px 16px" }}>
 
           {/* Header */}
-          <div style={{ marginBottom: 28 }}>
+          <div style={{ marginBottom: 18 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
               {/* Spinning hex logo */}
               <div style={{ position: "relative", width: 36, height: 36 }}>
@@ -227,7 +227,7 @@ export default function GuruBuilding() {
           </div>
 
           {/* Progress bar */}
-          <div style={{ marginBottom: 24 }}>
+          <div style={{ marginBottom: 16 }}>
             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
               <span style={{ fontSize: 10, color: "#475569", letterSpacing: 1, textTransform: "uppercase" }}>progress</span>
               <span style={{ fontSize: 10, color: "#6366f1", fontWeight: 600 }}>{Math.round(progress)}%</span>
@@ -240,7 +240,7 @@ export default function GuruBuilding() {
           </div>
 
           {/* Step list */}
-          <div style={{ marginBottom: 22, display: "flex", flexDirection: "column", gap: 7 }}>
+          <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 6 }}>
             {BUILD_STEPS.map((step, i) => {
               const done = doneSet.has(i);
               const active = stepIndex === i && !isComplete;
@@ -292,8 +292,8 @@ export default function GuruBuilding() {
             background: "#020409",
             border: "1px solid rgba(99,102,241,0.12)",
             borderRadius: 10,
-            padding: "12px 14px",
-            maxHeight: 90,
+            padding: "10px 12px",
+            maxHeight: 64,
             overflowY: "auto",
             scrollbarWidth: "none",
           }} ref={logRef}>

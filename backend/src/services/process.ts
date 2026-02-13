@@ -191,7 +191,7 @@ export async function createProcess(id: string): Promise<{ port: number }> {
 
   await runCommand(
     "git",
-    ["clone", "https://github.com/ntegrals/december-nextjs-template.git", cwd],
+    ["clone", "https://github.com/beguruuu/guru-nextjs-template.git", cwd],
     process.cwd()
   );
 

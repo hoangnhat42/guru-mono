@@ -6,6 +6,7 @@ import * as exportService from "../services/export";
 import * as fileService from "../services/file";
 import * as packageService from "../services/package";
 import * as projectService from "../services/project";
+import * as artifactRepo from "../repositories/artifactRepository";
 
 const router = express.Router();
 
@@ -71,12 +72,14 @@ router.post("/create", async (req, res) => {
 
       sendLog("Saving project metadata...");
       sendProgress(90, "Finalizing");
-      await projectService.createProject(
+      const diskPath = processService.getProjectPath(containerId);
+      await projectService.createProjectWithSession(
         projectId,
         name || "Untitled Project",
         category || "general",
         containerId,
-        description
+        description,
+        diskPath
       );
 
       sendProgress(100, "Complete");
@@ -113,12 +116,14 @@ router.post("/create", async (req, res) => {
     try {
       const { port } = await processService.createProcess(containerId);
 
-      await projectService.createProject(
+      const diskPath = processService.getProjectPath(containerId);
+      await projectService.createProjectWithSession(
         projectId,
         name || "Untitled Project",
         category || "general",
         containerId,
-        description
+        description,
+        diskPath
       );
 
       res.json({
@@ -389,6 +394,21 @@ router.get("/:containerId/export", async (req, res) => {
 
   try {
     const zipBuffer = await exportService.exportProjectCode(containerId);
+
+    const project = await projectService.getProject(containerId);
+    if (project) {
+      artifactRepo
+        .create({
+          projectId: project.id,
+          type: "export",
+          name: `nextjs-project-${containerId.slice(0, 8)}.zip`,
+          sizeBytes: zipBuffer.length,
+          metadata: { exportedAt: new Date().toISOString() },
+        })
+        .catch((err) =>
+          console.error("[export] Failed to track artifact:", err)
+        );
+    }
 
     res.setHeader("Content-Type", "application/zip");
     res.setHeader(

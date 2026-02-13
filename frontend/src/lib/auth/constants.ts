@@ -1,5 +1,5 @@
 export const AUTH_CONFIG = {
-  API_BASE_URL: process.env.NEXT_PUBLIC_AUTH_API_URL || 'https://api.beguru.ai',
+  API_BASE_URL: process.env.NEXT_PUBLIC_BACKEND_API_URL || '/api/backend',
   TENANT_ID: process.env.NEXT_PUBLIC_TENANT_ID || '00000000-0000-0000-0000-000000000001',
   
   // Cookie/Storage keys
@@ -23,7 +23,7 @@ export const AUTH_ENDPOINTS = {
 export const AUTH_ERRORS = {
   ALREADY_EXISTS: 'ALREADY_EXISTS',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
-  INVALID_CREDENTIALS: 'invalid credentials',
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
   SESSION_EXPIRED: 'SESSION_EXPIRED',
 } as const;
 

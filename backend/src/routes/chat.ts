@@ -71,14 +71,23 @@ router.post("/:containerId/messages", async (req, res) => {
 
 router.get("/:containerId/messages", async (req, res) => {
   const { containerId } = req.params;
+  const limit = parseInt(req.query.limit as string) || 100;
+  const offset = parseInt(req.query.offset as string) || 0;
 
   try {
-    const session = llmService.getOrCreateChatSession(containerId);
+    const { messages, sessionId, total } =
+      await llmService.getSessionMessages(containerId, { limit, offset });
 
     res.json({
       success: true,
-      messages: session.messages,
-      sessionId: session.id,
+      messages,
+      sessionId,
+      total,
+      pagination: {
+        limit,
+        offset,
+        hasMore: offset + messages.length < total,
+      },
     });
   } catch (error) {
     res.status(500).json({

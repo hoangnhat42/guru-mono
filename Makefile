@@ -1,9 +1,9 @@
 # Variables
 VPS_USER = root
 VPS_IP = your-vps-ip
-VPS_DIR = /root/december
-FRONTEND_IMAGE = december-frontend
-BACKEND_IMAGE = december-backend
+VPS_DIR = /root/guru-ai
+FRONTEND_IMAGE = guru-ai-frontend
+BACKEND_IMAGE = guru-ai-backend
 PLATFORM_PROD = linux/amd64
 PLATFORM_LOCAL = linux/arm64 # Change to linux/amd64 if on Intel Mac
 

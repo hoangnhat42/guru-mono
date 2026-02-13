@@ -222,7 +222,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
   };
 
   return (
-    <aside className={`${isCollapsed ? "w-[72px]" : "w-[260px]"} h-screen bg-[var(--background)] border-r border-[var(--glass-border)] flex flex-col transition-all duration-300`}>
+    <aside className={`${isCollapsed ? "w-[72px]" : "w-[260px]"} h-screen bg-[var(--background)] border-r border-gray-200 flex flex-col transition-all duration-300`}>
       {/* Header with Logo */}
       <div className={`p-4 flex items-center ${isCollapsed ? "justify-center" : "justify-between"}`}>
         {!isCollapsed && (

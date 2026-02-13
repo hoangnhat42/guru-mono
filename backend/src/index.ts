@@ -1,8 +1,12 @@
 import express from "express";
 import OpenAI from "openai";
 import { config } from "../config";
+import authRoutes from "./routes/auth";
 import chatRoutes from "./routes/chat";
 import containerRoutes from "./routes/containers";
+import { db } from "./db";
+import { users } from "./db/schema";
+import { eq } from "drizzle-orm";
 
 const app = express();
 
@@ -11,7 +15,7 @@ app.use((req, res, next) => {
   res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
   res.header(
     "Access-Control-Allow-Headers",
-    "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+    "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Tenant-Id"
   );
   res.header("Access-Control-Max-Age", "0");
 
@@ -88,9 +92,37 @@ app.get("/health/ai", async (_req, res) => {
 import http from "http";
 import * as processService from "./services/process";
 
-processService.recoverProcesses().catch((err) => {
-  console.error("[startup] Failed to recover processes:", err);
-});
+const LOCAL_USER_ID = "00000000-0000-0000-0000-000000000001";
+
+async function initDatabase() {
+  try {
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, LOCAL_USER_ID))
+      .limit(1);
+
+    if (existing.length === 0) {
+      await db.insert(users).values({
+        id: LOCAL_USER_ID,
+        email: "local@guru.dev",
+        displayName: "Local User",
+      });
+      console.log("[startup] Default local user seeded");
+    }
+
+    console.log("[startup] Database connection verified");
+  } catch (err) {
+    console.error("[startup] Database initialization failed:", err);
+    console.warn("[startup] Continuing without database — persistence will be unavailable");
+  }
+}
+
+initDatabase()
+  .then(() => processService.recoverProcesses())
+  .catch((err) => {
+    console.error("[startup] Failed to recover processes:", err);
+  });
 
 app.use((req, res, next) => {
   const match = req.path.match(/^\/containers\/([^\/]+)\/preview(\/.*)?$/);
@@ -184,6 +216,7 @@ app.use((req, res, next) => {
     });
 });
 
+app.use("/auth", authRoutes);
 app.use("/containers", containerRoutes);
 app.use("/chat", chatRoutes);
 

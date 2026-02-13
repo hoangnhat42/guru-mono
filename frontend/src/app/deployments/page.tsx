@@ -102,7 +102,7 @@ export default function DeploymentsPage() {
         category: container.category,
         environment: (["PRODUCTION", "STAGING", "DEVELOPMENT"] as Environment[])[index % 3],
         deploymentUrl: container.status === "running"
-          ? `${container.name.toLowerCase().replace(/\s+/g, "-")}.beguru.ai`
+          ? `${container.name.toLowerCase().replace(/\s+/g, "-")}.app.beguru.ai`
           : undefined,
         visits: 0,
         uptime: container.status === "running" ? 99 + Math.random() : 0,

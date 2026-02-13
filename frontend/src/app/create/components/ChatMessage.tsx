@@ -17,7 +17,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { messageUser, messageAI, springTransition } from "@/lib/motion";
 import { API_BASE_URL } from "@/lib/backend/api";
@@ -684,6 +684,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
   isStreaming = false,
 }) => {
   const [hasExecutedOperations, setHasExecutedOperations] = useState(false);
+  const streamRef = useRef<HTMLDivElement | null>(null);
 
   const formatTimestamp = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -702,6 +703,16 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     /<guru-|<response_format|<user_message|<ai_message|<examples|<guidelines|<console-logs|<useful-context|<current-route|<instructions-reminder|<last-diff/.test(
       message.content
     );
+
+  useEffect(() => {
+    if (
+      isStreaming &&
+      message.role === "assistant" &&
+      streamRef.current
+    ) {
+      streamRef.current.scrollTop = streamRef.current.scrollHeight;
+    }
+  }, [message.content, isStreaming, message.role]);
 
   useEffect(() => {
     if (
@@ -796,6 +807,34 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
           {message.role === "user" ? (
             <div>{message.content}</div>
+          ) : isStreaming ? (
+            <div className="flex h-[420px] flex-col gap-3">
+              <div ref={streamRef} className="flex-1 overflow-y-auto pr-1">
+                {hasSpecialTags ? (
+                  <>
+                    {parseSpecialTags(
+                      message.content,
+                      containerId,
+                      message.id,
+                      false
+                    ) || (
+                      <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
+                        {formatMessageContent(message.content)}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">
+                    {formatMessageContent(message.content)}
+                  </div>
+                )}
+              </div>
+              <div className="h-[210px] overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg-strong)]">
+                <div className="h-full w-full origin-top scale-[0.78] transform-gpu">
+                  <GuruBuilding />
+                </div>
+              </div>
+            </div>
           ) : (
             <div className="space-y-1">
               {hasSpecialTags ? (
@@ -806,10 +845,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                     message.id,
                     false
                   ) || (
-                      <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
-                        {formatMessageContent(message.content)}
-                      </div>
-                    )}
+                    <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
+                      {formatMessageContent(message.content)}
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">
@@ -820,23 +859,6 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
           )}
         </div>
       </div>
-
-      <AnimatePresence>
-        {isStreaming && message.role === "assistant" && (
-          <motion.div
-            key="streaming-indicator"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-            className="w-full mt-3"
-          >
-            <div className="overflow-hidden rounded-2xl">
-              <GuruBuilding />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {message.role === "user" && (
         <span className="text-xs text-[var(--muted-foreground)] mt-1.5 mr-2">

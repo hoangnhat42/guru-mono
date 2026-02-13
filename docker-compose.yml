@@ -1,10 +1,30 @@
 services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: guru-ai-db
+    restart: always
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=guru
+      - POSTGRES_PASSWORD=guru
+      - POSTGRES_DB=guru_db
+    volumes:
+      - guru_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U guru -d guru_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   frontend:
     image: guru-ai-fe:${TAG:-latest}
     container_name: guru-ai-fe
     restart: always
     ports:
       - "3399:3000"
+    environment:
+      - BACKEND_INTERNAL_URL=http://guru-ai-be:9933
     depends_on:
       - backend
 
@@ -18,7 +38,15 @@ services:
       - PORT=9933
       - APP_HOST=${APP_HOST:-localhost}
       - INTERNAL_APP_HOST=host.docker.internal
+      - DATABASE_URL=postgresql://guru:guru@guru-ai-db:5432/guru_db
+      - JWT_SECRET=${JWT_SECRET:-guru-production-jwt-secret-change-me}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  guru_pgdata:
