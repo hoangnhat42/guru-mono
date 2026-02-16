@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
-import { FiMail, FiLock, FiEye, FiEyeOff } from 'react-icons/fi';
+import { FiMail, FiLock, FiEye, FiEyeOff, FiCopy } from 'react-icons/fi';
 import { motion } from 'framer-motion';
 
 export function LoginForm() {
@@ -14,6 +14,17 @@ export function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const { login } = useAuth();
+
+  const TRIAL_EMAIL = 'anthony@beguru.ai';
+
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(TRIAL_EMAIL);
+      toast.success('Email copied to clipboard');
+    } catch {
+      toast.error('Failed to copy');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,7 +187,7 @@ export function LoginForm() {
           transition={{ delay: 0.8, duration: 0.5 }}
           className="mt-8 text-center"
         >
-          <p className="text-sm text-slate-600">
+          {/* <p className="text-sm text-slate-600">
             Don&apos;t have an account?{' '}
             <Link
               href="/register"
@@ -185,6 +196,24 @@ export function LoginForm() {
               Create one now
               <span className="absolute -bottom-0.5 left-0 w-0 h-[1px] bg-[var(--guru-glow)] group-hover:w-full transition-all duration-300" />
             </Link>
+          </p> */}
+          <p className="text-sm text-slate-600">
+            Don&apos;t have an account? Email{' '}
+            <a
+              href={`mailto:${TRIAL_EMAIL}`}
+              className="font-semibold text-[var(--guru-glow)] hover:text-[var(--guru-accent)] transition-colors duration-200"
+            >
+              anthony@beguru.ai
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className="inline-flex ml-1.5 align-middle p-0.5 rounded text-slate-400 hover:text-[var(--guru-glow)] hover:bg-slate-100 transition-colors duration-200"
+              aria-label="Copy email"
+            >
+              <FiCopy className="h-3.5 w-3.5" />
+            </button>
+            {' '}to request a trial
           </p>
         </motion.div>
       </motion.div>
