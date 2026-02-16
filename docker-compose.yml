@@ -43,6 +43,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
+      - guru_process_apps:/tmp/process-apps
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       postgres:
@@ -50,3 +51,4 @@ services:
 
 volumes:
   guru_pgdata:
+  guru_process_apps:
