@@ -76,7 +76,3 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# project data
-backend/data/
-
-context
