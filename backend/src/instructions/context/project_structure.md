@@ -264,7 +264,6 @@ import React from 'react';
 import Link from 'next/link';
 
 // 2. Third-party library imports
-import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 
 // 3. Internal imports (components, hooks, utils)

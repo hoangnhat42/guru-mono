@@ -7,6 +7,11 @@
 - Form components and input handling
 - Layout and navigation components
 
+## ⚠️ IMPORTANT: No Mock Data
+- Do NOT hardcode arrays of fake products, users, or other data
+- Use empty initial state + forms for user-driven data
+- Props should define the interface — let the parent provide data
+
 ## Example 1: Creating a New Component with Props
 
 **User Message:**
@@ -113,59 +118,93 @@ export default ProductCard;
 
 </guru-write>
 
-Now let's create a usage example component to show how to use the ProductCard:
+Now let's create a usage example that lets users add products via a form — no hardcoded sample data:
 
 <guru-write file_path="src/components/ProductGrid.tsx">
 'use client';
-import React from 'react';
+import React, { useState } from 'react';
 import ProductCard from './ProductCard';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Plus } from 'lucide-react';
 
-const sampleProducts = [
-  {
-    id: '1',
-    title: 'Wireless Bluetooth Headphones',
-    price: 99.99,
-    image: '/images/headphones.jpg',
-    description: 'High-quality wireless headphones with noise cancellation',
-    inStock: true,
-  },
-  {
-    id: '2',
-    title: 'Smart Watch Series 5',
-    price: 299.99,
-    image: '/images/smartwatch.jpg',
-    description: 'Advanced fitness tracking and health monitoring',
-    inStock: false,
-  },
-  {
-    id: '3',
-    title: 'Portable Laptop Stand',
-    price: 49.99,
-    image: '/images/laptop-stand.jpg',
-    description: 'Ergonomic adjustable laptop stand for better posture',
-    inStock: true,
-  },
-];
+interface Product {
+  id: string;
+  title: string;
+  price: number;
+  image: string;
+  description?: string;
+  inStock: boolean;
+}
 
 const ProductGrid: React.FC = () => {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [showForm, setShowForm] = useState(false);
+  const [newProduct, setNewProduct] = useState({ title: '', price: '', description: '' });
+
+  const handleAddProduct = () => {
+    if (!newProduct.title.trim() || !newProduct.price) return;
+    console.log('Adding product:', newProduct);
+    setProducts(prev => [...prev, {
+      id: crypto.randomUUID(),
+      title: newProduct.title,
+      price: parseFloat(newProduct.price),
+      image: '/placeholder.svg',
+      description: newProduct.description,
+      inStock: true,
+    }]);
+    setNewProduct({ title: '', price: '', description: '' });
+    setShowForm(false);
+  };
+
   const handleBuyClick = (productId: string) => {
     console.log('Adding product to cart:', productId);
-    // Add your cart logic here
   };
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <h2 className="text-2xl font-bold text-center mb-8">Featured Products</h2>
-      
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {sampleProducts.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            onBuyClick={handleBuyClick}
-          />
-        ))}
+      <div className="flex items-center justify-between mb-8">
+        <h2 className="text-2xl font-bold">Products</h2>
+        <Button onClick={() => setShowForm(!showForm)}>
+          <Plus className="h-4 w-4 mr-1" /> Add Product
+        </Button>
       </div>
+
+      {showForm && (
+        <div className="mb-6 p-4 border rounded-lg space-y-3">
+          <div className="space-y-1">
+            <Label>Title</Label>
+            <Input value={newProduct.title} onChange={e => setNewProduct(p => ({ ...p, title: e.target.value }))} />
+          </div>
+          <div className="space-y-1">
+            <Label>Price</Label>
+            <Input type="number" step="0.01" value={newProduct.price} onChange={e => setNewProduct(p => ({ ...p, price: e.target.value }))} />
+          </div>
+          <div className="space-y-1">
+            <Label>Description</Label>
+            <Input value={newProduct.description} onChange={e => setNewProduct(p => ({ ...p, description: e.target.value }))} />
+          </div>
+          <Button onClick={handleAddProduct} disabled={!newProduct.title.trim() || !newProduct.price}>Save</Button>
+        </div>
+      )}
+
+      {products.length === 0 ? (
+        <div className="text-center py-12 text-gray-500">
+          <p className="text-lg mb-1">No products yet</p>
+          <p className="text-sm">Click "Add Product" to add your first product</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {products.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              onBuyClick={handleBuyClick}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 };
@@ -393,51 +432,38 @@ export default SearchBar;
 
 </guru-write>
 
-Now let's create a usage example:
+Now let's create a usage example where suggestions are passed as props — no hardcoded data:
 
 <guru-write file_path="src/components/SearchExample.tsx">
 'use client';
 import React, { useState } from 'react';
 import SearchBar from './SearchBar';
 
-const searchSuggestions = [
-  { id: '1', text: 'React components', category: 'Development' },
-  { id: '2', text: 'Next.js routing', category: 'Development' },
-  { id: '3', text: 'TypeScript types', category: 'Development' },
-  { id: '4', text: 'Tailwind CSS', category: 'Styling' },
-  { id: '5', text: 'API integration', category: 'Backend' },
-  { id: '6', text: 'Database design', category: 'Backend' },
-  { id: '7', text: 'User authentication', category: 'Security' },
-  { id: '8', text: 'Performance optimization', category: 'Performance' },
-];
+interface SearchExampleProps {
+  suggestions?: { id: string; text: string; category?: string }[];
+}
 
-const SearchExample: React.FC = () => {
+const SearchExample: React.FC<SearchExampleProps> = ({ suggestions = [] }) => {
   const [searchResults, setSearchResults] = useState<string[]>([]);
 
   const handleSearch = (query: string) => {
     console.log('Searching for:', query);
-    // Simulate search results
-    const results = [
-      `Result 1 for "${query}"`,
-      `Result 2 for "${query}"`,
-      `Result 3 for "${query}"`,
-    ];
-    setSearchResults(results);
+    setSearchResults([`You searched for: "${query}"`]);
   };
 
-  const handleSuggestionSelect = (suggestion: any) => {
+  const handleSuggestionSelect = (suggestion: { id: string; text: string }) => {
     console.log('Selected suggestion:', suggestion);
     handleSearch(suggestion.text);
   };
 
   return (
     <div className="container mx-auto px-4 py-8">
-      <h2 className="text-2xl font-bold text-center mb-8">Search Example</h2>
+      <h2 className="text-2xl font-bold text-center mb-8">Search</h2>
       
       <div className="flex justify-center mb-8">
         <SearchBar
-          placeholder="Search documentation..."
-          suggestions={searchSuggestions}
+          placeholder="Search..."
+          suggestions={suggestions}
           onSearch={handleSearch}
           onSuggestionSelect={handleSuggestionSelect}
         />
@@ -445,7 +471,7 @@ const SearchExample: React.FC = () => {
 
       {searchResults.length > 0 && (
         <div className="max-w-md mx-auto">
-          <h3 className="text-lg font-semibold mb-4">Search Results:</h3>
+          <h3 className="text-lg font-semibold mb-4">Results:</h3>
           <ul className="space-y-2">
             {searchResults.map((result, index) => (
               <li key={index} className="p-3 bg-gray-50 rounded-md">
