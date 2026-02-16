@@ -50,6 +50,8 @@
 
 ### Data Fetching and State Management
 - **@tanstack/react-table**: ^8.21.3 - Headless UI for building tables
+- **dexie**: ^4.3.0 - IndexedDB wrapper for client-side storage
+- **dexie-react-hooks**: ^4.2.0 - React hooks for Dexie
 
 ### Form Handling
 - **react-hook-form**: ^7.57.0 - Performant, flexible forms
@@ -70,6 +72,9 @@
 
 ### Charts and Data Visualization
 - **recharts**: ^2.15.3 - Composable charting library
+
+### File Processing
+- **xlsx**: Excel file read/write library (SheetJS)
 
 ### Utilities
 - **cmdk**: ^1.1.1 - Command palette component
