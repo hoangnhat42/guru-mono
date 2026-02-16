@@ -160,7 +160,7 @@ app.use((req, res, next) => {
           const prefix = `/containers/${containerId}/preview`;
 
           const needsRewrite =
-            (ct.includes("text/html") || ct.includes("javascript")) &&
+            (ct.includes("text/html") || ct.includes("javascript") || ct.includes("text/css")) &&
             !ct.includes("text/event-stream");
 
           if (needsRewrite) {

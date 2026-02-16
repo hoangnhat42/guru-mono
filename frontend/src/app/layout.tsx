@@ -56,7 +56,7 @@ export default function RootLayout({
     <html suppressHydrationWarning={true} lang="en">
       <body
         suppressHydrationWarning={true}
-        className={`${montserrat.variable} antialiased`}
+        className={`${montserrat.variable} ${montserrat.className} antialiased`}
       >
         <AuthProvider>
           <ThemeProvider
