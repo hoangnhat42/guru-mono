@@ -8,7 +8,6 @@ import {
   deleteContainer,
   startContainer,
   stopContainer,
-  API_BASE_URL,
 } from "../../../lib/backend/api";
 
 interface ProjectCardProps {
@@ -178,7 +177,7 @@ export const ProjectCard = ({
 
           {container.url && isRunning && (
             <a
-              href={`${API_BASE_URL}/containers/${container.id}/preview`}
+              href={`/containers/${container.id}/preview`}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] btn-glass rounded-lg transition-all duration-200 hover:scale-105"

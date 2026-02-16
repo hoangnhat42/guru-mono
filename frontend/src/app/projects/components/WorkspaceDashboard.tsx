@@ -120,7 +120,7 @@ export const WorkspaceDashboard = ({
           );
           if (container) {
             if (container.url) {
-              setContainerUrl(`${API_BASE_URL}/containers/${containerId}/preview`);
+              setContainerUrl(`/containers/${containerId}/preview`);
             }
             setProjectInfo({
               name: container.name?.replace("/", "") || `Project ${containerId.slice(0, 8)}`,

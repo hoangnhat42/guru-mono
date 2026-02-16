@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Container, getContainers, API_BASE_URL } from "../../../lib/backend/api";
+import { Container, getContainers } from "../../../lib/backend/api";
 import AISystemArchitecture from "../../create/components/AISystemArchitecture";
 
 interface LivePreviewProps {
@@ -12,11 +12,11 @@ interface LivePreviewProps {
 /**
  * Build the preview URL.
  * Instead of hitting the dev-server port directly (which is only reachable
- * inside the Docker container), we proxy through the backend:
- *   <API_BASE_URL>/containers/<id>/preview
+ * inside the Docker container), we proxy through the Next.js rewrite
+ * which forwards /containers/:id/preview to the backend.
  */
 const buildPreviewUrl = (containerId: string): string => {
-  return `${API_BASE_URL}/containers/${containerId}/preview`;
+  return `/containers/${containerId}/preview`;
 };
 
 export const LivePreview = ({
@@ -71,7 +71,7 @@ export const LivePreview = ({
     const poll = async () => {
       try {
         const res = await fetch(
-          `${API_BASE_URL}/containers/${containerId}/ready`,
+          `/containers/${containerId}/ready`,
           { signal: controller.signal }
         );
         const data = await res.json();
