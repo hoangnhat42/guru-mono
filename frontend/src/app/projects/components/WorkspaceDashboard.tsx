@@ -42,6 +42,7 @@ import { ChatInput } from "../../create/components/ChatInput";
 import { ChatMessage } from "../../create/components/ChatMessage";
 import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
+import { TypingIndicator } from "@/lib/motion";
 
 const categoryIcons: Record<string, LucideIcon> = {
   procurement: Package,
@@ -505,83 +506,6 @@ export const WorkspaceDashboard = ({
     }
   };
 
-  const formatMessageContent = (content: string): React.ReactNode[] => {
-    return content.split("\n").map((line: string, index: number) => {
-      if (line.startsWith("## ")) {
-        return (
-          <h3 key={index} className="text-lg font-semibold mt-4 mb-2">
-            {line.substring(3)}
-          </h3>
-        );
-      }
-      if (line.startsWith("### ")) {
-        return (
-          <h4 key={index} className="text-base font-semibold mt-3 mb-1">
-            {line.substring(4)}
-          </h4>
-        );
-      }
-      if (line.startsWith("# ")) {
-        return (
-          <h2 key={index} className="text-xl font-semibold mt-4 mb-2">
-            {line.substring(2)}
-          </h2>
-        );
-      }
-      if (line.startsWith("- ")) {
-        return (
-          <li key={index} className="ml-4 list-disc">
-            {line.substring(2)}
-          </li>
-        );
-      }
-      if (line.match(/^\d+\./)) {
-        const match = line.match(/^(\d+\.)\s*(.*)$/);
-        return (
-          <li key={index} className="ml-4 list-decimal">
-            {match ? match[2] : line}
-          </li>
-        );
-      }
-      if (line.includes("**") && line.includes("**")) {
-        const parts = line.split("**");
-        return (
-          <p key={index} className="mb-2">
-            {parts.map((part: string, i: number) =>
-              i % 2 === 1 ? <strong key={i}>{part}</strong> : part
-            )}
-          </p>
-        );
-      }
-      if (line.includes("`") && line.includes("`")) {
-        const parts = line.split("`");
-        return (
-          <p key={index} className="mb-2">
-            {parts.map((part: string, i: number) =>
-              i % 2 === 1 ? (
-                <code
-                  key={i}
-                  className="bg-gray-700 px-1 py-0.5 rounded text-sm font-mono"
-                >
-                  {part}
-                </code>
-              ) : (
-                part
-              )
-            )}
-          </p>
-        );
-      }
-      return line ? (
-        <p key={index} className="mb-2">
-          {line}
-        </p>
-      ) : (
-        <br key={index} />
-      );
-    });
-  };
-
   const WelcomeMessage = () => (
     <div className="flex flex-col items-start mb-4">
       <div className="flex items-center gap-2 mb-2">
@@ -819,27 +743,25 @@ export const WorkspaceDashboard = ({
                       <ChatMessage
                         key={message.id}
                         message={message}
-                        formatMessageContent={formatMessageContent}
+                        formatMessageContent={() => []}
                         containerId={containerId}
                         isStreaming={streamingMessageId === message.id}
                       />
                     ))}
                     {isLoading && !streamingMessageId && (
-                      <div className="flex items-start">
+                      <div className="flex flex-col items-start">
                         <div className="flex items-center gap-2 mb-2">
-                          <div className="relative">
-                            <img
-                              className="size-8 rounded"
-                              src="/logo-no-text-light.png"
-                              alt="Guru Avatar"
-                            />
-                          </div>
+                          <img
+                            className="size-8 rounded"
+                            src="/logo-no-text-light.png"
+                            alt="Guru Avatar"
+                          />
                           <span className="text-sm font-medium text-[var(--foreground)]">Guru</span>
                         </div>
-                        <div className="max-w-[80%] rounded-xl px-3 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-800/60 backdrop-blur-md text-gray-900 dark:text-gray-100 ml-2 border border-neutral-200 dark:border-gray-700/40 shadow-sm">
+                        <div className="w-full rounded-xl px-4 py-3 backdrop-blur-md border border-neutral-200 dark:border-gray-700/40 shadow-sm bg-white/70 dark:bg-gray-800/60">
                           <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-                            <span>Thinking...</span>
+                            <TypingIndicator size="sm" particles={false} />
+                            <span className="text-xs text-[var(--muted-foreground)] animate-pulse">Thinking...</span>
                           </div>
                         </div>
                       </div>

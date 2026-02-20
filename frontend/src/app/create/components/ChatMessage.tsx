@@ -17,11 +17,17 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { messageUser, messageAI, springTransition } from "@/lib/motion";
+import {
+  messageUser,
+  messageAI,
+  springTransition,
+  chunkContainer,
+  chunkItem,
+  TypingIndicator,
+} from "@/lib/motion";
 import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
-import GuruBuilding from "./GuruBuilding";
 
 interface Attachment {
   type: "image" | "document";
@@ -677,6 +683,235 @@ const renderSpecialComponent = (
   }
 };
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Inline Markdown Renderer
+// ═══════════════════════════════════════════════════════════════════════════
+
+const PROSE_CLASSES =
+  "prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]";
+
+/** Render inline formatting (bold, inline code) */
+const renderInlineFormatting = (text: string, keyPrefix: string): React.ReactNode[] => {
+  // Process bold and inline code
+  const parts: React.ReactNode[] = [];
+  // Pattern: **bold** or `code`
+  const regex = /(\*\*([^*]+)\*\*)|(`([^`]+)`)/g;
+  let lastIndex = 0;
+  let match;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    if (match[1]) {
+      // Bold
+      parts.push(
+        <strong key={`${keyPrefix}-b-${match.index}`}>{match[2]}</strong>
+      );
+    } else if (match[3]) {
+      // Inline code
+      parts.push(
+        <code
+          key={`${keyPrefix}-c-${match.index}`}
+          className="bg-[var(--glass-bg-strong)] text-[var(--foreground)] px-1.5 py-0.5 rounded border border-[var(--glass-border)] text-xs font-mono"
+        >
+          {match[4]}
+        </code>
+      );
+    }
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts.length > 0 ? parts : [text];
+};
+
+/** Render a block of markdown text into React nodes */
+const renderMarkdownBlock = (text: string, keyPrefix: string): React.ReactNode[] => {
+  const lines = text.split("\n");
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    // Empty line
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Headings
+    if (trimmed.startsWith("### ")) {
+      nodes.push(
+        <h4 key={`${keyPrefix}-${i}`} className="text-base font-semibold mt-3 mb-1 text-[var(--foreground)]">
+          {renderInlineFormatting(trimmed.substring(4), `${keyPrefix}-${i}`)}
+        </h4>
+      );
+      i++;
+      continue;
+    }
+    if (trimmed.startsWith("## ")) {
+      nodes.push(
+        <h3 key={`${keyPrefix}-${i}`} className="text-lg font-semibold mt-4 mb-2 text-[var(--foreground)]">
+          {renderInlineFormatting(trimmed.substring(3), `${keyPrefix}-${i}`)}
+        </h3>
+      );
+      i++;
+      continue;
+    }
+    if (trimmed.startsWith("# ")) {
+      nodes.push(
+        <h2 key={`${keyPrefix}-${i}`} className="text-xl font-semibold mt-4 mb-2 text-[var(--foreground)]">
+          {renderInlineFormatting(trimmed.substring(2), `${keyPrefix}-${i}`)}
+        </h2>
+      );
+      i++;
+      continue;
+    }
+
+    // Fenced code blocks
+    if (trimmed.startsWith("```")) {
+      const lang = trimmed.slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      i++; // skip closing ```
+      nodes.push(
+        <CollapsibleCodeBlock
+          key={`${keyPrefix}-code-${i}`}
+          code={codeLines.join("\n")}
+          filename={lang || undefined}
+          type="code"
+        />
+      );
+      continue;
+    }
+
+    // Unordered list items
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+      const listItems: React.ReactNode[] = [];
+      while (i < lines.length && (lines[i].trim().startsWith("- ") || lines[i].trim().startsWith("* "))) {
+        const itemText = lines[i].trim().substring(2);
+        listItems.push(
+          <li key={`${keyPrefix}-li-${i}`} className="ml-4 list-disc">
+            {renderInlineFormatting(itemText, `${keyPrefix}-li-${i}`)}
+          </li>
+        );
+        i++;
+      }
+      nodes.push(<ul key={`${keyPrefix}-ul-${i}`} className="my-2">{listItems}</ul>);
+      continue;
+    }
+
+    // Ordered list items
+    if (/^\d+\.\s/.test(trimmed)) {
+      const listItems: React.ReactNode[] = [];
+      while (i < lines.length && /^\d+\.\s/.test(lines[i].trim())) {
+        const itemText = lines[i].trim().replace(/^\d+\.\s*/, "");
+        listItems.push(
+          <li key={`${keyPrefix}-oli-${i}`} className="ml-4 list-decimal">
+            {renderInlineFormatting(itemText, `${keyPrefix}-oli-${i}`)}
+          </li>
+        );
+        i++;
+      }
+      nodes.push(<ol key={`${keyPrefix}-ol-${i}`} className="my-2">{listItems}</ol>);
+      continue;
+    }
+
+    // Regular paragraph
+    nodes.push(
+      <p key={`${keyPrefix}-p-${i}`} className="mb-2">
+        {renderInlineFormatting(trimmed, `${keyPrefix}-p-${i}`)}
+      </p>
+    );
+    i++;
+  }
+
+  return nodes;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Collapsible Prose
+// ═══════════════════════════════════════════════════════════════════════════
+
+const COLLAPSE_LINE_THRESHOLD = 8;
+
+const CollapsibleProse = ({ content, keyPrefix }: { content: string; keyPrefix: string }) => {
+  const lineCount = content.split("\n").filter((l) => l.trim()).length;
+  const shouldCollapse = lineCount > COLLAPSE_LINE_THRESHOLD;
+  const [isExpanded, setIsExpanded] = useState(!shouldCollapse);
+
+  const rendered = renderMarkdownBlock(content, keyPrefix);
+
+  return (
+    <div className={PROSE_CLASSES}>
+      <div
+        className={`transition-all duration-300 overflow-hidden ${!isExpanded && shouldCollapse ? "max-h-[12em]" : ""
+          }`}
+      >
+        {rendered}
+      </div>
+      {shouldCollapse && (
+        <button
+          onClick={() => setIsExpanded(!isExpanded)}
+          className="mt-1 text-xs font-medium text-[var(--guru-glow)] hover:text-[var(--guru-light)] transition-colors flex items-center gap-1"
+        >
+          {isExpanded ? (
+            <>
+              <ChevronDown className="w-3 h-3" />
+              Collapse
+            </>
+          ) : (
+            <>
+              <ChevronRight className="w-3 h-3" />
+              Show more
+            </>
+          )}
+        </button>
+      )}
+    </div>
+  );
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Chunk Splitting
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Split a message into 2-5 logical display chunks.
+ * Special tags get their own chunks; prose is split at paragraph/heading boundaries.
+ */
+const splitIntoChunks = (content: string): string[] => {
+  // If content has special tags, the existing parseSpecialTags handles rendering.
+  // We only chunk plain prose content.
+  const paragraphs = content.split(/\n{2,}/).filter((p) => p.trim());
+
+  if (paragraphs.length <= 2) return paragraphs.length === 0 ? [content] : paragraphs;
+  if (paragraphs.length <= 5) return paragraphs;
+
+  // Merge paragraphs into ~5 chunks
+  const chunkCount = Math.min(5, paragraphs.length);
+  const perChunk = Math.ceil(paragraphs.length / chunkCount);
+  const chunks: string[] = [];
+
+  for (let i = 0; i < paragraphs.length; i += perChunk) {
+    chunks.push(paragraphs.slice(i, i + perChunk).join("\n\n"));
+  }
+
+  return chunks;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ChatMessage Component
+// ═══════════════════════════════════════════════════════════════════════════
+
 export const ChatMessage: React.FC<ChatMessageProps> = ({
   message,
   formatMessageContent,
@@ -703,6 +938,12 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     /<guru-|<response_format|<user_message|<ai_message|<examples|<guidelines|<console-logs|<useful-context|<current-route|<instructions-reminder|<last-diff/.test(
       message.content
     );
+
+  // Split content into animated chunks (memoized)
+  const chunks = useMemo(
+    () => (!isStreaming && !hasSpecialTags ? splitIntoChunks(message.content) : []),
+    [isStreaming, hasSpecialTags, message.content]
+  );
 
   useEffect(() => {
     if (
@@ -732,6 +973,47 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     message.content,
     message.id,
   ]);
+
+  // ── Render formatted content (shared between streaming & completed) ──
+  const renderFormattedContent = () => {
+    // Messages with special tags use the existing parseSpecialTags renderer
+    if (hasSpecialTags) {
+      return (
+        <div className="space-y-1">
+          {parseSpecialTags(message.content, containerId, message.id, false) || (
+            <div className={PROSE_CLASSES}>
+              {renderMarkdownBlock(message.content, "fallback")}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Plain prose → split into chunks
+    if (!isStreaming && chunks.length > 0) {
+      return (
+        <motion.div
+          className="space-y-1"
+          variants={chunkContainer}
+          initial={false}
+          animate="animate"
+        >
+          {chunks.map((chunk, idx) => (
+            <motion.div key={idx}>
+              <CollapsibleProse content={chunk} keyPrefix={`chunk-${idx}`} />
+            </motion.div>
+          ))}
+        </motion.div>
+      );
+    }
+
+    // Streaming plain prose → render markdown progressively
+    return (
+      <div className={PROSE_CLASSES}>
+        {renderMarkdownBlock(message.content, "stream")}
+      </div>
+    );
+  };
 
   return (
     <motion.div
@@ -807,52 +1089,16 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
           {message.role === "user" ? (
             <div>{message.content}</div>
-          ) : isStreaming ? (
-            <div className="flex h-[420px] flex-col gap-3">
-              <div ref={streamRef} className="flex-1 overflow-y-auto pr-1">
-                {hasSpecialTags ? (
-                  <>
-                    {parseSpecialTags(
-                      message.content,
-                      containerId,
-                      message.id,
-                      false
-                    ) || (
-                        <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
-                          {formatMessageContent(message.content)}
-                        </div>
-                      )}
-                  </>
-                ) : (
-                  <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">
-                    {formatMessageContent(message.content)}
-                  </div>
-                )}
-              </div>
-              <div className="h-[210px] overflow-hidden rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg-strong)]">
-                <div className="h-full w-full origin-top scale-[0.78] transform-gpu">
-                  <GuruBuilding />
-                </div>
-              </div>
-            </div>
           ) : (
-            <div className="space-y-1">
-              {hasSpecialTags ? (
-                <>
-                  {parseSpecialTags(
-                    message.content,
-                    containerId,
-                    message.id,
-                    false
-                  ) || (
-                      <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
-                        {formatMessageContent(message.content)}
-                      </div>
-                    )}
-                </>
-              ) : (
-                <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">
-                  {formatMessageContent(message.content)}
+            /* ── Assistant content: progressive stream or completed ── */
+            <div>
+              <div ref={streamRef} className={isStreaming ? "overflow-y-auto max-h-[60vh] pr-1" : ""}>
+                {renderFormattedContent()}
+              </div>
+              {isStreaming && (
+                <div className="flex items-center gap-2 mt-3 pt-3 border-t border-[var(--glass-border)]">
+                  <TypingIndicator size="sm" particles={false} />
+                  <span className="text-xs text-[var(--muted-foreground)] animate-pulse">Generating...</span>
                 </div>
               )}
             </div>

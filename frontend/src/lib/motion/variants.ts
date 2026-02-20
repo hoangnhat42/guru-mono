@@ -239,3 +239,33 @@ export const buttonPress = {
   pressed: { scale: 0.98 },
   hover: { scale: 1.02 },
 };
+
+/** Staggered chunk container for message reveal */
+export const chunkContainer: Variants = {
+  initial: {},
+  animate: {
+    transition: {
+      staggerChildren: 0.12,
+      delayChildren: 0.08,
+    },
+  },
+};
+
+/** Individual chunk fade-in + slide-up */
+export const chunkItem: Variants = {
+  initial: {
+    opacity: 0,
+    y: 12,
+    filter: "blur(4px)",
+  },
+  animate: {
+    opacity: 1,
+    y: 0,
+    filter: "blur(0px)",
+    transition: {
+      type: "spring",
+      stiffness: 260,
+      damping: 28,
+    },
+  },
+};

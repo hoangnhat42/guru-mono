@@ -21,6 +21,8 @@ export {
   glowPulse,
   hoverLift,
   buttonPress,
+  chunkContainer,
+  chunkItem,
 } from "./variants";
 
 export {
