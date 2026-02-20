@@ -15,6 +15,7 @@ import {
   Menu,
   Monitor,
   Package,
+  Pencil,
   Receipt,
   RefreshCw,
   Settings,
@@ -42,6 +43,7 @@ import { ChatInput } from "../../create/components/ChatInput";
 import { ChatMessage } from "../../create/components/ChatMessage";
 import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
+import { EditProjectModal } from "./EditProjectModal";
 import { TypingIndicator } from "@/lib/motion";
 
 const categoryIcons: Record<string, LucideIcon> = {
@@ -89,6 +91,7 @@ export const WorkspaceDashboard = ({
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [sidebarWidth, setSidebarWidth] = useState<number>(320);
   const [isResizing, setIsResizing] = useState<boolean>(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamCancelRef = useRef<(() => void) | null>(null);
@@ -598,6 +601,13 @@ export const WorkspaceDashboard = ({
               <span className="text-gray-900 dark:text-white font-medium truncate max-w-[150px]">
                 {projectInfo?.name || containerId.slice(0, 8)}
               </span>
+              <button
+                onClick={() => setIsEditModalOpen(true)}
+                className="p-1 rounded-md text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-neutral-100/70 dark:hover:bg-white/5 transition-all"
+                title="Edit project"
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
               {projectInfo?.description && (
                 <div className="relative flex items-start">
                   <span className={`text-gray-500 dark:text-white/50 text-xs ${isDescriptionExpanded ? 'whitespace-pre-wrap break-all' : 'max-w-[150px] truncate'}`}>
@@ -815,6 +825,18 @@ export const WorkspaceDashboard = ({
           </div>
         </div>
       </div>
+
+      <EditProjectModal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        containerId={containerId}
+        currentName={projectInfo?.name || ""}
+        currentDescription={projectInfo?.description}
+        currentCategory={projectInfo?.category}
+        onProjectUpdated={(data) => {
+          setProjectInfo((prev) => prev ? { ...prev, ...data } : { name: data.name, description: data.description, category: data.category });
+        }}
+      />
     </div>
   );
 };

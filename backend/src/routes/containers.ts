@@ -187,6 +187,46 @@ router.post("/:containerId/start", requireAuth, async (req: AuthenticatedRequest
   }
 });
 
+router.patch("/:containerId", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+  const userId = req.userId!;
+  const { name, description, category } = req.body;
+
+  if (!name && description === undefined && !category) {
+    res.status(400).json({
+      success: false,
+      error: "At least one field (name, description, category) is required",
+    });
+    return;
+  }
+
+  try {
+    const updated = await projectService.updateProject(containerId, userId, {
+      ...(name !== undefined && { name }),
+      ...(description !== undefined && { description }),
+      ...(category !== undefined && { category }),
+    });
+
+    if (!updated) {
+      res.status(404).json({
+        success: false,
+        error: "Project not found",
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      project: updated,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
 router.delete("/:containerId", requireAuth, async (req: AuthenticatedRequest, res) => {
   const containerId = req.params.containerId!;
   const userId = req.userId!;

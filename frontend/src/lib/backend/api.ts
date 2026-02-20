@@ -266,6 +266,39 @@ export async function deleteContainer(
   return response;
 }
 
+export interface UpdateProjectInput {
+  name?: string;
+  description?: string;
+  category?: string;
+}
+
+export interface UpdateProjectResponse {
+  success: boolean;
+  project: {
+    id: string;
+    name: string;
+    description?: string;
+    category: string;
+    containerId: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+}
+
+export async function updateProject(
+  containerId: string,
+  updates: UpdateProjectInput
+): Promise<UpdateProjectResponse> {
+  const response = await fetchApi<UpdateProjectResponse>(
+    `/containers/${containerId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(updates),
+    }
+  );
+  return response;
+}
+
 export async function sendChatMessage(
   containerId: string,
   message: string,
