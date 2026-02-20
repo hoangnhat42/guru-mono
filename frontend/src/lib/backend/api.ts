@@ -1,4 +1,11 @@
+import { tokenStorage } from '../auth/token';
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || "/api/backend";
+
+export function getAuthHeaders(): Record<string, string> {
+  const token = tokenStorage.getAccessToken();
+  return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
 
 export interface Container {
   id: string;
@@ -97,12 +104,19 @@ async function fetchApi<T>(
   endpoint: string,
   options?: RequestInit
 ): Promise<T> {
+  const token = tokenStorage.getAccessToken();
+  const authHeaders: Record<string, string> = {};
+  if (token) {
+    authHeaders['Authorization'] = `Bearer ${token}`;
+  }
+
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
     headers: {
       "Content-Type": "application/json",
+      ...authHeaders,
       ...options?.headers,
     },
-    ...options,
   });
 
   if (!response.ok) {
@@ -155,10 +169,13 @@ export function createProjectStream(
 ): () => void {
   const abortController = new AbortController();
 
+  const token = tokenStorage.getAccessToken();
+
   fetch(`${API_BASE_URL}/containers/create`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
       ...options,
@@ -274,10 +291,13 @@ export function sendChatMessageStream(
 ): () => void {
   let abortController = new AbortController();
 
+  const token = tokenStorage.getAccessToken();
+
   fetch(`${API_BASE_URL}/chat/${containerId}/messages`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ message, attachments, stream: true }),
     signal: abortController.signal,

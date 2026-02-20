@@ -2,10 +2,9 @@ import { eq, and, isNull, desc, sql } from "drizzle-orm";
 import { db } from "../db";
 import { projects, chatSessions } from "../db/schema";
 
-const LOCAL_USER_ID = "00000000-0000-0000-0000-000000000001";
-
 export interface CreateProjectInput {
   id: string;
+  userId: string;
   name: string;
   category: string;
   containerId: string;
@@ -26,7 +25,7 @@ export async function create(input: CreateProjectInput): Promise<ProjectRow> {
     .insert(projects)
     .values({
       id: input.id,
-      userId: LOCAL_USER_ID,
+      userId: input.userId,
       containerId: input.containerId,
       name: input.name,
       description: input.description,
@@ -50,7 +49,7 @@ export async function createWithInitialSession(
       .insert(projects)
       .values({
         id: input.id,
-        userId: LOCAL_USER_ID,
+        userId: input.userId,
         containerId: input.containerId,
         name: input.name,
         description: input.description,
@@ -79,13 +78,17 @@ export async function createWithInitialSession(
   });
 }
 
-export async function findById(id: string): Promise<ProjectRow | undefined> {
+export async function findById(
+  id: string,
+  userId: string
+): Promise<ProjectRow | undefined> {
   const [project] = await db
     .select()
     .from(projects)
     .where(
       and(
         eq(projects.id, id),
+        eq(projects.userId, userId),
         isNull(projects.deletedAt)
       )
     )
@@ -95,7 +98,8 @@ export async function findById(id: string): Promise<ProjectRow | undefined> {
 }
 
 export async function findByContainerId(
-  containerId: string
+  containerId: string,
+  userId: string
 ): Promise<ProjectRow | undefined> {
   const [project] = await db
     .select()
@@ -103,6 +107,7 @@ export async function findByContainerId(
     .where(
       and(
         eq(projects.containerId, containerId),
+        eq(projects.userId, userId),
         isNull(projects.deletedAt)
       )
     )
@@ -112,19 +117,21 @@ export async function findByContainerId(
 }
 
 export async function findByIdOrContainerId(
-  id: string
+  id: string,
+  userId: string
 ): Promise<ProjectRow | undefined> {
-  const byId = await findById(id);
+  const byId = await findById(id, userId);
   if (byId) return byId;
-  return findByContainerId(id);
+  return findByContainerId(id, userId);
 }
 
-export async function findAll(): Promise<ProjectRow[]> {
+export async function findAll(userId: string): Promise<ProjectRow[]> {
   return db
     .select()
     .from(projects)
     .where(
       and(
+        eq(projects.userId, userId),
         eq(projects.status, "active"),
         isNull(projects.deletedAt)
       )
@@ -134,9 +141,10 @@ export async function findAll(): Promise<ProjectRow[]> {
 
 export async function update(
   id: string,
+  userId: string,
   input: UpdateProjectInput
 ): Promise<ProjectRow | undefined> {
-  const project = await findByIdOrContainerId(id);
+  const project = await findByIdOrContainerId(id, userId);
   if (!project) return undefined;
 
   const [updated] = await db
@@ -152,8 +160,11 @@ export async function update(
   return updated;
 }
 
-export async function softDelete(id: string): Promise<boolean> {
-  const project = await findByIdOrContainerId(id);
+export async function softDelete(
+  id: string,
+  userId: string
+): Promise<boolean> {
+  const project = await findByIdOrContainerId(id, userId);
   if (!project) return false;
 
   await db
@@ -167,8 +178,11 @@ export async function softDelete(id: string): Promise<boolean> {
   return true;
 }
 
-export async function hardDelete(id: string): Promise<boolean> {
-  const project = await findByIdOrContainerId(id);
+export async function hardDelete(
+  id: string,
+  userId: string
+): Promise<boolean> {
+  const project = await findByIdOrContainerId(id, userId);
   if (!project) return false;
 
   await db.delete(projects).where(eq(projects.id, project.id));

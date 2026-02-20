@@ -14,7 +14,7 @@ import {
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/auth/UserMenu";
-import { API_BASE_URL } from "@/lib/backend/api";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 
 interface TopNavigationProps {
   sidebarOpen: boolean;
@@ -46,6 +46,7 @@ export const TopNavigation = ({
       try {
         const response = await fetch(`${API_BASE_URL}/containers`, {
           signal: controller.signal,
+          headers: getAuthHeaders(),
         });
         const data = await response.json();
         if (data.success) {

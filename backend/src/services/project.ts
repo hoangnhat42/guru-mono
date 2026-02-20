@@ -23,6 +23,7 @@ function toProjectMetadata(row: projectRepo.ProjectRow): ProjectMetadata {
 }
 
 export async function createProject(
+  userId: string,
   id: string,
   name: string,
   category: string,
@@ -32,6 +33,7 @@ export async function createProject(
 ): Promise<ProjectMetadata> {
   const row = await projectRepo.create({
     id,
+    userId,
     name,
     category,
     containerId,
@@ -43,6 +45,7 @@ export async function createProject(
 }
 
 export async function createProjectWithSession(
+  userId: string,
   id: string,
   name: string,
   category: string,
@@ -53,6 +56,7 @@ export async function createProjectWithSession(
   const { project: row, sessionId } =
     await projectRepo.createWithInitialSession({
       id,
+      userId,
       name,
       category,
       containerId,
@@ -64,25 +68,32 @@ export async function createProjectWithSession(
 }
 
 export async function getProject(
-  id: string
+  id: string,
+  userId: string
 ): Promise<ProjectMetadata | null> {
-  const row = await projectRepo.findByIdOrContainerId(id);
+  const row = await projectRepo.findByIdOrContainerId(id, userId);
   return row ? toProjectMetadata(row) : null;
 }
 
-export async function getAllProjects(): Promise<ProjectMetadata[]> {
-  const rows = await projectRepo.findAll();
+export async function getAllProjects(
+  userId: string
+): Promise<ProjectMetadata[]> {
+  const rows = await projectRepo.findAll(userId);
   return rows.map(toProjectMetadata);
 }
 
 export async function updateProject(
   id: string,
+  userId: string,
   updates: Partial<Pick<ProjectMetadata, "name" | "description" | "category">>
 ): Promise<ProjectMetadata | null> {
-  const row = await projectRepo.update(id, updates);
+  const row = await projectRepo.update(id, userId, updates);
   return row ? toProjectMetadata(row) : null;
 }
 
-export async function deleteProject(id: string): Promise<boolean> {
-  return projectRepo.softDelete(id);
+export async function deleteProject(
+  id: string,
+  userId: string
+): Promise<boolean> {
+  return projectRepo.softDelete(id, userId);
 }

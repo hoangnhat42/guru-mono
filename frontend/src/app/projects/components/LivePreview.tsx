@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Container, getContainers, API_BASE_URL } from "../../../lib/backend/api";
+import { Container, getContainers, API_BASE_URL, getAuthHeaders } from "../../../lib/backend/api";
 import AISystemArchitecture from "../../create/components/AISystemArchitecture";
 
 interface LivePreviewProps {
@@ -71,7 +71,7 @@ export const LivePreview = ({
       try {
         const res = await fetch(
           `${API_BASE_URL}/containers/${containerId}/ready`,
-          { signal: controller.signal }
+          { signal: controller.signal, headers: getAuthHeaders() }
         );
         const data = await res.json();
         if (data.ready) {

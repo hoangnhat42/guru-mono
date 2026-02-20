@@ -36,6 +36,7 @@ import {
   sendChatMessage,
   sendChatMessageStream,
   API_BASE_URL,
+  getAuthHeaders,
 } from "../../../lib/backend/api";
 import { ChatInput } from "../../create/components/ChatInput";
 import { ChatMessage } from "../../create/components/ChatMessage";
@@ -112,6 +113,7 @@ export const WorkspaceDashboard = ({
       try {
         const response = await fetch(`${API_BASE_URL}/containers`, {
           signal: controller.signal,
+          headers: getAuthHeaders(),
         });
         const data = await response.json();
         if (data.success) {
@@ -479,7 +481,8 @@ export const WorkspaceDashboard = ({
 
     try {
       const response = await fetch(
-        `${API_BASE_URL}/containers/${containerId}/export`
+        `${API_BASE_URL}/containers/${containerId}/export`,
+        { headers: getAuthHeaders() }
       );
 
       if (!response.ok) {

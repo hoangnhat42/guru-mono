@@ -20,7 +20,7 @@ import {
 import React, { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { messageUser, messageAI, springTransition } from "@/lib/motion";
-import { API_BASE_URL } from "@/lib/backend/api";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 import GuruBuilding from "./GuruBuilding";
 
 interface Attachment {
@@ -219,7 +219,7 @@ const parseSpecialTags = (
             `${API_BASE_URL}/containers/${containerId}/files`,
             {
               method: "PUT",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...getAuthHeaders() },
               body: JSON.stringify({
                 path: match[1],
                 content: match[2].trim(),
@@ -236,7 +236,7 @@ const parseSpecialTags = (
             `${API_BASE_URL}/containers/${containerId}/files/rename`,
             {
               method: "PUT",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...getAuthHeaders() },
               body: JSON.stringify({ oldPath: match[1], newPath: match[2] }),
             }
           );
@@ -250,7 +250,7 @@ const parseSpecialTags = (
             `${API_BASE_URL}/containers/${containerId}/files`,
             {
               method: "DELETE",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...getAuthHeaders() },
               body: JSON.stringify({ path: match[1] }),
             }
           );
@@ -269,7 +269,7 @@ const parseSpecialTags = (
             `${API_BASE_URL}/containers/${containerId}/dependencies`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...getAuthHeaders() },
               body: JSON.stringify({ packageName, isDev: false }),
             }
           );
@@ -818,10 +818,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                       message.id,
                       false
                     ) || (
-                      <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
-                        {formatMessageContent(message.content)}
-                      </div>
-                    )}
+                        <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
+                          {formatMessageContent(message.content)}
+                        </div>
+                      )}
                   </>
                 ) : (
                   <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">
@@ -845,10 +845,10 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
                     message.id,
                     false
                   ) || (
-                    <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
-                      {formatMessageContent(message.content)}
-                    </div>
-                  )}
+                      <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)]">
+                        {formatMessageContent(message.content)}
+                      </div>
+                    )}
                 </>
               ) : (
                 <div className="prose prose-sm dark:prose-invert max-w-none [&_h2]:text-[var(--foreground)] [&_h3]:text-[var(--foreground)] [&_h4]:text-[var(--foreground)] [&_strong]:text-[var(--foreground)] [&_code]:bg-[var(--glass-bg-strong)] [&_code]:text-[var(--foreground)] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:border [&_code]:border-[var(--glass-border)]">

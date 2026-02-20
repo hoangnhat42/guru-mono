@@ -16,7 +16,7 @@ import {
   Receipt,
   LucideIcon,
 } from "lucide-react";
-import { API_BASE_URL } from "@/lib/backend/api";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -75,6 +75,7 @@ export const CreateProjectModal = ({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...getAuthHeaders(),
         },
         body: JSON.stringify({
           name: name.trim(),

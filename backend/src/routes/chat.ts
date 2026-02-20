@@ -1,11 +1,12 @@
 import express from "express";
 import * as llmService from "../services/llm";
+import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 
 const router = express.Router();
 
 //@ts-ignore
-router.post("/:containerId/messages", async (req, res) => {
-  const { containerId } = req.params;
+router.post("/:containerId/messages", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { message, attachments = [], stream = false } = req.body;
 
   if (!message || typeof message !== "string") {
@@ -69,8 +70,8 @@ router.post("/:containerId/messages", async (req, res) => {
   }
 });
 
-router.get("/:containerId/messages", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/messages", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const limit = parseInt(req.query.limit as string) || 100;
   const offset = parseInt(req.query.offset as string) || 0;
 

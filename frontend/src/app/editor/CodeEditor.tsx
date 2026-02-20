@@ -6,7 +6,7 @@ import { FileTree } from "./components/FileTree";
 import Sidebar from "./components/Sidebar";
 import { Code } from "./utils/Code";
 import { Directory, File, Type } from "./utils/FileManager";
-import { API_BASE_URL } from "@/lib/backend/api";
+import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 
 interface CodeEditorProps {
   containerId: string;
@@ -45,7 +45,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
       try {
         setIsLoading(true);
         const response = await fetch(
-          `${API_BASE_URL}/containers/${containerId}/file-tree`
+          `${API_BASE_URL}/containers/${containerId}/file-tree`,
+          { headers: getAuthHeaders() }
         );
 
         if (!response.ok) {
@@ -191,7 +192,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
       const response = await fetch(
         `${API_BASE_URL}/containers/${containerId}/file?path=${encodeURIComponent(
           file.path || file.id
-        )}`
+        )}`,
+        { headers: getAuthHeaders() }
       );
 
       if (!response.ok) {
@@ -263,6 +265,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
+            ...getAuthHeaders(),
           },
           body: JSON.stringify({
             path: activeFile.path,

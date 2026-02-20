@@ -7,26 +7,31 @@ import * as fileService from "../services/file";
 import * as packageService from "../services/package";
 import * as projectService from "../services/project";
 import * as artifactRepo from "../repositories/artifactRepository";
+import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 
 const router = express.Router();
 
-router.get("/", async (req, res) => {
+router.get("/", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
+    const userId = req.userId!;
     const processList = await processService.listProjectProcesses();
-    const projects = await projectService.getAllProjects();
+    const projects = await projectService.getAllProjects(userId);
 
-    const containersWithMetadata = processList.map((proc) => {
-      const project = projects.find(
-        (p) => p.containerId === proc.id
-      );
-      return {
-        ...proc,
-        name: project?.name || proc.id,
-        description: project?.description,
-        category: project?.category,
-        projectId: project?.id,
-      };
-    });
+    const containersWithMetadata = processList
+      .map((proc) => {
+        const project = projects.find(
+          (p) => p.containerId === proc.id
+        );
+        if (!project) return null;
+        return {
+          ...proc,
+          name: project.name || proc.id,
+          description: project.description,
+          category: project.category,
+          projectId: project.id,
+        };
+      })
+      .filter(Boolean);
 
     res.json({
       success: true,
@@ -40,7 +45,8 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/create", async (req, res) => {
+router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
   const { name, description, category, stream } = req.body;
   const containerId = uuidv4();
   const projectId = uuidv4();
@@ -74,6 +80,7 @@ router.post("/create", async (req, res) => {
       sendProgress(90, "Finalizing");
       const diskPath = processService.getProjectPath(containerId);
       await projectService.createProjectWithSession(
+        userId,
         projectId,
         name || "Untitled Project",
         category || "general",
@@ -118,6 +125,7 @@ router.post("/create", async (req, res) => {
 
       const diskPath = processService.getProjectPath(containerId);
       await projectService.createProjectWithSession(
+        userId,
         projectId,
         name || "Untitled Project",
         category || "general",
@@ -149,8 +157,8 @@ router.post("/create", async (req, res) => {
   }
 });
 
-router.post("/:containerId/start", async (req, res) => {
-  const { containerId } = req.params;
+router.post("/:containerId/start", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
 
   try {
     const info = await processService.ensureProcessRunning(containerId);
@@ -179,12 +187,13 @@ router.post("/:containerId/start", async (req, res) => {
   }
 });
 
-router.delete("/:containerId", async (req, res) => {
-  const { containerId } = req.params;
+router.delete("/:containerId", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+  const userId = req.userId!;
 
   try {
     await processService.deleteProcess(containerId);
-    await projectService.deleteProject(containerId);
+    await projectService.deleteProject(containerId, userId);
 
     res.json({
       success: true,
@@ -199,8 +208,8 @@ router.delete("/:containerId", async (req, res) => {
   }
 });
 
-router.get("/:containerId/ready", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/ready", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
 
   const info = await processService.ensureProcessRunning(containerId);
   if (!info) {
@@ -212,8 +221,8 @@ router.get("/:containerId/ready", async (req, res) => {
   res.json({ success: true, ready });
 });
 
-router.get("/:containerId/files", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/files", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { path: containerPath = "/app/my-nextjs-app" } = req.query;
 
   try {
@@ -235,8 +244,8 @@ router.get("/:containerId/files", async (req, res) => {
   }
 });
 
-router.get("/:containerId/file-tree", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/file-tree", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
 
   try {
     const fileTree = await fileService.getFileTree(
@@ -255,8 +264,8 @@ router.get("/:containerId/file-tree", async (req, res) => {
   }
 });
 
-router.get("/:containerId/file-content-tree", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/file-content-tree", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
 
   try {
     const fileContentTree = await fileService.getFileContentTree(
@@ -276,8 +285,8 @@ router.get("/:containerId/file-content-tree", async (req, res) => {
 });
 
 //@ts-ignore
-router.get("/:containerId/file", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/file", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { path: filePath } = req.query;
 
   if (!filePath) {
@@ -305,8 +314,8 @@ router.get("/:containerId/file", async (req, res) => {
   }
 });
 
-router.put("/:containerId/files", async (req, res) => {
-  const { containerId } = req.params;
+router.put("/:containerId/files", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { path: filePath, content } = req.body;
 
   try {
@@ -326,8 +335,8 @@ router.put("/:containerId/files", async (req, res) => {
   }
 });
 
-router.put("/:containerId/files/rename", async (req, res) => {
-  const { containerId } = req.params;
+router.put("/:containerId/files/rename", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { oldPath, newPath } = req.body;
 
   try {
@@ -345,8 +354,8 @@ router.put("/:containerId/files/rename", async (req, res) => {
   }
 });
 
-router.delete("/:containerId/files", async (req, res) => {
-  const { containerId } = req.params;
+router.delete("/:containerId/files", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { path: filePath } = req.body;
 
   try {
@@ -364,8 +373,8 @@ router.delete("/:containerId/files", async (req, res) => {
   }
 });
 
-router.post("/:containerId/dependencies", async (req, res) => {
-  const { containerId } = req.params;
+router.post("/:containerId/dependencies", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
   const { packageName, isDev = false } = req.body;
 
   try {
@@ -389,13 +398,14 @@ router.post("/:containerId/dependencies", async (req, res) => {
 });
 
 //@ts-ignore
-router.get("/:containerId/export", async (req, res) => {
-  const { containerId } = req.params;
+router.get("/:containerId/export", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+  const userId = req.userId!;
 
   try {
     const zipBuffer = await exportService.exportProjectCode(containerId);
 
-    const project = await projectService.getProject(containerId);
+    const project = await projectService.getProject(containerId, userId);
     if (project) {
       artifactRepo
         .create({
