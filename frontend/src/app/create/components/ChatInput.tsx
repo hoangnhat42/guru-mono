@@ -1,5 +1,5 @@
 import { FileText, Image, Paperclip, Send, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
 import { parseExcelFile } from "@/lib/excel";
 
@@ -27,8 +27,64 @@ export const ChatInput = ({
   const [attachments, setAttachments] = useState<File[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const objectUrlsRef = useRef<string[]>([]);
 
   const allFiles = [...pendingFiles, ...attachments];
+
+  // Cleanup object URLs on unmount to prevent memory leaks
+  useEffect(() => {
+    return () => {
+      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
+  const createPreviewUrl = useCallback((file: File): string => {
+    const url = URL.createObjectURL(file);
+    objectUrlsRef.current.push(url);
+    return url;
+  }, []);
+
+  const handlePaste = useCallback(
+    (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      const imageFiles: File[] = [];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (file) {
+            // Give pasted screenshots a readable name
+            const ext = file.type.split("/")[1] || "png";
+            const timestamp = new Date()
+              .toISOString()
+              .replace(/[:.]/g, "-")
+              .slice(0, 19);
+            const namedFile = new File(
+              [file],
+              `screenshot-${timestamp}.${ext}`,
+              { type: file.type }
+            );
+            imageFiles.push(namedFile);
+          }
+        }
+      }
+
+      if (imageFiles.length > 0) {
+        e.preventDefault(); // Prevent pasting image data as text
+        const validFiles = validateFiles(imageFiles);
+        if (validFiles.length > 0) {
+          setAttachments((prev) => [...prev, ...validFiles]);
+          toast.success(
+            `${validFiles.length} screenshot${validFiles.length > 1 ? "s" : ""} pasted!`
+          );
+        }
+      }
+      // If no image items, let the default paste behavior handle text
+    },
+    [allFiles]
+  );
 
   const validateFiles = (files: File[]): File[] => {
     const maxFileSize = 5 * 1024 * 1024; // 5MB per file
@@ -174,6 +230,8 @@ export const ChatInput = ({
     return <FileText className="w-4 h-4 text-blue-400" />;
   };
 
+  const isImageFile = (file: File) => file.type.startsWith("image/");
+
   return (
     <div className="p-4 space-y-3">
       {allFiles.length > 0 && (
@@ -185,32 +243,58 @@ export const ChatInput = ({
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {allFiles.map((file, index) => (
-              <div
-                key={`${file.name}-${index}`}
-                className="group flex items-center gap-2 glass hover:bg-[var(--glass-bg-strong)] rounded-lg px-3 py-2 text-sm border border-[var(--glass-border)] hover:border-[var(--guru-accent)]/30 transition-all duration-200 hover-glow"
-              >
-                {getFileIcon(file)}
-                <div className="flex flex-col min-w-0">
-                  <span
-                    className="text-[var(--foreground)] font-medium truncate max-w-32"
-                    title={file.name}
-                  >
-                    {file.name}
-                  </span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
-                    {formatFileSize(file.size)}
-                  </span>
-                </div>
-                <button
-                  onClick={() => removeAttachment(index)}
-                  className="text-gray-400 hover:text-red-400 opacity-70 hover:opacity-100 transition-all duration-200 p-0.5 hover:bg-red-500/10 rounded"
-                  title="Remove file"
+            {allFiles.map((file, index) =>
+              isImageFile(file) ? (
+                <div
+                  key={`${file.name}-${index}`}
+                  className="group relative w-20 h-20 rounded-lg overflow-hidden border border-[var(--glass-border)] hover:border-[var(--guru-accent)]/30 transition-all duration-200 hover-glow"
                 >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
+                  <img
+                    src={createPreviewUrl(file)}
+                    alt={file.name}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-200" />
+                  <button
+                    onClick={() => removeAttachment(index)}
+                    className="absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded-full bg-black/60 text-white opacity-0 group-hover:opacity-100 hover:bg-red-500 transition-all duration-200"
+                    title="Remove file"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                  <div className="absolute bottom-0 left-0 right-0 px-1.5 py-1 bg-gradient-to-t from-black/70 to-transparent">
+                    <span className="text-[10px] text-white/90 truncate block">
+                      {file.name}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  key={`${file.name}-${index}`}
+                  className="group flex items-center gap-2 glass hover:bg-[var(--glass-bg-strong)] rounded-lg px-3 py-2 text-sm border border-[var(--glass-border)] hover:border-[var(--guru-accent)]/30 transition-all duration-200 hover-glow"
+                >
+                  {getFileIcon(file)}
+                  <div className="flex flex-col min-w-0">
+                    <span
+                      className="text-[var(--foreground)] font-medium truncate max-w-32"
+                      title={file.name}
+                    >
+                      {file.name}
+                    </span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      {formatFileSize(file.size)}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => removeAttachment(index)}
+                    className="text-gray-400 hover:text-red-400 opacity-70 hover:opacity-100 transition-all duration-200 p-0.5 hover:bg-red-500/10 rounded"
+                    title="Remove file"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )
+            )}
           </div>
         </div>
       )}
@@ -224,6 +308,7 @@ export const ChatInput = ({
               ref={textareaRef}
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
+              onPaste={handlePaste}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -280,7 +365,7 @@ export const ChatInput = ({
           </div>
 
           <div className="text-xs text-[var(--muted-foreground)] text-right">
-            <div>Drag & drop files anywhere</div>
+            <div>Paste or drag & drop files</div>
             <div className="opacity-70">
               Max 5MB per file, 20MB total
             </div>
