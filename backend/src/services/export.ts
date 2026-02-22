@@ -1,6 +1,5 @@
 import { exec } from "child_process";
 import fs from "fs/promises";
-import path from "path";
 import { promisify } from "util";
 import * as processService from "./process";
 
@@ -8,38 +7,23 @@ const execAsync = promisify(exec);
 
 export async function exportProjectCode(id: string): Promise<Buffer> {
   const projectPath = processService.getProjectPath(id);
-  if (!projectPath) throw new Error("Prozess nicht gefunden");
+  if (!projectPath) throw new Error("Project not found");
 
-  const tempDir = `/tmp/export-${id}-${Date.now()}`;
-  const zipPath = `${tempDir}.zip`;
+  const zipPath = `/tmp/export-${id}-${Date.now()}.zip`;
 
   try {
-    await execAsync("pnpm build", { cwd: projectPath });
-    await fs.mkdir(tempDir, { recursive: true });
-    await fs.cp(projectPath, tempDir, { recursive: true });
-
-    await fs.rm(path.join(tempDir, "node_modules"), {
-      recursive: true,
-      force: true,
-    });
-    await fs.rm(path.join(tempDir, ".next"), {
-      recursive: true,
-      force: true,
-    });
-
-    await execAsync(`zip -r ${zipPath} . -x "*.DS_Store"`, { cwd: tempDir });
+    // Zip directly without copying or building — user can build locally
+    await execAsync(
+      `zip -r ${zipPath} . -x "node_modules/*" ".next/*" "*.DS_Store"`,
+      { cwd: projectPath }
+    );
     const zipBuffer = await fs.readFile(zipPath);
-
-    await fs.rm(tempDir, { recursive: true, force: true });
     await fs.rm(zipPath, { force: true });
     return zipBuffer;
   } catch (error) {
-    try {
-      await fs.rm(tempDir, { recursive: true, force: true });
-      await fs.rm(zipPath, { force: true });
-    } catch {}
+    await fs.rm(zipPath, { force: true }).catch(() => {});
     throw new Error(
-      `Export fehlgeschlagen: ${
+      `Export failed: ${
         error instanceof Error ? error.message : "Unknown error"
       }`
     );

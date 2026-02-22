@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { IS_DEBUG } from '../config';
 
 interface LoadedContext {
   examples: string[];
@@ -11,10 +12,59 @@ export class ContextLoader {
   private examplesPath: string;
   private contextPath: string;
 
+  // In-memory caches — loaded once at startup
+  private coreInstructionsCache: string | null = null;
+  private fallbackPromptCache: string | null = null;
+  private examplesCache = new Map<string, string>();
+  private contextCache = new Map<string, string>();
+
   constructor() {
     this.instructionsPath = path.join(__dirname, '../instructions');
     this.examplesPath = path.join(this.instructionsPath, 'examples');
     this.contextPath = path.join(this.instructionsPath, 'context');
+
+    // Pre-load all static files into memory
+    this.warmCache();
+  }
+
+  /** Load all static files into memory at startup */
+  private warmCache(): void {
+    try {
+      // Cache core instructions
+      const corePath = path.join(this.instructionsPath, 'guru_core.txt');
+      if (fs.existsSync(corePath)) {
+        this.coreInstructionsCache = fs.readFileSync(corePath, 'utf-8');
+        console.log(`[contextLoader] Cached core instructions (${this.coreInstructionsCache.length} chars)`);
+      }
+
+      // Cache fallback prompt
+      const fallbackPath = path.join(__dirname, '../utils/prompt.txt');
+      if (fs.existsSync(fallbackPath)) {
+        this.fallbackPromptCache = fs.readFileSync(fallbackPath, 'utf-8');
+      }
+
+      // Cache all example files
+      if (fs.existsSync(this.examplesPath)) {
+        const files = fs.readdirSync(this.examplesPath).filter(f => f.endsWith('.md'));
+        for (const file of files) {
+          const content = fs.readFileSync(path.join(this.examplesPath, file), 'utf-8');
+          this.examplesCache.set(file, content);
+        }
+        console.log(`[contextLoader] Cached ${this.examplesCache.size} example files`);
+      }
+
+      // Cache all context files
+      if (fs.existsSync(this.contextPath)) {
+        const files = fs.readdirSync(this.contextPath).filter(f => f.endsWith('.md'));
+        for (const file of files) {
+          const content = fs.readFileSync(path.join(this.contextPath, file), 'utf-8');
+          this.contextCache.set(file, content);
+        }
+        console.log(`[contextLoader] Cached ${this.contextCache.size} context files`);
+      }
+    } catch (error) {
+      console.error('[contextLoader] Failed to warm cache:', error);
+    }
   }
 
   /**
@@ -27,7 +77,7 @@ export class ContextLoader {
       context: []
     };
 
-    console.log('Analyzing user request for context loading:', userMessage.substring(0, 100));
+    if (IS_DEBUG) console.log('Analyzing user request for context loading:', userMessage.substring(0, 100));
 
     // Example loading triggers
     const exampleTriggers: Record<string, string[]> = {
@@ -89,7 +139,7 @@ export class ContextLoader {
     for (const [filename, triggers] of Object.entries(exampleTriggers)) {
       if (triggers.some(trigger => message.includes(trigger))) {
         loadedContext.examples.push(filename);
-        console.log(`Loading example file: ${filename}`);
+        if (IS_DEBUG) console.log(`Loading example file: ${filename}`);
       }
     }
 
@@ -97,7 +147,7 @@ export class ContextLoader {
     for (const [filename, triggers] of Object.entries(contextTriggers)) {
       if (triggers.some(trigger => message.includes(trigger))) {
         loadedContext.context.push(filename);
-        console.log(`Loading context file: ${filename}`);
+        if (IS_DEBUG) console.log(`Loading context file: ${filename}`);
       }
     }
 
@@ -125,17 +175,11 @@ export class ContextLoader {
     let content = '';
 
     for (const filename of filenames) {
-      try {
-        const filePath = path.join(this.examplesPath, filename);
-        if (fs.existsSync(filePath)) {
-          const fileContent = fs.readFileSync(filePath, 'utf-8');
-          content += `\n\n## ${filename.replace('.md', '').replace(/_/g, ' ').toUpperCase()}\n\n${fileContent}`;
-          console.log(`Loaded example file: ${filename}`);
-        } else {
-          console.warn(`Example file not found: ${filename}`);
-        }
-      } catch (error) {
-        console.error(`Error loading example file ${filename}:`, error);
+      const cached = this.examplesCache.get(filename);
+      if (cached) {
+        content += `\n\n## ${filename.replace('.md', '').replace(/_/g, ' ').toUpperCase()}\n\n${cached}`;
+      } else {
+        console.warn(`Example file not found in cache: ${filename}`);
       }
     }
 
@@ -149,17 +193,11 @@ export class ContextLoader {
     let content = '';
 
     for (const filename of filenames) {
-      try {
-        const filePath = path.join(this.contextPath, filename);
-        if (fs.existsSync(filePath)) {
-          const fileContent = fs.readFileSync(filePath, 'utf-8');
-          content += `\n\n## ${filename.replace('.md', '').replace(/_/g, ' ').toUpperCase()}\n\n${fileContent}`;
-          console.log(`Loaded context file: ${filename}`);
-        } else {
-          console.warn(`Context file not found: ${filename}`);
-        }
-      } catch (error) {
-        console.error(`Error loading context file ${filename}:`, error);
+      const cached = this.contextCache.get(filename);
+      if (cached) {
+        content += `\n\n## ${filename.replace('.md', '').replace(/_/g, ' ').toUpperCase()}\n\n${cached}`;
+      } else {
+        console.warn(`Context file not found in cache: ${filename}`);
       }
     }
 
@@ -170,27 +208,15 @@ export class ContextLoader {
    * Load core instructions
    */
   loadCoreInstructions(): string {
-    try {
-      const corePath = path.join(this.instructionsPath, 'guru_core.txt');
-      if (fs.existsSync(corePath)) {
-        console.log('Loading core instructions');
-        return fs.readFileSync(corePath, 'utf-8');
-      } else {
-        console.error('Core instructions file not found');
-        return '';
-      }
-    } catch (error) {
-      console.error('Error loading core instructions:', error);
-      return '';
-    }
+    return this.coreInstructionsCache ?? '';
   }
 
   /**
    * Assemble prompt with specific examples (for agent-requested loading)
    */
   assemblePromptWithExamples(exampleFiles: string[] = [], contextFiles: string[] = []): string {
-    console.log('Assembling prompt with requested examples');
-    
+    if (IS_DEBUG) console.log('Assembling prompt with requested examples');
+
     // Load core instructions
     let prompt = this.loadCoreInstructions();
 
@@ -210,8 +236,8 @@ export class ContextLoader {
       }
     }
 
-    console.log(`Assembled prompt with ${exampleFiles.length} example files and ${contextFiles.length} context files`);
-    console.log(`Total prompt length: ${prompt.length} characters`);
+    if (IS_DEBUG) console.log(`Assembled prompt with ${exampleFiles.length} example files and ${contextFiles.length} context files`);
+    if (IS_DEBUG) console.log(`Total prompt length: ${prompt.length} characters`);
 
     return prompt;
   }
@@ -220,7 +246,7 @@ export class ContextLoader {
    * Legacy method - now just returns core instructions
    */
   assemblePrompt(userMessage: string): string {
-    console.log('Loading core instructions only - agent will decide if examples are needed');
+    if (IS_DEBUG) console.log('Loading core instructions only - agent will decide if examples are needed');
     return this.loadCoreInstructions();
   }
 
@@ -228,49 +254,21 @@ export class ContextLoader {
    * Get fallback prompt (original static prompt) if dynamic loading fails
    */
   getFallbackPrompt(): string {
-    try {
-      const fallbackPath = path.join(__dirname, '../utils/prompt.txt');
-      if (fs.existsSync(fallbackPath)) {
-        console.log('Loading fallback prompt');
-        return fs.readFileSync(fallbackPath, 'utf-8');
-      } else {
-        console.error('Fallback prompt file not found');
-        return this.loadCoreInstructions(); // Use core as ultimate fallback
-      }
-    } catch (error) {
-      console.error('Error loading fallback prompt:', error);
-      return this.loadCoreInstructions();
-    }
+    return this.fallbackPromptCache ?? this.loadCoreInstructions();
   }
 
   /**
    * Get available example files
    */
   getAvailableExamples(): string[] {
-    try {
-      if (fs.existsSync(this.examplesPath)) {
-        return fs.readdirSync(this.examplesPath).filter(file => file.endsWith('.md'));
-      }
-      return [];
-    } catch (error) {
-      console.error('Error reading examples directory:', error);
-      return [];
-    }
+    return [...this.examplesCache.keys()];
   }
 
   /**
    * Get available context files
    */
   getAvailableContext(): string[] {
-    try {
-      if (fs.existsSync(this.contextPath)) {
-        return fs.readdirSync(this.contextPath).filter(file => file.endsWith('.md'));
-      }
-      return [];
-    } catch (error) {
-      console.error('Error reading context directory:', error);
-      return [];
-    }
+    return [...this.contextCache.keys()];
   }
 }
 

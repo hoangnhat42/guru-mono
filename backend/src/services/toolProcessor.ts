@@ -1,4 +1,5 @@
 import { contextLoader } from './contextLoader';
+import { IS_DEBUG } from '../config';
 
 export interface ToolCall {
   type: 'load_examples';
@@ -53,10 +54,11 @@ export function parseToolCalls(assistantResponse: string): ToolCall[] {
  */
 export function executeToolCall(toolCall: ToolCall): ToolResult {
   try {
-    console.log(`Executing tool call: ${toolCall.type}`);
-    console.log(`Examples: ${toolCall.examples.join(', ')}`);
-    console.log(`Context: ${toolCall.context.join(', ')}`);
-    
+    if (IS_DEBUG) {
+      console.log(`Executing tool call: ${toolCall.type}`);
+      console.log(`Examples: ${toolCall.examples.join(', ')}`);
+      console.log(`Context: ${toolCall.context.join(', ')}`);
+    }    
     if (toolCall.type === 'load_examples') {
       // Load the requested examples and context
       const content = contextLoader.assemblePromptWithExamples(

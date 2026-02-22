@@ -5,3 +5,9 @@ build
 *.log
 .env
 .env*.local
+.git
+.gitignore
+README.md
+data
+*.test.ts
+*.spec.ts

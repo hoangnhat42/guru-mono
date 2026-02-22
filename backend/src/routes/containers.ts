@@ -305,23 +305,11 @@ router.get("/:containerId/file-tree", requireAuth, async (req: AuthenticatedRequ
 });
 
 router.get("/:containerId/file-content-tree", requireAuth, async (req: AuthenticatedRequest, res) => {
-  const containerId = req.params.containerId!;
-
-  try {
-    const fileContentTree = await fileService.getFileContentTree(
-      containerId
-    );
-
-    res.json({
-      success: true,
-      fileContentTree,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: error instanceof Error ? error.message : "Unknown error",
-    });
-  }
+  res.status(410).json({
+    success: false,
+    error: "This endpoint is deprecated. Use /file-tree + /file for selective reads.",
+    migration: "GET /:containerId/file-tree for structure, GET /:containerId/file?path=... for content"
+  });
 });
 
 //@ts-ignore

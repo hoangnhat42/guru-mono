@@ -87,6 +87,8 @@ export async function getFileTree(
   return await walk(abs, base);
 }
 
+const MAX_FILE_READ_SIZE = 200 * 1024; // 200KB
+
 async function walkWithContent(dir: string, baseDir: string): Promise<FileContentItem[]> {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const items: FileContentItem[] = [];
@@ -102,6 +104,12 @@ async function walkWithContent(dir: string, baseDir: string): Promise<FileConten
         children: await walkWithContent(full, baseDir),
       });
     } else {
+      // Skip files larger than MAX_FILE_READ_SIZE to prevent memory issues
+      const stat = await fs.stat(full);
+      if (stat.size > MAX_FILE_READ_SIZE) {
+        items.push({ name: entry.name, path: relativePath, type: "file", content: `[skipped: ${(stat.size / 1024).toFixed(0)}KB exceeds limit]` });
+        continue;
+      }
       const content = await fs.readFile(full, "utf8");
       items.push({ name: entry.name, path: relativePath, type: "file", content });
     }
@@ -113,6 +121,7 @@ export async function getFileContentTree(
   id: string,
   dir: string = "."
 ): Promise<FileContentItem[]> {
+  console.warn('[file] ⚠️  getFileContentTree is resource-intensive. Consider using getFileTree + selective readFile instead.');
   const base = getBasePath(id);
   const abs = path.join(base, dir);
   return await walkWithContent(abs, base);

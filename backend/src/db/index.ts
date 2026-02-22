@@ -7,9 +7,10 @@ const connectionString =
   "postgresql://guru:guru@localhost:5433/guru_db";
 
 const sql = postgres(connectionString, {
-  max: 10,
-  idle_timeout: 20,
+  max: 5,
+  idle_timeout: 30,
   connect_timeout: 10,
+  max_lifetime: 60 * 30,
 });
 
 export const db = drizzle(sql, { schema });

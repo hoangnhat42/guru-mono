@@ -12,6 +12,7 @@ export interface ProcessInfo {
   status: "running" | "stopped" | "starting";
   ready: boolean;
   createdAt: string;
+  lastAccessedAt: string;
 }
 
 interface PersistedProcess {
@@ -27,8 +28,12 @@ const restartAttempts = new Map<string, number>();
 const BASE_DIR = path.join("/tmp", "process-apps");
 const STATE_FILE = path.join(BASE_DIR, ".process-state.json");
 
-const MAX_RESTART_ATTEMPTS = 5;
+const MAX_RESTART_ATTEMPTS = 3;
+const MAX_CONCURRENT_PROCESSES = 3;
 const RESTART_BASE_DELAY_MS = 2_000;
+const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes (was 30m)
+const IDLE_CHECK_INTERVAL_MS = 2 * 60 * 1000; // check every 2 minutes (was 5m)
+const NODE_MEMORY_LIMIT_MB = 256; // Max heap per child Next.js process
 
 function persistState(): void {
   try {
@@ -98,16 +103,36 @@ async function waitForServerReady(
 function spawnDevServer(info: ProcessInfo): ChildProcess {
   const proc = spawn("pnpm", ["dev"], {
     cwd: info.cwd,
-    env: { ...process.env, PORT: String(info.port) },
+    env: {
+      ...process.env,
+      PORT: String(info.port),
+      NODE_ENV: "development",
+      NODE_OPTIONS: `--max-old-space-size=${NODE_MEMORY_LIMIT_MB}`,
+    },
     stdio: "pipe",
   });
 
+  // Rate-limit child process log output to prevent memory buildup
+  let lastLogTime = 0;
+  const LOG_THROTTLE_MS = 2_000;
+
   proc.stdout?.on("data", (data: Buffer) => {
-    console.log(`[process:${info.id.slice(0, 8)}] ${data.toString().trim()}`);
+    const now = Date.now();
+    if (now - lastLogTime > LOG_THROTTLE_MS) {
+      const line = data.toString().trim();
+      if (line) console.log(`[process:${info.id.slice(0, 8)}] ${line.slice(0, 200)}`);
+      lastLogTime = now;
+    }
   });
   proc.stderr?.on("data", (data: Buffer) => {
-    console.error(`[process:${info.id.slice(0, 8)}] ${data.toString().trim()}`);
+    // Always log errors but truncate
+    const line = data.toString().trim();
+    if (line) console.error(`[process:${info.id.slice(0, 8)}] ${line.slice(0, 500)}`);
   });
+
+  // Drain stdout/stderr to prevent backpressure, even if we don't log
+  proc.stdout?.resume();
+  proc.stderr?.resume();
 
   proc.on("exit", (code, signal) => {
     console.warn(
@@ -140,6 +165,11 @@ function scheduleRestart(id: string): void {
       `[process] Max restart attempts (${MAX_RESTART_ATTEMPTS}) reached for ${id.slice(0, 8)}. Giving up.`
     );
     restartAttempts.delete(id);
+    // Also remove from processes map to free memory
+    const info = processes.get(id);
+    if (info && !info.proc) {
+      processes.delete(id);
+    }
     return;
   }
 
@@ -171,6 +201,30 @@ async function startProcessInternal(info: ProcessInfo): Promise<void> {
   info.status = "starting";
   info.ready = false;
 
+  // Auto-install if node_modules is missing
+  const nodeModulesPath = path.join(info.cwd, "node_modules");
+  if (!existsSync(nodeModulesPath)) {
+    console.log(`[process] node_modules missing for ${info.id.slice(0, 8)}, running pnpm install...`);
+    try {
+      await runCommand("pnpm", ["install"], info.cwd);
+      console.log(`[process] pnpm install completed for ${info.id.slice(0, 8)}`);
+    } catch (err) {
+      console.error(`[process] pnpm install failed for ${info.id.slice(0, 8)}:`, err);
+      info.status = "stopped";
+      throw err;
+    }
+  }
+
+  // Clean stale .next/dev/lock if it exists
+  const lockFile = path.join(info.cwd, ".next", "dev", "lock");
+  if (existsSync(lockFile)) {
+    try {
+      const { unlinkSync } = await import("fs");
+      unlinkSync(lockFile);
+      console.log(`[process] Removed stale .next/dev/lock for ${info.id.slice(0, 8)}`);
+    } catch {}
+  }
+
   const port = await getPort();
   info.port = port;
 
@@ -186,6 +240,18 @@ async function startProcessInternal(info: ProcessInfo): Promise<void> {
 }
 
 export async function createProcess(id: string): Promise<{ port: number }> {
+  // Enforce max concurrent processes — count all active slots (running or restarting)
+  const activeProcesses = [...processes.values()].filter(p => p.proc || p.status === 'running' || p.status === 'starting');
+  if (activeProcesses.length >= MAX_CONCURRENT_PROCESSES) {
+    console.warn(`[process] Max concurrent processes (${MAX_CONCURRENT_PROCESSES}) reached. Stopping least recently accessed.`);
+    // Sort by lastAccessedAt, stop the least recently used
+    const lru = activeProcesses
+      .sort((a, b) => new Date(a.lastAccessedAt).getTime() - new Date(b.lastAccessedAt).getTime())[0];
+    if (lru) {
+      await stopProcess(lru.id);
+    }
+  }
+
   const cwd = path.join(BASE_DIR, id);
   await fs.mkdir(cwd, { recursive: true });
 
@@ -199,13 +265,15 @@ export async function createProcess(id: string): Promise<{ port: number }> {
 
   const port = await getPort();
 
+  const now = new Date().toISOString();
   const info: ProcessInfo = {
     id,
     cwd,
     port,
     status: "starting",
     ready: false,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    lastAccessedAt: now,
   };
   processes.set(id, info);
   persistState();
@@ -234,10 +302,17 @@ export async function startProcess(id: string): Promise<{ port: number }> {
   return { port: info.port };
 }
 
+/** Touch a process to update its last-accessed timestamp (prevents idle cleanup) */
+function touchProcess(id: string): void {
+  const info = processes.get(id);
+  if (info) info.lastAccessedAt = new Date().toISOString();
+}
+
 export async function ensureProcessRunning(id: string): Promise<ProcessInfo | undefined> {
   let info = processes.get(id);
 
   if (info && info.status === "running" && info.proc) {
+    touchProcess(id);
     return info;
   }
 
@@ -245,6 +320,7 @@ export async function ensureProcessRunning(id: string): Promise<ProcessInfo | un
     try {
       restartAttempts.delete(id);
       await startProcessInternal(info);
+      touchProcess(id);
       return info;
     } catch (err) {
       console.error(`[process] ensureRunning: failed to restart ${id.slice(0, 8)}:`, err);
@@ -255,19 +331,22 @@ export async function ensureProcessRunning(id: string): Promise<ProcessInfo | un
   const candidateCwd = path.join(BASE_DIR, id);
   if (existsSync(candidateCwd)) {
     const port = await getPort();
+    const nowStr = new Date().toISOString();
     const recovered: ProcessInfo = {
       id,
       cwd: candidateCwd,
       port,
       status: "starting",
       ready: false,
-      createdAt: new Date().toISOString(),
+      createdAt: nowStr,
+      lastAccessedAt: nowStr,
     };
     processes.set(id, recovered);
     persistState();
 
     try {
       await startProcessInternal(recovered);
+      touchProcess(id);
       return recovered;
     } catch (err) {
       console.error(`[process] ensureRunning: failed to recover ${id.slice(0, 8)}:`, err);
@@ -282,10 +361,34 @@ export async function stopProcess(id: string): Promise<void> {
   const info = processes.get(id);
   if (!info || !info.proc) return;
   deletingSet.add(id);
-  info.proc.kill("SIGTERM");
+  
+  const proc = info.proc;
+  info.proc = undefined;
   info.status = "stopped";
   info.ready = false;
-  info.proc = undefined;
+
+  // Kill and wait for exit (max 5s)
+  proc.kill("SIGTERM");
+  await new Promise<void>((resolve) => {
+    const timeout = setTimeout(() => {
+      proc.kill("SIGKILL");
+      resolve();
+    }, 5_000);
+    proc.on("exit", () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+  });
+
+  // Clean stale .next/dev/lock
+  const lockFile = path.join(info.cwd, ".next", "dev", "lock");
+  if (existsSync(lockFile)) {
+    try {
+      const { unlinkSync } = await import("fs");
+      unlinkSync(lockFile);
+    } catch {}
+  }
+
   deletingSet.delete(id);
 }
 
@@ -385,7 +488,7 @@ export async function probeProcessReady(id: string): Promise<boolean> {
 }
 
 export async function recoverProcesses(): Promise<void> {
-  console.log("[process] Recovering processes from persisted state...");
+  console.log("[process] Recovering processes from persisted state (lazy-only mode)...");
 
   const persisted = loadPersistedState();
 
@@ -413,8 +516,11 @@ export async function recoverProcesses(): Promise<void> {
     idsToRecover.add(diskId);
   }
 
-  console.log(`[process] Found ${idsToRecover.size} project(s) to recover`);
+  console.log(`[process] Found ${idsToRecover.size} project(s) on disk`);
 
+  // OPTIMIZATION: Register ALL processes as stopped — NO eager starts.
+  // Dev servers will start on-demand when user actually accesses the project.
+  // This saves ~400-800MB RAM per process that would otherwise start unused.
   for (const id of idsToRecover) {
     const cwd = path.join(BASE_DIR, id);
     if (!existsSync(path.join(cwd, "package.json"))) {
@@ -423,25 +529,67 @@ export async function recoverProcesses(): Promise<void> {
     }
 
     const existing = persisted.find((p) => p.id === id);
-    const port = await getPort();
+    const now = new Date().toISOString();
     const info: ProcessInfo = {
       id,
       cwd,
-      port,
-      status: "starting",
+      port: 0, // Will be assigned when actually started
+      status: "stopped",
       ready: false,
-      createdAt: existing?.createdAt ?? new Date().toISOString(),
+      createdAt: existing?.createdAt ?? now,
+      lastAccessedAt: existing?.createdAt ?? now, // Use original time, not now
     };
 
     processes.set(id, info);
-    console.log(`[process] Recovering ${id.slice(0, 8)} on port ${port}...`);
-
-    startProcessInternal(info).then(() => {
-      console.log(`[process] Recovered ${id.slice(0, 8)} successfully`);
-    }).catch((err) => {
-      console.error(`[process] Recovery failed for ${id.slice(0, 8)}:`, err);
-    });
+    console.log(`[process] Registered ${id.slice(0, 8)} (lazy — will start on first request)`);
   }
 
   persistState();
+  console.log(`[process] Recovery complete: ${processes.size} project(s) registered, 0 started`);
 }
+
+/** Graceful shutdown: stop all child processes and clean up */
+export async function shutdown(): Promise<void> {
+  console.log(`[process] Shutting down ${processes.size} process(es)...`);
+  const promises: Promise<void>[] = [];
+  for (const info of processes.values()) {
+    if (info.proc) {
+      deletingSet.add(info.id);
+      info.proc.kill('SIGTERM');
+      promises.push(
+        new Promise<void>((resolve) => {
+          const timeout = setTimeout(() => {
+            info.proc?.kill('SIGKILL');
+            resolve();
+          }, 5_000);
+          info.proc?.on('exit', () => {
+            clearTimeout(timeout);
+            resolve();
+          });
+        })
+      );
+    }
+  }
+  await Promise.allSettled(promises);
+  processes.clear();
+  restartAttempts.clear();
+  deletingSet.clear();
+  console.log('[process] All processes stopped.');
+}
+
+// --- Idle Process Cleanup ---
+// Stop dev servers that haven't been accessed in IDLE_TIMEOUT_MS
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, info] of processes) {
+    if (info.status !== 'running' || !info.proc) continue;
+    const lastAccess = new Date(info.lastAccessedAt).getTime();
+    const idleMs = now - lastAccess;
+    if (idleMs > IDLE_TIMEOUT_MS) {
+      console.log(`[process] Stopping idle process ${id.slice(0, 8)} (idle ${Math.round(idleMs / 60000)}m)`);
+      stopProcess(id).catch(err =>
+        console.error(`[process] Failed to stop idle process ${id.slice(0, 8)}:`, err)
+      );
+    }
+  }
+}, IDLE_CHECK_INTERVAL_MS);
