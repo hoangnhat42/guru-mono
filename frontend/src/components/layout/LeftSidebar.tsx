@@ -84,7 +84,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const [deleteDialog, setDeleteDialog] = useState<{ isOpen: boolean; project: Container | null }>({
     isOpen: false,
     project: null,
@@ -410,22 +410,24 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
       <div className="mt-auto border-t border-[var(--glass-border)]">
         {/* Theme Toggle */}
         <button
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
           className={`w-full flex items-center gap-3 px-4 py-3 text-sm text-[var(--muted-foreground)] hover:bg-[var(--glass-bg)] hover:text-[var(--foreground)] transition-colors ${isCollapsed ? "justify-center" : ""}`}
         >
-          {theme !== "dark" ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
-          {!isCollapsed && <span>{theme !== "dark" ? "Light Mode" : "Dark Mode"}</span>}
+          {resolvedTheme !== "dark" ? <FiSun className="w-4 h-4" /> : <FiMoon className="w-4 h-4" />}
+          {!isCollapsed && <span>{resolvedTheme !== "dark" ? "Light Mode" : "Dark Mode"}</span>}
         </button>
 
         {/* About GURU */}
-        <Link
-          href="/about"
+        <a
+          href="https://beguru.ai/"
+          target="_blank"
+          rel="noopener noreferrer"
           className={`flex items-center gap-3 px-4 py-3 text-sm text-[var(--muted-foreground)] hover:bg-[var(--glass-bg)] hover:text-[var(--foreground)] transition-colors ${isCollapsed ? "justify-center" : ""}`}
           title={isCollapsed ? "About GURU" : undefined}
         >
           <FiInfo className="w-4 h-4" />
           {!isCollapsed && <span>About GURU</span>}
-        </Link>
+        </a>
 
         {/* User Profile */}
         {user && (

@@ -12,11 +12,13 @@ type ThemeProviderProps = {
 
 type ThemeProviderState = {
     theme: Theme;
+    resolvedTheme: "dark" | "light";
     setTheme: (theme: Theme) => void;
 };
 
 const initialState: ThemeProviderState = {
     theme: "system",
+    resolvedTheme: "light",
     setTheme: () => null,
 };
 
@@ -29,7 +31,14 @@ export function ThemeProvider({
     ...props
 }: ThemeProviderProps) {
     const [theme, setTheme] = React.useState<Theme>(defaultTheme);
+    const [resolvedTheme, setResolvedTheme] = React.useState<"dark" | "light">("light");
     const [mounted, setMounted] = React.useState(false);
+
+    const getSystemTheme = (): "dark" | "light" => {
+        return window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+    };
 
     React.useEffect(() => {
         setMounted(true);
@@ -46,21 +55,20 @@ export function ThemeProvider({
 
         root.classList.remove("light", "dark");
 
+        let resolved: "dark" | "light";
         if (theme === "system") {
-            const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-                .matches
-                ? "dark"
-                : "light";
-
-            root.classList.add(systemTheme);
-            return;
+            resolved = getSystemTheme();
+        } else {
+            resolved = theme;
         }
 
-        root.classList.add(theme);
+        root.classList.add(resolved);
+        setResolvedTheme(resolved);
     }, [theme, mounted]);
 
     const value = {
         theme,
+        resolvedTheme,
         setTheme: (theme: Theme) => {
             localStorage.setItem(storageKey, theme);
             setTheme(theme);
