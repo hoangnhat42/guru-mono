@@ -31,8 +31,8 @@ const STATE_FILE = path.join(BASE_DIR, ".process-state.json");
 const MAX_RESTART_ATTEMPTS = 3;
 const MAX_CONCURRENT_PROCESSES = 3;
 const RESTART_BASE_DELAY_MS = 2_000;
-const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes (was 30m)
-const IDLE_CHECK_INTERVAL_MS = 2 * 60 * 1000; // check every 2 minutes (was 5m)
+const IDLE_TIMEOUT_MS = 180 * 60 * 1000; // 3 hours
+const IDLE_CHECK_INTERVAL_MS = 5 * 60 * 1000; // check every 5 minutes
 const NODE_MEMORY_LIMIT_MB = 256; // Max heap per child Next.js process
 
 function persistState(): void {

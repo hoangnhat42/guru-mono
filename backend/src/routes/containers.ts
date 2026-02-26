@@ -187,6 +187,26 @@ router.post("/:containerId/start", requireAuth, async (req: AuthenticatedRequest
   }
 });
 
+router.post("/:containerId/stop", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+
+  try {
+    await processService.stopProcess(containerId);
+
+    res.json({
+      success: true,
+      containerId,
+      status: "stopped",
+      message: "Process stopped successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
 router.patch("/:containerId", requireAuth, async (req: AuthenticatedRequest, res) => {
   const containerId = req.params.containerId!;
   const userId = req.userId!;
