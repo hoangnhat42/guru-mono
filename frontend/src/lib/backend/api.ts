@@ -346,6 +346,8 @@ export function sendChatMessageStream(
       const decoder = new TextDecoder();
       let buffer = "";
 
+      let receivedDone = false;
+
       try {
         while (true) {
           const { done, value } = await reader.read();
@@ -356,9 +358,13 @@ export function sendChatMessageStream(
           buffer = lines.pop() || "";
 
           for (const line of lines) {
+            // Skip SSE comments (keepalive lines)
+            if (line.startsWith(":")) continue;
+
             if (line.startsWith("data: ")) {
               const data = line.slice(6).trim();
               if (data === "[DONE]") {
+                receivedDone = true;
                 onComplete?.();
                 return;
               }
@@ -378,6 +384,12 @@ export function sendChatMessageStream(
           return;
         }
         throw error;
+      }
+
+      // Stream ended without [DONE] — still call onComplete to reset loading state
+      if (!receivedDone) {
+        console.warn("Stream ended without [DONE] signal");
+        onComplete?.();
       }
     })
     .catch((error) => {

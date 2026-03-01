@@ -328,6 +328,18 @@ export const WorkspaceDashboard = ({
 
             return newMessages;
           });
+        } else if (data.type === "error") {
+          setStreamingMessageId(null);
+          setIsLoading(false);
+          const errorMsg = data.data?.error || "An unexpected error occurred";
+          toast.error(errorMsg);
+          const errorMessage: Message = {
+            id: `error-${Date.now()}`,
+            role: "assistant",
+            content: `Sorry, I encountered an error: ${errorMsg}`,
+            timestamp: new Date().toISOString(),
+          };
+          setMessages((prev) => [...prev, errorMessage]);
         } else if (data.type === "done") {
           setStreamingMessageId(null);
         }

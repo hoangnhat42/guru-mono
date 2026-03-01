@@ -24,18 +24,34 @@ router.post("/:containerId/messages", requireAuth, async (req: AuthenticatedRequ
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("X-Accel-Buffering", "no");
 
-      const messageStream = llmService.sendMessageStream(
-        containerId,
-        message,
-        attachments
-      );
+      // Send keepalive comments every 10s to prevent proxy/nginx timeout
+      // SSE comments (lines starting with ':') are ignored by clients
+      const keepaliveInterval = setInterval(() => {
+        try {
+          if (!res.writableEnded) {
+            res.write(": keepalive\n\n");
+          }
+        } catch (_) {
+          clearInterval(keepaliveInterval);
+        }
+      }, 10_000);
 
-      for await (const chunk of messageStream) {
-        res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      try {
+        const messageStream = llmService.sendMessageStream(
+          containerId,
+          message,
+          attachments
+        );
+
+        for await (const chunk of messageStream) {
+          res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+        }
+
+        res.write("data: [DONE]\n\n");
+      } finally {
+        clearInterval(keepaliveInterval);
+        res.end();
       }
-
-      res.write("data: [DONE]\n\n");
-      res.end();
     } else {
       const { userMessage, assistantMessage } = await llmService.sendMessage(
         containerId,
@@ -52,15 +68,22 @@ router.post("/:containerId/messages", requireAuth, async (req: AuthenticatedRequ
   } catch (error) {
     console.log(error);
     if (stream) {
-      res.write(
-        `data: ${JSON.stringify({
-          type: "error",
-          data: {
-            error: error instanceof Error ? error.message : "Unknown error",
-          },
-        })}\n\n`
-      );
-      res.end();
+      try {
+        if (!res.writableEnded) {
+          res.write(
+            `data: ${JSON.stringify({
+              type: "error",
+              data: {
+                error: error instanceof Error ? error.message : "Unknown error",
+              },
+            })}\n\n`
+          );
+          res.write("data: [DONE]\n\n");
+          res.end();
+        }
+      } catch (_) {
+        // Connection already closed
+      }
     } else {
       res.status(500).json({
         success: false,

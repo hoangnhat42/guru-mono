@@ -381,15 +381,17 @@ const parseSpecialTags = (
     const partialWriteMatch = remainingContent.match(/<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*)?$/);
     if (partialWriteMatch) {
       const filename = partialWriteMatch[1];
-      const partialCode = partialWriteMatch[2] || "";
-      components.push(
-        <CollapsibleCodeBlock
-          key="partial-write"
-          code={partialCode.trim() || "// Writing file..."}
-          filename={filename}
-          type="write"
-        />
-      );
+      const partialCode = (partialWriteMatch[2] || "").trim();
+      if (partialCode) {
+        components.push(
+          <CollapsibleCodeBlock
+            key="partial-write"
+            code={partialCode}
+            filename={filename}
+            type="write"
+          />
+        );
+      }
       // Remove the partial tag from remaining content
       remainingContent = remainingContent.replace(/<guru-write\s+(?:path|file_path)="[^"]+">[\s\S]*$/, "");
     }
@@ -397,13 +399,16 @@ const parseSpecialTags = (
     // Detect partial/streaming guru-code tag
     const partialCodeMatch = remainingContent.match(/<guru-code>([\s\S]*)?$/);
     if (partialCodeMatch) {
-      components.push(
-        <CollapsibleCodeBlock
-          key="partial-code"
-          code={partialCodeMatch[1]?.trim() || "// Loading..."}
-          type="code"
-        />
-      );
+      const partialCode = (partialCodeMatch[1] || "").trim();
+      if (partialCode) {
+        components.push(
+          <CollapsibleCodeBlock
+            key="partial-code"
+            code={partialCode}
+            type="code"
+          />
+        );
+      }
       remainingContent = remainingContent.replace(/<guru-code>[\s\S]*$/, "");
     }
 
