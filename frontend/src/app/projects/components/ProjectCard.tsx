@@ -1,4 +1,3 @@
-"use client";
 
 import { Code, ExternalLink, Play, Square, Trash2 } from "lucide-react";
 import { useState } from "react";

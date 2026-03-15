@@ -1,5 +1,3 @@
-'use client';
-
 import { createContext, useContext, useEffect, ReactNode } from 'react';
 import { useAuthStore } from '@/lib/auth/store';
 

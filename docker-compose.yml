@@ -51,6 +51,10 @@ services:
       - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-google/gemini-3.1-pro-preview}
       - LOG_LEVEL=${LOG_LEVEL:-info}
+      - PROCESS_APPS_VOLUME=guru-ai_guru_process_apps
+      - BUN_CACHE_VOLUME=guru-ai_guru_bun_cache
+      - SANDBOX_IMAGE=guru-sandbox:latest
+      - COMPOSE_NETWORK=guru-ai_default
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -63,3 +67,4 @@ services:
 volumes:
   guru_pgdata:
   guru_process_apps:
+  guru_bun_cache:

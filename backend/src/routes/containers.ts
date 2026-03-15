@@ -7,6 +7,7 @@ import * as fileService from "../services/file";
 import * as packageService from "../services/package";
 import * as projectService from "../services/project";
 import * as artifactRepo from "../repositories/artifactRepository";
+import { provisionProjectSchema, dropProjectSchema } from "../db/projectDb";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth";
 
 const router = express.Router();
@@ -45,11 +46,21 @@ router.get("/", requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 });
 
+// Per-user creation lock — prevents duplicate projects when client retries
+const creatingUsers = new Set<string>();
+
 router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
   const userId = req.userId!;
   const { name, description, category, stream } = req.body;
+
+  if (creatingUsers.has(userId)) {
+    res.status(409).json({ success: false, error: "A project is already being created for this user" });
+    return;
+  }
+
   const containerId = uuidv4();
   const projectId = uuidv4();
+  creatingUsers.add(userId);
 
   if (stream) {
     res.setHeader("Content-Type", "text/event-stream");
@@ -67,6 +78,9 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
         `data: ${JSON.stringify({ type: "progress", progress, stage })}\n\n`
       );
     };
+
+    // Release lock when client disconnects (covers timeout/abort cases)
+    res.on("close", () => creatingUsers.delete(userId));
 
     try {
       sendLog("Initializing project setup...");
@@ -89,6 +103,11 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
         diskPath
       );
 
+      // Provision per-project Postgres schema (non-blocking)
+      provisionProjectSchema(containerId).catch((err) =>
+        console.error(`[schema] Provision failed for ${containerId.slice(0, 8)}:`, err)
+      );
+
       sendProgress(100, "Complete");
       sendLog("Project created successfully!");
 
@@ -105,7 +124,7 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
             port,
             url: `http://${APP_HOST}:${port}`,
             createdAt: new Date().toISOString(),
-            type: "Next.js App",
+            type: "React Vite App",
           },
         })}\n\n`
       );
@@ -118,6 +137,8 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
         })}\n\n`
       );
       res.end();
+    } finally {
+      creatingUsers.delete(userId);
     }
   } else {
     try {
@@ -134,6 +155,11 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
         diskPath
       );
 
+      // Provision per-project Postgres schema (non-blocking)
+      provisionProjectSchema(containerId).catch((err) =>
+        console.error(`[schema] Provision failed for ${containerId.slice(0, 8)}:`, err)
+      );
+
       res.json({
         success: true,
         containerId,
@@ -145,7 +171,7 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
           port,
           url: `http://${APP_HOST}:${port}`,
           createdAt: new Date().toISOString(),
-          type: "Next.js App",
+          type: "React Vite App",
         },
       });
     } catch (error) {
@@ -153,6 +179,8 @@ router.post("/create", requireAuth, async (req: AuthenticatedRequest, res) => {
         success: false,
         error: error instanceof Error ? error.message : "Unknown error",
       });
+    } finally {
+      creatingUsers.delete(userId);
     }
   }
 });
@@ -255,10 +283,15 @@ router.delete("/:containerId", requireAuth, async (req: AuthenticatedRequest, re
     await processService.deleteProcess(containerId);
     await projectService.deleteProject(containerId, userId);
 
+    // Drop per-project Postgres schema (non-blocking)
+    dropProjectSchema(containerId).catch((err) =>
+      console.error(`[schema] Drop failed for ${containerId.slice(0, 8)}:`, err)
+    );
+
     res.json({
       success: true,
       containerId,
-      message: "Process deleted successfully",
+      message: "Project deleted successfully",
     });
   } catch (error) {
     res.status(500).json({
@@ -471,7 +504,7 @@ router.get("/:containerId/export", requireAuth, async (req: AuthenticatedRequest
     res.setHeader("Content-Type", "application/zip");
     res.setHeader(
       "Content-Disposition",
-      `attachment; filename="nextjs-project-${containerId.slice(0, 8)}.zip"`
+      `attachment; filename="react-vite-project-${containerId.slice(0, 8)}.zip"`
     );
     res.setHeader("Content-Length", zipBuffer.length);
 
@@ -482,6 +515,51 @@ router.get("/:containerId/export", requireAuth, async (req: AuthenticatedRequest
       error: error instanceof Error ? error.message : "Unknown error",
     });
   }
+});
+
+// ── Backend process management ────────────────────────────────────────────────
+
+router.post("/:containerId/backend/start", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+  try {
+    const { backendPort } = await processService.startBackendProcess(containerId);
+    res.json({
+      success: true,
+      backendPort,
+      url: `http://${APP_HOST}:${backendPort}`,
+      message: "Backend started successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+router.post("/:containerId/backend/stop", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+  try {
+    await processService.stopBackendProcess(containerId);
+    res.json({ success: true, message: "Backend stopped" });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+});
+
+router.get("/:containerId/backend/status", requireAuth, async (req: AuthenticatedRequest, res) => {
+  const containerId = req.params.containerId!;
+  const info = processService.getBackendProcessInfo(containerId);
+  res.json({
+    success: true,
+    running: info.status === "running",
+    status: info.status,
+    port: info.port,
+    ready: info.ready,
+  });
 });
 
 export default router;

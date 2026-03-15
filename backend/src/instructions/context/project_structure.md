@@ -3,317 +3,161 @@
 ## Current Project Structure
 
 ```
-/
-├── README.md
-├── tsconfig.json
-├── next.config.ts
-├── src/
-│   ├── app/
-│   │   ├── favicon.ico
-│   │   ├── globals.css
-│   │   ├── layout.tsx
-│   │   └── page.tsx
-│   └── components/
-│       └── ui/
-│           ├── accordion.tsx
-│           ├── alert-dialog.tsx
-│           ├── alert.tsx
-│           ├── aspect-ratio.tsx
-│           ├── avatar.tsx
-│           ├── badge.tsx
-│           ├── breadcrumb.tsx
-│           ├── button.tsx
-│           ├── calendar.tsx
-│           ├── card.tsx
-│           ├── carousel.tsx
-│           ├── chart.tsx
-│           ├── checkbox.tsx
-│           ├── collapsible.tsx
-│           ├── command.tsx
-│           ├── context-menu.tsx
-│           ├── dialog.tsx
-│           ├── drawer.tsx
-│           ├── dropdown-menu.tsx
-│           ├── form.tsx
-│           ├── hover-card.tsx
-│           ├── input-otp.tsx
-│           ├── input.tsx
-│           ├── label.tsx
-│           ├── menubar.tsx
-│           ├── navigation-menu.tsx
-│           ├── pagination.tsx
-│           ├── popover.tsx
-│           ├── progress.tsx
-│           ├── radio-group.tsx
-│           ├── resizable.tsx
-│           ├── scroll-area.tsx
-│           ├── select.tsx
-│           ├── separator.tsx
-│           ├── sheet.tsx
-│           ├── sidebar.tsx
-│           ├── skeleton.tsx
-│           ├── slider.tsx
-│           ├── sonner.tsx
-│           ├── switch.tsx
-│           ├── table.tsx
-│           ├── tabs.tsx
-│           ├── textarea.tsx
-│           ├── toast.tsx
-│           ├── toaster.tsx
-│           ├── toggle-group.tsx
-│           ├── toggle.tsx
-│           ├── tooltip.tsx
-│           └── use-toast.ts
-├── public/
-│   ├── file.svg
-│   ├── globe.svg
-│   ├── next.svg
-│   ├── vercel.svg
-│   └── window.svg
-├── package.json
-├── package-lock.json
-├── bun.lock
-├── postcss.config.js
-├── components.json
-├── tsconfig.app.json
-├── tsconfig.node.json
-└── .gitignore
+{project}/                          ← project root
+│
+├── ── FRONTEND (React Vite) ──────────────────────────────────────────
+│   src/
+│   ├── App.tsx                     ← PRIMARY COMPONENT — preview loads this
+│   ├── main.tsx                    ← ReactDOM.createRoot, mounts App.tsx
+│   ├── components/
+│   │   ├── ui/                     ← shadcn/ui (READ-ONLY, never modify)
+│   │   ├── layout/                 ← layout components (Navbar, Sidebar, etc.)
+│   │   └── [feature]/              ← feature-specific components
+│   ├── pages/                      ← React Router pages (if multi-page app)
+│   ├── hooks/                      ← custom React hooks
+│   ├── lib/
+│   │   └── utils.ts                ← utility functions (cn(), formatDate(), etc.)
+│   ├── types/                      ← TypeScript type definitions
+│   ├── styles/                     ← additional CSS if needed
+│   └── providers/                  ← React context providers
+│
+│   index.html                      ← Vite HTML entry (READ-ONLY)
+│   vite.config.ts                  ← managed by platform (READ-ONLY)
+│   tailwind.config.ts              ← Tailwind config
+│   tsconfig.json                   ← TypeScript config
+│   components.json                 ← shadcn/ui config (READ-ONLY)
+│   package.json                    ← READ-ONLY (use <guru-add-dependency>)
+│
+└── ── BACKEND (Express) — optional, created on demand ────────────────
+    backend/
+    ├── src/
+    │   ├── index.ts                ← server entry (listen on process.env.PORT)
+    │   ├── app.ts                  ← createApp() with middleware + route mounting
+    │   ├── routes/                 ← Express routers (one file per resource)
+    │   │   └── items.ts
+    │   ├── services/               ← business logic, DB queries
+    │   │   └── itemService.ts
+    │   ├── middleware/             ← custom Express middleware
+    │   └── db/
+    │       ├── index.ts            ← Drizzle client (reads DATABASE_URL from env)
+    │       └── schema.ts           ← pgTable definitions (your app's tables)
+    ├── package.json                ← READ-ONLY (use <guru-add-dependency scope="backend">)
+    ├── drizzle.config.ts           ← READ-ONLY (managed by platform)
+    ├── tsconfig.json               ← READ-ONLY
+    └── .env                        ← auto-written by platform (PORT + DATABASE_URL)
 ```
 
-## File Permissions
+---
 
-### ✅ Allowed Files (Can Modify)
+## Allowed Files (You Can Write)
 
-#### Configuration Files
-- **README.md** - Project documentation
-- **tsconfig.json** - TypeScript configuration
-- **next.config.ts** - Next.js configuration
+### Frontend
+- `src/App.tsx` — primary component, always up to date
+- `src/main.tsx` — only if changing providers or root config
+- `src/**/*.tsx`, `src/**/*.ts` — any new or modified frontend files
+- `src/styles/**/*.css` — custom styles
+- `tailwind.config.ts` — only if adding custom tokens/plugins
+- `README.md`
 
-#### Source Code
-- **src/app/page.tsx** - Main page component
-- **src/app/layout.tsx** - Root layout component
-- **src/app/globals.css** - Global styles
-- **Any new files in src/** - All custom source code
+### Backend (when in full-stack mode)
+- `backend/src/**/*.ts` — any new or modified backend files
+- `backend/src/db/schema.ts` — table definitions (triggers auto db:push)
 
-#### Recommended Directory Structure
-```
-src/
-├── app/                    # Next.js App Router pages
-│   ├── (auth)/            # Route groups
-│   ├── api/               # API routes
-│   ├── blog/              # Blog pages
-│   └── dashboard/         # Dashboard pages
-├── components/            # Reusable components
-│   ├── ui/                # Shadcn/UI components (read-only)
-│   ├── forms/             # Form components
-│   ├── layout/            # Layout components
-│   └── features/          # Feature-specific components
-├── hooks/                 # Custom React hooks
-├── lib/                   # Utility libraries
-│   ├── api/               # API functions
-│   ├── auth/              # Authentication utilities
-│   └── utils.ts           # General utilities
-├── types/                 # TypeScript type definitions
-├── styles/                # Additional stylesheets
-└── constants/             # Application constants
-```
+---
 
-### ❌ Forbidden Files (Cannot Modify)
+## Forbidden Files (Never Write)
 
-#### Package Management
-- **package.json** - Use `<guru-add-dependency>` instead
-- **package-lock.json** - Auto-generated
-- **bun.lock** - Auto-generated
+| File / Directory | Reason |
+|---|---|
+| `src/components/ui/**` | shadcn managed, auto-generated |
+| `vite.config.ts` | managed by platform for PORT + proxy |
+| `index.html` | Vite HTML entry, platform managed |
+| `package.json` | use `<guru-add-dependency>` |
+| `backend/package.json` | use `<guru-add-dependency scope="backend">` |
+| `bun.lock`, `backend/bun.lock` | auto-generated |
+| `tsconfig*.json` | TypeScript config, don't touch |
+| `components.json` | shadcn config |
+| `backend/drizzle.config.ts` | managed by platform |
+| `backend/.env` | written by platform with PORT + DATABASE_URL |
 
-#### Build Configuration
-- **postcss.config.js** - PostCSS configuration
-- **components.json** - Shadcn/UI configuration
-- **tsconfig.app.json** - App-specific TypeScript config
-- **tsconfig.node.json** - Node-specific TypeScript config
-
-#### Version Control
-- **.gitignore** - Git ignore rules
-
-#### Public Assets (Existing)
-- **public/file.svg**
-- **public/globe.svg**
-- **public/next.svg**
-- **public/vercel.svg**
-- **public/window.svg**
-
-#### Shadcn/UI Components (Read-Only)
-All files in `src/components/ui/` are managed by Shadcn/UI and should not be modified:
-- accordion.tsx, alert-dialog.tsx, alert.tsx, aspect-ratio.tsx
-- avatar.tsx, badge.tsx, breadcrumb.tsx, button.tsx
-- calendar.tsx, card.tsx, carousel.tsx, chart.tsx
-- checkbox.tsx, collapsible.tsx, command.tsx, context-menu.tsx
-- dialog.tsx, drawer.tsx, dropdown-menu.tsx, form.tsx
-- hover-card.tsx, input-otp.tsx, input.tsx, label.tsx
-- menubar.tsx, navigation-menu.tsx, pagination.tsx, popover.tsx
-- progress.tsx, radio-group.tsx, resizable.tsx, scroll-area.tsx
-- select.tsx, separator.tsx, sheet.tsx, sidebar.tsx
-- skeleton.tsx, slider.tsx, sonner.tsx, switch.tsx
-- table.tsx, tabs.tsx, textarea.tsx, toast.tsx
-- toaster.tsx, toggle-group.tsx, toggle.tsx, tooltip.tsx
-- use-toast.ts
-
-#### App-Specific Files (Existing)
-- **src/app/favicon.ico** - Favicon file
-
-## File Organization Best Practices
-
-### Component Organization
-```
-src/components/
-├── ui/                    # Shadcn/UI components (don't modify)
-├── forms/                 # Form-related components
-│   ├── ContactForm.tsx
-│   ├── LoginForm.tsx
-│   └── index.ts
-├── layout/                # Layout components
-│   ├── Header.tsx
-│   ├── Footer.tsx
-│   ├── Sidebar.tsx
-│   └── index.ts
-├── features/              # Feature-specific components
-│   ├── auth/
-│   ├── dashboard/
-│   └── blog/
-└── common/                # Shared components
-    ├── LoadingSpinner.tsx
-    ├── ErrorBoundary.tsx
-    └── index.ts
-```
-
-### Hook Organization
-```
-src/hooks/
-├── useAuth.ts             # Authentication hook
-├── useLocalStorage.ts     # Local storage hook
-├── useDebounce.ts         # Debounce hook
-├── api/                   # API-related hooks
-│   ├── useUsers.ts
-│   ├── usePosts.ts
-│   └── index.ts
-└── index.ts               # Re-export all hooks
-```
-
-### Utility Organization
-```
-src/lib/
-├── utils.ts               # General utilities
-├── constants.ts           # Application constants
-├── api/                   # API functions
-│   ├── client.ts          # API client setup
-│   ├── users.ts           # User API functions
-│   └── posts.ts           # Post API functions
-├── auth/                  # Authentication utilities
-│   ├── config.ts
-│   └── providers.ts
-└── validations/           # Zod schemas
-    ├── user.ts
-    └── post.ts
-```
-
-### Type Organization
-```
-src/types/
-├── index.ts               # Common types
-├── api.ts                 # API response types
-├── user.ts                # User-related types
-├── post.ts                # Post-related types
-└── components.ts          # Component prop types
-```
+---
 
 ## File Naming Conventions
 
-### Components
-- **PascalCase** for component files: `UserProfile.tsx`
-- **camelCase** for utility files: `formatDate.ts`
-- **kebab-case** for page routes: `user-profile/page.tsx`
+| Type | Convention | Example |
+|---|---|---|
+| React component | PascalCase | `UserCard.tsx`, `ItemList.tsx` |
+| React page | PascalCase | `Dashboard.tsx`, `Settings.tsx` |
+| Custom hook | camelCase + `use` prefix | `useItems.ts`, `useAuth.ts` |
+| Utility function | camelCase | `formatDate.ts`, `utils.ts` |
+| TypeScript types | camelCase | `item.ts`, `user.ts` |
+| Express route | camelCase | `items.ts`, `users.ts` |
+| Express service | camelCase + Service | `itemService.ts` |
 
-### Directories
-- **camelCase** for feature directories: `userManagement/`
-- **kebab-case** for route directories: `user-profile/`
-- **lowercase** for utility directories: `utils/`, `hooks/`, `types/`
+---
 
-### Files
-- **Components**: `ComponentName.tsx`
-- **Hooks**: `useHookName.ts`
-- **Utilities**: `utilityName.ts`
-- **Types**: `typeName.ts`
-- **Constants**: `CONSTANT_NAME.ts`
+## Import Conventions
 
-## Import Path Guidelines
-
-### Use Path Aliases
+### Frontend
 ```tsx
-// ✅ Correct - use @ alias
-import { Button } from '@/components/ui/button';
-import { formatDate } from '@/lib/utils';
-import { User } from '@/types/user';
+// Use @/ alias — maps to src/
+import { Button } from '@/components/ui/button'
+import { useItems } from '@/hooks/useItems'
+import type { Item } from '@/types/item'
+import { formatDate } from '@/lib/utils'
 
-// ❌ Wrong - relative paths
-import { Button } from '../../../components/ui/button';
+// NEVER use relative paths like:
+import { Button } from '../../../components/ui/button'  // WRONG
 ```
 
-### Import Organization
-```tsx
-// 1. React and Next.js imports
-import React from 'react';
-import Link from 'next/link';
-
-// 2. Third-party library imports
-import { format } from 'date-fns';
-
-// 3. Internal imports (components, hooks, utils)
-import { Button } from '@/components/ui/button';
-import { useAuth } from '@/hooks/useAuth';
-import { formatDate } from '@/lib/utils';
-
-// 4. Type imports (at the end)
-import type { User } from '@/types/user';
+### Backend
+```typescript
+// Use @/ alias — maps to backend/src/
+import { db } from '@/db'
+import { items } from '@/db/schema'
+import { itemService } from '@/services/itemService'
 ```
 
-## File Size Guidelines
+---
 
-### Maximum File Sizes
-- **Components**: 500 lines maximum
-- **Hooks**: 200 lines maximum
-- **Utilities**: 300 lines maximum
-- **API functions**: 400 lines maximum
+## Recommended Directory Structure by App Type
 
-### When to Split Files
-- **Components > 50 lines**: Consider extracting sub-components
-- **Hooks > 10 lines**: Move to separate hook file
-- **Utilities > 15 lines**: Create dedicated utility file
-- **Types > 5 definitions**: Create separate type file
+### Simple SPA (todo, calculator, form)
+```
+src/
+├── App.tsx          ← everything here or split into:
+└── components/
+    └── [ComponentName].tsx
+```
 
-## Special Considerations
+### Multi-page app (dashboard, admin panel)
+```
+src/
+├── App.tsx          ← BrowserRouter + Routes
+├── pages/
+│   ├── Home.tsx
+│   ├── Dashboard.tsx
+│   └── Settings.tsx
+├── components/
+│   ├── layout/
+│   │   ├── Navbar.tsx
+│   │   └── Sidebar.tsx
+│   └── [feature]/
+└── hooks/
+    └── use[Feature].ts
+```
 
-### Next.js App Router
-- Use `page.tsx` for route pages
-- Use `layout.tsx` for shared layouts
-- Use `loading.tsx` for loading UI
-- Use `error.tsx` for error boundaries
-- Use `not-found.tsx` for 404 pages
-
-### Public Directory
-- Add new assets to `public/` directory
-- Reference with absolute paths: `/images/logo.png`
-- Optimize images for web use
-
-### Environment Files
-- Create `.env.local` for local environment variables
-- Use `.env.example` for environment variable templates
-- Never commit sensitive environment variables
-
-## Migration Notes
-
-When moving from the current structure to a more organized one:
-
-1. **Create new directories** as needed
-2. **Move files gradually** to avoid breaking imports
-3. **Update import statements** when moving files
-4. **Use index files** for clean re-exports
-5. **Test thoroughly** after restructuring
+### Full-stack app
+```
+src/                     ← frontend
+backend/src/             ← backend
+├── index.ts
+├── app.ts
+├── routes/
+│   └── [resource].ts
+├── services/
+│   └── [resource]Service.ts
+└── db/
+    ├── index.ts
+    └── schema.ts
+```

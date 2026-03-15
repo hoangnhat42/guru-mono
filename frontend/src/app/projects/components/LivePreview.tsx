@@ -1,4 +1,3 @@
-"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Container, getContainers, API_BASE_URL, getAuthHeaders } from "../../../lib/backend/api";

@@ -1,6 +1,6 @@
 export const AUTH_CONFIG = {
-  API_BASE_URL: process.env.NEXT_PUBLIC_BACKEND_API_URL || '/api/backend',
-  TENANT_ID: process.env.NEXT_PUBLIC_TENANT_ID || '00000000-0000-0000-0000-000000000001',
+  API_BASE_URL: import.meta.env.VITE_BACKEND_API_URL || '/api/backend',
+  TENANT_ID: import.meta.env.VITE_TENANT_ID || '00000000-0000-0000-0000-000000000001',
   
   // Cookie/Storage keys
   ACCESS_TOKEN_KEY: 'guru_access_token',

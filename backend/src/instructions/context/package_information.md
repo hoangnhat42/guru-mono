@@ -1,195 +1,166 @@
 # Package Information
 
-## Currently Installed Packages
+## Frontend — Pre-installed Packages
 
-### Core Dependencies
-- **next**: 16.1.7 - React framework with App Router
-- **react**: ^19.0.0 - React library
-- **react-dom**: ^19.0.0 - React DOM renderer
-- **typescript**: ^5 - TypeScript language
+### Core Framework
+- `react` ^19.0.0 — React 19
+- `react-dom` ^19.0.0 — DOM renderer
+- `typescript` ^5 — TypeScript
+- `vite` ^6 — build tool and dev server
+- `@vitejs/plugin-react` — React plugin for Vite
+- `@tailwindcss/vite` — Tailwind CSS v4 via Vite plugin
 
-### UI and Styling
-- **tailwindcss**: ^4 - Utility-first CSS framework
-- **@tailwindcss/postcss**: ^4 - PostCSS plugin for Tailwind
-- **tailwind-merge**: ^3.3.0 - Utility for merging Tailwind classes
-- **class-variance-authority**: ^0.7.1 - CVA for component variants
-- **clsx**: ^2.1.1 - Utility for constructing className strings
-- **tw-animate-css**: ^1.3.4 - Animation utilities for Tailwind
+### UI & Styling
+- `tailwindcss` ^4 — utility-first CSS
+- `tailwind-merge` ^3 — merge Tailwind classes safely: `cn(clsx(...), twMerge(...))`
+- `clsx` ^2 — conditional class names
+- `class-variance-authority` ^0.7 — variant-based component styling
+- `tw-animate-css` — CSS animation utilities
 
-### Shadcn/UI Components
-- **@radix-ui/react-accordion**: ^1.2.11
-- **@radix-ui/react-alert-dialog**: ^1.1.14
-- **@radix-ui/react-aspect-ratio**: ^1.1.7
-- **@radix-ui/react-avatar**: ^1.1.10
-- **@radix-ui/react-checkbox**: ^1.3.2
-- **@radix-ui/react-collapsible**: ^1.1.11
-- **@radix-ui/react-context-menu**: ^2.2.15
-- **@radix-ui/react-dialog**: ^1.1.14
-- **@radix-ui/react-dropdown-menu**: ^2.1.15
-- **@radix-ui/react-hover-card**: ^1.1.14
-- **@radix-ui/react-label**: ^2.1.7
-- **@radix-ui/react-menubar**: ^1.1.15
-- **@radix-ui/react-navigation-menu**: ^1.2.13
-- **@radix-ui/react-popover**: ^1.1.14
-- **@radix-ui/react-progress**: ^1.1.7
-- **@radix-ui/react-radio-group**: ^1.3.7
-- **@radix-ui/react-scroll-area**: ^1.2.9
-- **@radix-ui/react-select**: ^2.2.5
-- **@radix-ui/react-separator**: ^1.1.7
-- **@radix-ui/react-slider**: ^1.3.5
-- **@radix-ui/react-slot**: ^1.2.3
-- **@radix-ui/react-switch**: ^1.2.5
-- **@radix-ui/react-tabs**: ^1.1.12
-- **@radix-ui/react-toast**: ^1.2.14
-- **@radix-ui/react-toggle**: ^1.1.9
-- **@radix-ui/react-toggle-group**: ^1.1.10
-- **@radix-ui/react-tooltip**: ^1.2.7
+### shadcn/ui Components (in `src/components/ui/`)
+All components follow the shadcn/ui pattern — import from `@/components/ui/<name>`:
+`accordion`, `alert`, `alert-dialog`, `avatar`, `badge`, `breadcrumb`, `button`, `calendar`, `card`, `carousel`, `chart`, `checkbox`, `collapsible`, `command`, `context-menu`, `dialog`, `drawer`, `dropdown-menu`, `form`, `hover-card`, `input`, `input-otp`, `label`, `menubar`, `navigation-menu`, `pagination`, `popover`, `progress`, `radio-group`, `resizable`, `scroll-area`, `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `slider`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `toast`, `toggle`, `toggle-group`, `tooltip`
 
-### Icons and Graphics
-- **lucide-react**: ^0.513.0 - Beautiful & consistent icon toolkit
-
-### Data Fetching and State Management
-- **@tanstack/react-table**: ^8.21.3 - Headless UI for building tables
-- **dexie**: ^4.3.0 - IndexedDB wrapper for client-side storage
-- **dexie-react-hooks**: ^4.2.0 - React hooks for Dexie
-
-### Form Handling
-- **react-hook-form**: ^7.57.0 - Performant, flexible forms
-- **@hookform/resolvers**: ^5.0.1 - Validation resolvers for react-hook-form
-- **zod**: ^3.25.55 - TypeScript-first schema validation
-
-### Date and Time
-- **date-fns**: ^4.1.0 - Modern JavaScript date utility library
-- **react-day-picker**: 8.10.1 - Date picker component
-
-### UI Enhancements
-- **sonner**: ^2.0.5 - Toast notifications
-- **next-themes**: ^0.4.6 - Theme switching for Next.js
-- **embla-carousel-react**: ^8.6.0 - Carousel component
-- **react-resizable-panels**: ^3.0.2 - Resizable panel layouts
-- **vaul**: ^1.1.2 - Drawer component
-- **input-otp**: ^1.4.2 - OTP input component
-
-### Charts and Data Visualization
-- **recharts**: ^2.15.3 - Composable charting library
-
-### File Processing
-- **xlsx**: Excel file read/write library (SheetJS)
-
-### Utilities
-- **cmdk**: ^1.1.1 - Command palette component
-
-### Development Dependencies
-- **@types/node**: ^20 - TypeScript definitions for Node.js
-- **@types/react**: ^19 - TypeScript definitions for React
-- **@types/react-dom**: ^19 - TypeScript definitions for React DOM
-
-## Package Usage Guidelines
-
-### Installing New Packages
-Use the `<guru-add-dependency>` command to install packages:
-```
-<guru-add-dependency>package-name@version</guru-add-dependency>
-```
-
-### Recommended Packages for Common Use Cases
-
-#### Validation
-- **zod**: Already installed - TypeScript-first schema validation
-- **yup**: Alternative schema validation library
-
-#### Utilities
-- **lodash**: Utility library (use sparingly)
-- **ramda**: Functional programming utilities
-- **uuid**: UUID generation
-
-#### Development Tools
-- **eslint**: Code linting (configure for React/Next.js)
-- **prettier**: Code formatting
-
-## Version Compatibility Notes
-
-### React 19 Compatibility
-- All Radix UI components are compatible with React 19
-- Next.js 16.1.7 has full React 19 support
-
-### Next.js 16 Features
-- Stable App Router
-- Server Components by default
-- Improved performance
-- Enhanced TypeScript support
-
-### Tailwind CSS 4
-- New engine with better performance
-- Improved IntelliSense
-- Better CSS-in-JS support
-
-## Common Package Combinations
-
-### Form with Validation
 ```tsx
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 ```
 
+### Routing
+- `react-router-dom` ^7 — client-side routing
+```tsx
+import { BrowserRouter, Routes, Route, Link, useNavigate, useParams } from 'react-router-dom'
+```
+
+### Server State / Data Fetching
+- `@tanstack/react-query` ^5 — async state management
+- `@tanstack/react-table` ^8 — headless table logic
+```tsx
+import { useQuery, useMutation, useQueryClient, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+```
+
+### Forms & Validation
+- `react-hook-form` ^7 — form state management
+- `@hookform/resolvers` ^5 — adapter for Zod
+- `zod` ^3 — schema validation
+```tsx
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+const schema = z.object({ name: z.string().min(1), email: z.string().email() })
+```
 
 ### Date Handling
+- `date-fns` ^4 — date manipulation
+- `react-day-picker` 8.10 — date picker UI
 ```tsx
-import { format, parseISO } from 'date-fns';
-import { Calendar } from '@/components/ui/calendar';
+import { format, parseISO, addDays } from 'date-fns'
 ```
 
 ### Icons
+- `lucide-react` ^0.513 — SVG icon library
 ```tsx
-import { Home, User, Settings } from 'lucide-react';
+import { Plus, Trash2, Edit, Search, ChevronDown } from 'lucide-react'
 ```
 
-### Toast Notifications
+### Notifications & Toasts
+- `sonner` ^2 — toast notifications (via shadcn/ui's `<Toaster />`)
 ```tsx
-import { toast } from 'sonner';
+import { toast } from 'sonner'
+toast.success('Saved!') | toast.error('Failed!') | toast.promise(promise, { loading: '...', success: '...', error: '...' })
 ```
 
-### Theme Switching
+### Charts
+- `recharts` ^2 — React chart library
 ```tsx
-import { useTheme } from 'next-themes';
+import { LineChart, BarChart, PieChart, AreaChart, Line, Bar, Pie, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 ```
 
-## Package Restrictions
+### Theme
+- `next-themes` ^0.4 — dark/light/system theme switching
+```tsx
+import { ThemeProvider } from 'next-themes'
+import { useTheme } from 'next-themes'
+```
 
-### Cannot Modify
-- **package.json**: Cannot be edited directly
-- **package-lock.json**: Auto-generated, do not modify
-- **bun.lock**: Auto-generated, do not modify
+### Other
+- `xlsx` — Excel/CSV import-export
+- `cmdk` ^1 — command palette (`<Command />` from shadcn)
+- `embla-carousel-react` ^8 — carousel component
 
-### Installation Only
-- Use `<guru-add-dependency>` to add packages
-- Cannot remove packages through commands
-- Cannot modify package versions directly
+---
 
-## Best Practices
+## Backend — Pre-installed Packages (in `backend/`)
 
-### Bundle Size Considerations
-- Import only what you need from large libraries
-- Use tree-shaking friendly imports
-- Consider package size impact on build
+### Framework
+- `express` ^5.1 — web framework
+- `cors` ^2.8 — CORS middleware
+- `helmet` ^8 — security headers
+- `morgan` ^1.10 — HTTP request logger
+- `dotenv` ^16 — env file loading
 
-### Version Management
-- Keep dependencies up to date
-- Test compatibility when updating major versions
-- Use exact versions for critical dependencies
+### Database
+- `drizzle-orm` ^0.43 — TypeScript ORM
+- `postgres` ^3.4 — PostgreSQL driver
+- `drizzle-kit` ^0.31 — `db:push` CLI tool
 
-### TypeScript Support
-- Prefer packages with built-in TypeScript support
-- Install @types packages for JavaScript libraries
-- Check DefinitelyTyped for type definitions
+### Validation
+- `zod` ^3 — schema validation (same as frontend)
 
-### Performance
-- Use React Query for server state
-- Implement proper caching strategies
-- Consider code splitting for large dependencies
+### Types
+- `@types/express` ^5, `@types/cors`, `@types/morgan`, `@types/node` ^20
+- `typescript` ^5
 
-### Security
-- Regularly audit dependencies for vulnerabilities
-- Use npm audit or similar tools
-- Keep security-critical packages updated
+---
+
+## Installing New Packages
+
+### Frontend package
+```xml
+<guru-add-dependency package="axios" />
+<guru-add-dependency package="@types/lodash" />
+```
+
+### Backend package
+```xml
+<guru-add-dependency package="bcryptjs" scope="backend" />
+<guru-add-dependency package="@types/bcryptjs" scope="backend" />
+```
+
+### Rules
+- NEVER modify `package.json` directly
+- NEVER modify `bun.lock`
+- NEVER add packages that are already installed (check this list first)
+- Prefer packages already listed above before adding new ones
+
+---
+
+## Common Package Combinations
+
+### Authentication (backend)
+```xml
+<guru-add-dependency package="jsonwebtoken" scope="backend" />
+<guru-add-dependency package="bcryptjs" scope="backend" />
+<guru-add-dependency package="@types/jsonwebtoken" scope="backend" />
+<guru-add-dependency package="@types/bcryptjs" scope="backend" />
+```
+
+### File upload (backend)
+```xml
+<guru-add-dependency package="multer" scope="backend" />
+<guru-add-dependency package="@types/multer" scope="backend" />
+```
+
+### Email (backend)
+```xml
+<guru-add-dependency package="nodemailer" scope="backend" />
+<guru-add-dependency package="@types/nodemailer" scope="backend" />
+```
+
+### PDF generation (backend)
+```xml
+<guru-add-dependency package="pdfkit" scope="backend" />
+```

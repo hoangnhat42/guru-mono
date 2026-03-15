@@ -1,8 +1,6 @@
-'use client';
-
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FiMail, FiLock, FiUser, FiEye, FiEyeOff, FiUserPlus } from 'react-icons/fi';
 
@@ -164,7 +162,7 @@ export function RegisterForm() {
         <div className="mt-6 text-center relative z-10">
           <p className="text-sm text-[var(--muted-foreground)]">
             Already have an account?{' '}
-            <Link href="/login" className="font-medium text-[var(--guru-glow)] hover:text-[var(--guru-light)] transition duration-200">
+            <Link to="/login" className="font-medium text-[var(--guru-glow)] hover:text-[var(--guru-light)] transition duration-200">
               Sign in instead
             </Link>
           </p>

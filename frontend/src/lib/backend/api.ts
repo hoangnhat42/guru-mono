@@ -1,6 +1,6 @@
 import { tokenStorage } from '../auth/token';
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || "/api/backend";
+export const API_BASE_URL = import.meta.env.VITE_BACKEND_API_URL || "/api/backend";
 
 export function getAuthHeaders(): Record<string, string> {
   const token = tokenStorage.getAccessToken();

@@ -151,6 +151,53 @@ app.use((req, res, next) => {
   const containerId = match[1]!;
   const subPath = match[2] || "/";
 
+  // ── API proxy: route /containers/{id}/preview/api/* directly to backend container ──
+  // This avoids routing API calls through Vite (which would need BACKEND_PORT env + restart).
+  const apiMatch = subPath.match(/^\/api(\/.*)?$/);
+  if (apiMatch) {
+    const backendInfo = processService.getBackendProcessInfo(containerId);
+    if (backendInfo.status !== "running" || !backendInfo.port) {
+      res.status(503).json({
+        error: "Backend is starting, please retry in a few seconds",
+        containerId,
+      });
+      return;
+    }
+
+    const HOST_GW = process.env.INTERNAL_APP_HOST ?? "host.docker.internal";
+    // Strip /containers/{id}/preview prefix → forward /api/v1/... to backend
+    const backendPath = subPath; // e.g. /api/v1/warehouses
+    const target = new URL(backendPath, `http://${HOST_GW}:${backendInfo.port}`);
+    const qs = req.originalUrl.indexOf("?");
+    if (qs !== -1) target.search = req.originalUrl.slice(qs);
+
+    const fwdHeaders: Record<string, string | string[] | undefined> = {
+      ...req.headers,
+      host: `${HOST_GW}:${backendInfo.port}`,
+    };
+    delete fwdHeaders["accept-encoding"];
+
+    const proxyReq = http.request(
+      target.toString(),
+      { method: req.method, headers: fwdHeaders as Record<string, string | string[]> },
+      (proxyRes) => {
+        res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers);
+        proxyRes.pipe(res, { end: true });
+      }
+    );
+
+    proxyReq.on("error", (err) => {
+      console.error(`[api-proxy] ${containerId.slice(0, 8)}:${backendInfo.port} – ${err.message}`);
+      if (!res.headersSent) {
+        res.status(502).json({ error: "Backend unreachable", containerId });
+      }
+    });
+
+    req.pipe(proxyReq, { end: true });
+    return;
+  }
+
+  // ── Static/HTML proxy: route to Vite dev server ──
   processService
     .ensureProcessRunning(containerId)
     .then((info) => {
@@ -162,13 +209,17 @@ app.use((req, res, next) => {
         return;
       }
 
-      const target = new URL(subPath, `http://localhost:${info.port}`);
+      // Vite v8 requires a trailing slash on the base path (returns 404 otherwise).
+      // If there's no sub-path, ensure we request the root with a trailing slash.
+      const vitePath = match[2] !== undefined ? req.path : req.path + "/";
+      const HOST_GW = process.env.INTERNAL_APP_HOST ?? "host.docker.internal";
+      const target = new URL(vitePath, `http://${HOST_GW}:${info.port}`);
       const qs = req.originalUrl.indexOf("?");
       if (qs !== -1) target.search = req.originalUrl.slice(qs);
 
       const fwdHeaders: Record<string, string | string[] | undefined> = {
         ...req.headers,
-        host: `localhost:${info.port}`,
+        host: `${HOST_GW}:${info.port}`,
       };
       delete fwdHeaders["accept-encoding"];
 
@@ -177,11 +228,11 @@ app.use((req, res, next) => {
         { method: req.method, headers: fwdHeaders as Record<string, string | string[]> },
         (proxyRes) => {
           const ct = (proxyRes.headers["content-type"] || "").toLowerCase();
-          const prefix = `/containers/${containerId}/preview`;
 
-          const needsRewrite =
-            (ct.includes("text/html") || ct.includes("javascript") || ct.includes("text/css")) &&
-            !ct.includes("text/event-stream");
+          // Only buffer HTML — Vite with base already generates correct paths for JS/CSS,
+          // so piping them directly avoids buffering large deps files (e.g. react-dom ~3MB)
+          // which causes 504 Gateway Timeout through the Next.js → backend → Vite proxy chain.
+          const needsRewrite = ct.includes("text/html") && !ct.includes("text/event-stream");
 
           if (needsRewrite) {
             // Cap rewrite buffering at 5MB to prevent memory spikes
@@ -218,8 +269,7 @@ app.use((req, res, next) => {
               // Release buffer references early
               chunks.length = 0;
 
-              body = body.replaceAll("/_next/", `${prefix}/_next/`);
-              body = body.replaceAll("/__nextjs", `${prefix}/__nextjs`);
+              // Vite with base set already generates prefixed paths — no rewriting needed
 
               const outHeaders: Record<string, string | string[]> = {};
               for (const [k, v] of Object.entries(proxyRes.headers)) {
@@ -270,8 +320,41 @@ app.use("/containers", containerRoutes);
 app.use("/chat", chatRoutes);
 
 const PORT = process.env.PORT || 9933;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Guru API running on port ${PORT}`);
+});
+
+// ── WebSocket proxy for preview containers ────────────────────────────────────
+import net from "net";
+
+server.on("upgrade", (req, socket, head) => {
+  const match = req.url?.match(/^\/containers\/([^/]+)\/preview/);
+  if (!match) return socket.destroy();
+
+  const containerId = match[1]!;
+  const HOST_GW = process.env.INTERNAL_APP_HOST ?? "host.docker.internal";
+
+  processService
+    .ensureProcessRunning(containerId)
+    .then((info) => {
+      if (!info || info.status !== "running") return socket.destroy();
+
+      const upstream = net.connect(info.port, HOST_GW, () => {
+        // Forward the raw HTTP upgrade request to Vite
+        const headers = Object.entries(req.headers)
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+          .join("\r\n");
+        upstream.write(`GET ${req.url} HTTP/1.1\r\n${headers}\r\n\r\n`);
+        if (head?.length) upstream.write(head);
+
+        upstream.pipe(socket);
+        socket.pipe(upstream);
+      });
+
+      upstream.on("error", () => socket.destroy());
+      socket.on("error", () => upstream.destroy());
+    })
+    .catch(() => socket.destroy());
 });
 
 export default app;

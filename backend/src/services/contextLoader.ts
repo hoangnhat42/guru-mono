@@ -86,7 +86,7 @@ export class ContextLoader {
         'move function', 'separate', 'modularize', 'clean up code'
       ],
       'dependency_management_examples.md': [
-        'install', 'package', 'dependency', 'library', 'npm', 'yarn', 'add package',
+        'install', 'package', 'dependency', 'library', 'npm', 'bun', 'add package',
         'update package', 'version', 'import', 'module'
       ],
       'file_operations_examples.md': [
@@ -102,16 +102,27 @@ export class ContextLoader {
         'error boundary', 'handle error', 'error message'
       ],
       'state_management_examples.md': [
-        'state', 'useState', 'context', 'redux', 'zustand', 'react query',
+        'state', 'useState', 'context', 'redux', 'zustand', 'react query', 'tanstack',
         'data flow', 'global state', 'local state', 'state update'
       ],
       'ui_implementation_examples.md': [
         'style', 'css', 'tailwind', 'design', 'responsive', 'layout',
         'animation', 'theme', 'color', 'spacing', 'typography'
       ],
-      'nextjs_examples.md': [
-        'next.js', 'nextjs', 'app router', 'routing', 'api route', 'server component',
-        'client component', 'ssr', 'ssg', 'isr', 'metadata', 'dynamic route'
+      'react_vite_examples.md': [
+        'react', 'vite', 'app.tsx', 'routing', 'react router', 'spa',
+        'client side', 'hook', 'useeffect', 'usememo', 'component',
+        'page', 'navigate', 'outlet', 'link'
+      ],
+      'backend_api_examples.md': [
+        'backend', 'api', 'express', 'rest', 'endpoint', 'server', 'route',
+        'controller', 'tạo api', 'thêm backend', 'create api', 'add backend',
+        'post request', 'get request', 'crud', 'restful', 'middleware'
+      ],
+      'database_examples.md': [
+        'database', 'db', 'postgres', 'postgresql', 'drizzle', 'table', 'schema',
+        'migration', 'query', 'lưu data', 'persist', 'sql', 'insert', 'select',
+        'orm', 'model', 'relation', 'foreign key', 'join'
       ]
     };
 
@@ -127,11 +138,19 @@ export class ContextLoader {
       ],
       'package_information.md': [
         'package', 'dependency', 'library', 'install', 'version',
-        'npm', 'yarn', 'import', 'module', 'available packages'
+        'bun add', 'import', 'module', 'available packages'
       ],
       'project_structure.md': [
         'structure', 'organization', 'directory', 'folder', 'file structure',
         'organize', 'architecture', 'file permissions', 'allowed files'
+      ],
+      'vite_react_documentation.md': [
+        'vite', 'import.meta.env', 'vite config', 'hot reload', 'hmr',
+        'build', 'dev server', 'proxy', 'env variable'
+      ],
+      'backend_api_documentation.md': [
+        'backend', 'express', 'api', 'cors', 'middleware', 'route', 'endpoint',
+        'rest api', 'drizzle', 'postgres', 'database url', 'server port'
       ]
     };
 

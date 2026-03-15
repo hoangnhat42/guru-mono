@@ -7,7 +7,7 @@ import type { Tokens, User } from './types';
 const getCookieOptions = () => {
   const isSecure = typeof window !== 'undefined'
     ? window.location.protocol === 'https:'
-    : process.env.NODE_ENV === 'production';
+    : import.meta.env.PROD;
 
   return {
     secure: isSecure,

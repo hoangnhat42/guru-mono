@@ -1,11 +1,10 @@
-'use client';
 
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthGuard } from '@/components/auth/AuthGuard';
 import toast from 'react-hot-toast';
 import { FiUser, FiMail, FiPhone, FiMapPin, FiSave, FiLogOut, FiImage } from 'react-icons/fi';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 function ProfileContent() {
@@ -87,7 +86,7 @@ function ProfileContent() {
               
               <div className="flex gap-2">
                 <Link
-                  href="/"
+                  to="/"
                   className="px-4 py-2 btn-glass rounded-lg transition duration-200"
                 >
                   Home

@@ -1,8 +1,6 @@
-'use client';
-
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { FiUser, FiSettings, FiLogOut, FiChevronDown } from 'react-icons/fi';
 
 export function UserMenu() {
@@ -88,7 +86,7 @@ export function UserMenu() {
           {/* Menu Items */}
           <div className="py-2">
             <Link
-              href="/profile"
+              to="/profile"
               onClick={() => setIsOpen(false)}
               className="flex items-center gap-3 px-4 py-2.5 text-sm text-[var(--foreground)] hover:bg-[var(--glass-bg)] transition-colors cursor-pointer"
             >

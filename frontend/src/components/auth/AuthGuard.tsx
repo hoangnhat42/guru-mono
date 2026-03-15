@@ -1,7 +1,4 @@
-'use client';
-
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { Navigate } from 'react-router-dom';
 import { useAuthStore } from '@/lib/auth/store';
 
 interface AuthGuardProps {
@@ -10,15 +7,8 @@ interface AuthGuardProps {
 }
 
 export function AuthGuard({ children, fallback }: AuthGuardProps) {
-  const router = useRouter();
   const { isAuthenticated, isLoading } = useAuthStore();
-  
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace('/login');
-    }
-  }, [isAuthenticated, isLoading, router]);
-  
+
   if (isLoading) {
     return fallback || (
       <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-purple-50 via-blue-50 to-pink-50">
@@ -29,10 +19,10 @@ export function AuthGuard({ children, fallback }: AuthGuardProps) {
       </div>
     );
   }
-  
+
   if (!isAuthenticated) {
-    return null;
+    return <Navigate to="/login" replace />;
   }
-  
+
   return <>{children}</>;
 }

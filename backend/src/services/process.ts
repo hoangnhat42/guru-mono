@@ -1,595 +1,724 @@
-import { spawn, ChildProcess } from "child_process";
-import fs from "fs/promises";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
-import path from "path";
-import getPort from "get-port";
+import fs from "fs/promises"
+import { existsSync } from "fs"
+import path from "path"
+import getPort, { portNumbers } from "get-port"
+import * as docker from "./docker"
+import { getProjectDbUrl, provisionProjectSchema } from "../db/projectDb"
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const BASE_DIR = "/tmp/process-apps"
+
+// 5-digit port ranges
+const FE_PORT_RANGE = portNumbers(10000, 59999)
+const BE_PORT_RANGE = portNumbers(60000, 65535)
+
+const SANDBOX_IMAGE = process.env.SANDBOX_IMAGE ?? "guru-sandbox:latest"
+
+// Named Docker volume shared between platform and project containers
+const PROCESS_APPS_VOLUME = process.env.PROCESS_APPS_VOLUME ?? "guru-ai_guru_process_apps"
+const BUN_CACHE_VOLUME = process.env.BUN_CACHE_VOLUME ?? "guru-ai_guru_bun_cache"
+
+// Host gateway — how guru-ai-be reaches sibling containers
+const HOST_GW = process.env.INTERNAL_APP_HOST ?? "host.docker.internal"
+
+// Docker compose network — sandbox containers join this to reach guru-ai-db, etc.
+const COMPOSE_NETWORK = process.env.COMPOSE_NETWORK ?? "guru-ai_default"
+
+const FRONTEND_TEMPLATE_URL = "https://github.com/beguruuu/guru-react-template.git"
+const BACKEND_TEMPLATE_URL = "https://github.com/beguruuu/guru-express-template.git"
+
+const MAX_CONCURRENT_PROCESSES = 20
+const IDLE_TIMEOUT_MS = 3 * 60 * 60 * 1000      // 3 hours
+const IDLE_CHECK_INTERVAL_MS = 5 * 60 * 1000    // check every 5 min
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface ProcessInfo {
-  id: string;
-  cwd: string;
-  port: number;
-  proc?: ChildProcess;
-  status: "running" | "stopped" | "starting";
-  ready: boolean;
-  createdAt: string;
-  lastAccessedAt: string;
+  id: string
+  cwd: string
+  feContainerName: string
+  port: number
+  status: "running" | "stopped" | "starting" | "error"
+  ready: boolean
+  createdAt: string
+  lastAccessedAt: string
+  // Optional backend
+  beContainerName?: string
+  backendPort?: number
+  backendStatus?: "running" | "stopped" | "starting"
+  backendReady?: boolean
 }
 
-interface PersistedProcess {
-  id: string;
-  cwd: string;
-  createdAt: string;
-}
+// ── In-memory state ───────────────────────────────────────────────────────────
 
-const processes = new Map<string, ProcessInfo>();
-const deletingSet = new Set<string>();
-const restartAttempts = new Map<string, number>();
+const processes = new Map<string, ProcessInfo>()
 
-const BASE_DIR = path.join("/tmp", "process-apps");
-const STATE_FILE = path.join(BASE_DIR, ".process-state.json");
+// ── Name helpers ──────────────────────────────────────────────────────────────
 
-const MAX_RESTART_ATTEMPTS = 3;
-const MAX_CONCURRENT_PROCESSES = 3;
-const RESTART_BASE_DELAY_MS = 2_000;
-const IDLE_TIMEOUT_MS = 180 * 60 * 1000; // 3 hours
-const IDLE_CHECK_INTERVAL_MS = 5 * 60 * 1000; // check every 5 minutes
-const NODE_MEMORY_LIMIT_MB = 256; // Max heap per child Next.js process
+function feContainerName(id: string): string { return `guru-fe-${id.slice(0, 8)}` }
+function beContainerName(id: string): string { return `guru-be-${id.slice(0, 8)}` }
 
-function persistState(): void {
-  try {
-    if (!existsSync(BASE_DIR)) {
-      mkdirSync(BASE_DIR, { recursive: true });
-    }
-    const entries: PersistedProcess[] = [];
-    for (const info of processes.values()) {
-      entries.push({ id: info.id, cwd: info.cwd, createdAt: info.createdAt });
-    }
-    writeFileSync(STATE_FILE, JSON.stringify(entries, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[process] Failed to persist state:", err);
-  }
-}
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
-function loadPersistedState(): PersistedProcess[] {
-  try {
-    if (existsSync(STATE_FILE)) {
-      const raw = readFileSync(STATE_FILE, "utf-8");
-      return JSON.parse(raw) as PersistedProcess[];
-    }
-  } catch (err) {
-    console.error("[process] Failed to load persisted state:", err);
-  }
-  return [];
-}
-
-function removeFromPersistedState(id: string): void {
-  try {
-    const entries = loadPersistedState().filter((e) => e.id !== id);
-    writeFileSync(STATE_FILE, JSON.stringify(entries, null, 2), "utf-8");
-  } catch (err) {
-    console.error("[process] Failed to remove from persisted state:", err);
-  }
+async function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
 }
 
 async function runCommand(cmd: string, args: string[], cwd: string): Promise<void> {
+  const { spawn } = await import("child_process")
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, stdio: "inherit" });
-    child.on("exit", (code) => {
-      code === 0 ? resolve() : reject(new Error(`${cmd} exited with code ${code}`));
-    });
-    child.on("error", reject);
-  });
+    const child = spawn(cmd, args, { cwd, stdio: "inherit" })
+    child.on("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`${cmd} exited with code ${code}`))
+    )
+    child.on("error", reject)
+  })
 }
 
-async function waitForServerReady(
-  port: number,
-  timeoutMs: number = 60_000
-): Promise<boolean> {
-  const start = Date.now();
+async function waitForReady(port: number, timeoutMs = 60_000): Promise<boolean> {
+  const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     try {
-      const res = await fetch(`http://localhost:${port}`, {
+      const res = await fetch(`http://${HOST_GW}:${port}/`, {
         signal: AbortSignal.timeout(2000),
-      });
-      if (res.ok || res.status === 404) return true;
-    } catch {
-      // not ready yet
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  return false;
-}
-
-function spawnDevServer(info: ProcessInfo): ChildProcess {
-  const proc = spawn("pnpm", ["dev"], {
-    cwd: info.cwd,
-    env: {
-      ...process.env,
-      PORT: String(info.port),
-      NODE_ENV: "development",
-      NODE_OPTIONS: `--max-old-space-size=${NODE_MEMORY_LIMIT_MB}`,
-    },
-    stdio: "pipe",
-  });
-
-  // Rate-limit child process log output to prevent memory buildup
-  let lastLogTime = 0;
-  const LOG_THROTTLE_MS = 2_000;
-
-  proc.stdout?.on("data", (data: Buffer) => {
-    const now = Date.now();
-    if (now - lastLogTime > LOG_THROTTLE_MS) {
-      const line = data.toString().trim();
-      if (line) console.log(`[process:${info.id.slice(0, 8)}] ${line.slice(0, 200)}`);
-      lastLogTime = now;
-    }
-  });
-  proc.stderr?.on("data", (data: Buffer) => {
-    // Always log errors but truncate
-    const line = data.toString().trim();
-    if (line) console.error(`[process:${info.id.slice(0, 8)}] ${line.slice(0, 500)}`);
-  });
-
-  // Drain stdout/stderr to prevent backpressure, even if we don't log
-  proc.stdout?.resume();
-  proc.stderr?.resume();
-
-  proc.on("exit", (code, signal) => {
-    console.warn(
-      `[process] Dev server ${info.id.slice(0, 8)} exited (code=${code}, signal=${signal})`
-    );
-
-    const current = processes.get(info.id);
-    if (current) {
-      current.proc = undefined;
-      current.ready = false;
-      current.status = "stopped";
-    }
-
-    if (deletingSet.has(info.id)) {
-      return;
-    }
-
-    scheduleRestart(info.id);
-  });
-
-  return proc;
-}
-
-function scheduleRestart(id: string): void {
-  if (deletingSet.has(id)) return;
-
-  const attempts = restartAttempts.get(id) ?? 0;
-  if (attempts >= MAX_RESTART_ATTEMPTS) {
-    console.error(
-      `[process] Max restart attempts (${MAX_RESTART_ATTEMPTS}) reached for ${id.slice(0, 8)}. Giving up.`
-    );
-    restartAttempts.delete(id);
-    // Also remove from processes map to free memory
-    const info = processes.get(id);
-    if (info && !info.proc) {
-      processes.delete(id);
-    }
-    return;
-  }
-
-  const delay = RESTART_BASE_DELAY_MS * Math.pow(2, attempts);
-  restartAttempts.set(id, attempts + 1);
-
-  console.log(
-    `[process] Scheduling restart #${attempts + 1} for ${id.slice(0, 8)} in ${delay}ms`
-  );
-
-  setTimeout(async () => {
-    if (deletingSet.has(id)) return;
-
-    const info = processes.get(id);
-    if (!info) return;
-    if (info.status === "running" && info.proc) return;
-
-    try {
-      await startProcessInternal(info);
-      restartAttempts.delete(id);
-      console.log(`[process] Successfully restarted ${id.slice(0, 8)}`);
-    } catch (err) {
-      console.error(`[process] Restart failed for ${id.slice(0, 8)}:`, err);
-    }
-  }, delay);
-}
-
-async function startProcessInternal(info: ProcessInfo): Promise<void> {
-  info.status = "starting";
-  info.ready = false;
-
-  // Auto-install if node_modules is missing
-  const nodeModulesPath = path.join(info.cwd, "node_modules");
-  if (!existsSync(nodeModulesPath)) {
-    console.log(`[process] node_modules missing for ${info.id.slice(0, 8)}, running pnpm install...`);
-    try {
-      await runCommand("pnpm", ["install"], info.cwd);
-      console.log(`[process] pnpm install completed for ${info.id.slice(0, 8)}`);
-    } catch (err) {
-      console.error(`[process] pnpm install failed for ${info.id.slice(0, 8)}:`, err);
-      info.status = "stopped";
-      throw err;
-    }
-  }
-
-  // Clean stale .next/dev/lock if it exists
-  const lockFile = path.join(info.cwd, ".next", "dev", "lock");
-  if (existsSync(lockFile)) {
-    try {
-      const { unlinkSync } = await import("fs");
-      unlinkSync(lockFile);
-      console.log(`[process] Removed stale .next/dev/lock for ${info.id.slice(0, 8)}`);
+      })
+      if (res.status < 500) return true
     } catch {}
+    await sleep(1000)
   }
+  return false
+}
 
-  const port = await getPort();
-  info.port = port;
+function touchProcess(id: string): void {
+  const info = processes.get(id)
+  if (info) info.lastAccessedAt = new Date().toISOString()
+}
 
-  const proc = spawnDevServer(info);
-  info.proc = proc;
-  info.status = "running";
+// ── Template merging (no-clobber copy) ───────────────────────────────────────
 
-  const isReady = await waitForServerReady(port, 60_000);
-  info.ready = isReady;
-  if (!isReady) {
-    console.warn(`[process] Dev server for ${info.id.slice(0, 8)} did not become ready within timeout`);
+/** Recursively copy files from src to dest, skipping files that already exist and .git dirs */
+async function mergeTemplateDirNoClobber(src: string, dest: string): Promise<void> {
+  const entries = await fs.readdir(src, { withFileTypes: true })
+  for (const entry of entries) {
+    if (entry.name === ".git") continue
+    const srcPath = path.join(src, entry.name)
+    const destPath = path.join(dest, entry.name)
+    if (entry.isDirectory()) {
+      await fs.mkdir(destPath, { recursive: true })
+      await mergeTemplateDirNoClobber(srcPath, destPath)
+    } else {
+      if (!existsSync(destPath)) {
+        await fs.copyFile(srcPath, destPath)
+      }
+    }
   }
 }
+
+// ── vite.config.ts + .env.local patching ─────────────────────────────────────
+
+
+async function patchViteConfig(cwd: string, id: string): Promise<void> {
+  const viteConfigPath = path.join(cwd, "vite.config.ts")
+  const base = `/containers/${id}/preview/`
+  const content = `import path from "path";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  base: "${base}",
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+    },
+  },
+  server: {
+    port: parseInt(process.env.PORT ?? "3000"),
+    strictPort: true,
+    host: "0.0.0.0",
+    allowedHosts: true,
+    hmr: false,
+  },
+});
+`
+  await fs.writeFile(viteConfigPath, content, "utf-8")
+  const envLocalPath = path.join(cwd, ".env.local")
+  await fs.writeFile(envLocalPath, `VITE_API_BASE=/containers/${id}/preview\n`, "utf-8")
+
+  console.log(`[process] Patched vite.config.ts and .env.local (id=${id.slice(0, 8)})`)
+}
+
+// ── Docker container runners ──────────────────────────────────────────────────
+
+async function runFrontendContainer(info: ProcessInfo): Promise<void> {
+  const envs: Record<string, string> = {
+    PORT: "3000",
+    NODE_ENV: "development",
+  }
+
+  await docker.run({
+    name: info.feContainerName,
+    image: SANDBOX_IMAGE,
+    detach: true,
+    restart: "unless-stopped",
+    memory: "768m",
+    cpus: "1.0",
+    ports: [`${info.port}:3000`],
+    envs,
+    mounts: [
+      { source: PROCESS_APPS_VOLUME, target: "/workspaces" },
+      { source: BUN_CACHE_VOLUME, target: "/root/.bun/install/cache" },
+    ],
+    labels: {
+      "guru.projectId": info.id,
+      "guru.type": "frontend",
+      "guru.port": String(info.port),
+      "guru.createdAt": info.createdAt,
+    },
+    extraHosts: ["host.docker.internal:host-gateway"],
+    network: COMPOSE_NETWORK,
+    workdir: `/workspaces/${info.id}`,
+    cmd: ["bun", "run", "dev"],
+  })
+}
+
+async function runBackendContainer(info: ProcessInfo, backendPort: number): Promise<void> {
+  const envs: Record<string, string> = {
+    PORT: String(backendPort),
+    NODE_ENV: "development",
+    DATABASE_URL: getProjectDbUrl(info.id),
+  }
+
+  await docker.run({
+    name: info.beContainerName!,
+    image: SANDBOX_IMAGE,
+    detach: true,
+    restart: "unless-stopped",
+    memory: "384m",
+    cpus: "0.5",
+    ports: [`${backendPort}:${backendPort}`],
+    envs,
+    mounts: [
+      { source: PROCESS_APPS_VOLUME, target: "/workspaces" },
+      { source: BUN_CACHE_VOLUME, target: "/root/.bun/install/cache" },
+    ],
+    labels: {
+      "guru.projectId": info.id,
+      "guru.type": "backend",
+      "guru.port": String(backendPort),
+      "guru.createdAt": info.createdAt,
+    },
+    extraHosts: ["host.docker.internal:host-gateway"],
+    network: COMPOSE_NETWORK,
+    workdir: `/workspaces/${info.id}/backend`,
+    cmd: ["bun", "run", "dev"],
+  })
+}
+
+// ── Core start/stop ───────────────────────────────────────────────────────────
+
+async function startFrontendContainer(info: ProcessInfo): Promise<void> {
+  info.status = "starting"
+  info.ready = false
+
+  const ceName = info.feContainerName
+
+  // Container exists (stopped) → restart it
+  if (await docker.exists(ceName)) {
+    await docker.start(ceName)
+  } else {
+    // Container gone (e.g., manual rm) → re-create
+    const port = await getPort({ port: FE_PORT_RANGE })
+    info.port = port
+    await runFrontendContainer(info)
+  }
+
+  info.status = "running"
+  const isReady = await waitForReady(info.port, 60_000)
+  info.ready = isReady
+  if (!isReady) {
+    console.warn(`[process] Frontend ${info.id.slice(0, 8)} did not become ready`)
+    info.status = "error"
+  }
+}
+
+// ── LRU eviction ─────────────────────────────────────────────────────────────
+
+async function evictLRUIfNeeded(): Promise<void> {
+  const running = [...processes.values()].filter((p) => p.status === "running")
+  if (running.length < MAX_CONCURRENT_PROCESSES) return
+
+  console.warn(`[process] Max concurrent (${MAX_CONCURRENT_PROCESSES}) reached. Evicting LRU.`)
+  const lru = running.sort(
+    (a, b) => new Date(a.lastAccessedAt).getTime() - new Date(b.lastAccessedAt).getTime()
+  )[0]
+  if (lru) await stopProcess(lru.id)
+}
+
+// ── Public API ────────────────────────────────────────────────────────────────
 
 export async function createProcess(id: string): Promise<{ port: number }> {
-  // Enforce max concurrent processes — count all active slots (running or restarting)
-  const activeProcesses = [...processes.values()].filter(p => p.proc || p.status === 'running' || p.status === 'starting');
-  if (activeProcesses.length >= MAX_CONCURRENT_PROCESSES) {
-    console.warn(`[process] Max concurrent processes (${MAX_CONCURRENT_PROCESSES}) reached. Stopping least recently accessed.`);
-    // Sort by lastAccessedAt, stop the least recently used
-    const lru = activeProcesses
-      .sort((a, b) => new Date(a.lastAccessedAt).getTime() - new Date(b.lastAccessedAt).getTime())[0];
-    if (lru) {
-      await stopProcess(lru.id);
-    }
-  }
+  await evictLRUIfNeeded()
 
-  const cwd = path.join(BASE_DIR, id);
-  await fs.mkdir(cwd, { recursive: true });
+  const cwd = path.join(BASE_DIR, id)
+  await fs.mkdir(cwd, { recursive: true })
 
-  await runCommand(
-    "git",
-    ["clone", "https://github.com/beguruuu/guru-nextjs-template.git", cwd],
-    process.cwd()
-  );
+  // Clone React Vite frontend template
+  await runCommand("git", ["clone", FRONTEND_TEMPLATE_URL, cwd], "/tmp")
 
-  await runCommand("pnpm", ["install"], cwd);
+  // Patch vite.config.ts + write .env.local
+  await patchViteConfig(cwd, id)
 
-  const port = await getPort();
+  // Install frontend deps (in platform container, shared volume)
+  await runCommand("bun", ["install"], cwd)
 
-  const now = new Date().toISOString();
+  const port = await getPort({ port: FE_PORT_RANGE })
+  const now = new Date().toISOString()
   const info: ProcessInfo = {
     id,
     cwd,
+    feContainerName: feContainerName(id),
     port,
     status: "starting",
     ready: false,
     createdAt: now,
     lastAccessedAt: now,
-  };
-  processes.set(id, info);
-  persistState();
+  }
+  processes.set(id, info)
 
-  const proc = spawnDevServer(info);
-  info.proc = proc;
-  info.status = "running";
+  // Remove any stale container from previous run
+  await docker.remove(info.feContainerName, true)
 
-  const isReady = await waitForServerReady(port, 60_000);
-  info.ready = isReady;
+  await runFrontendContainer(info)
+  info.status = "running"
+
+  const isReady = await waitForReady(port, 60_000)
+  info.ready = isReady
   if (!isReady) {
-    console.warn(`[process] Dev server for ${id.slice(0, 8)} did not become ready within timeout`);
+    console.warn(`[process] Dev server for ${id.slice(0, 8)} did not become ready`)
   }
 
-  return { port };
+  return { port }
 }
 
 export async function startProcess(id: string): Promise<{ port: number }> {
-  const info = processes.get(id);
-  if (!info) throw new Error("Process not found");
-  if (info.status === "running" && info.proc) return { port: info.port };
-
-  restartAttempts.delete(id);
-  await startProcessInternal(info);
-
-  return { port: info.port };
-}
-
-/** Touch a process to update its last-accessed timestamp (prevents idle cleanup) */
-function touchProcess(id: string): void {
-  const info = processes.get(id);
-  if (info) info.lastAccessedAt = new Date().toISOString();
-}
-
-export async function ensureProcessRunning(id: string): Promise<ProcessInfo | undefined> {
-  let info = processes.get(id);
-
-  if (info && info.status === "running" && info.proc) {
-    touchProcess(id);
-    return info;
+  const info = processes.get(id)
+  if (!info) throw new Error(`Process not found: ${id}`)
+  if (info.status === "running" && await docker.isRunning(info.feContainerName)) {
+    return { port: info.port }
   }
-
-  if (info && (info.status === "stopped" || !info.proc)) {
-    try {
-      restartAttempts.delete(id);
-      await startProcessInternal(info);
-      touchProcess(id);
-      return info;
-    } catch (err) {
-      console.error(`[process] ensureRunning: failed to restart ${id.slice(0, 8)}:`, err);
-      return undefined;
-    }
-  }
-
-  const candidateCwd = path.join(BASE_DIR, id);
-  if (existsSync(candidateCwd)) {
-    const port = await getPort();
-    const nowStr = new Date().toISOString();
-    const recovered: ProcessInfo = {
-      id,
-      cwd: candidateCwd,
-      port,
-      status: "starting",
-      ready: false,
-      createdAt: nowStr,
-      lastAccessedAt: nowStr,
-    };
-    processes.set(id, recovered);
-    persistState();
-
-    try {
-      await startProcessInternal(recovered);
-      touchProcess(id);
-      return recovered;
-    } catch (err) {
-      console.error(`[process] ensureRunning: failed to recover ${id.slice(0, 8)}:`, err);
-      return undefined;
-    }
-  }
-
-  return undefined;
+  await startFrontendContainer(info)
+  return { port: info.port }
 }
 
 export async function stopProcess(id: string): Promise<void> {
-  const info = processes.get(id);
-  if (!info || !info.proc) return;
-  deletingSet.add(id);
-  
-  const proc = info.proc;
-  info.proc = undefined;
-  info.status = "stopped";
-  info.ready = false;
+  const info = processes.get(id)
+  if (!info) return
 
-  // Kill and wait for exit (max 5s)
-  proc.kill("SIGTERM");
-  await new Promise<void>((resolve) => {
-    const timeout = setTimeout(() => {
-      proc.kill("SIGKILL");
-      resolve();
-    }, 5_000);
-    proc.on("exit", () => {
-      clearTimeout(timeout);
-      resolve();
-    });
-  });
-
-  // Clean stale .next/dev/lock
-  const lockFile = path.join(info.cwd, ".next", "dev", "lock");
-  if (existsSync(lockFile)) {
-    try {
-      const { unlinkSync } = await import("fs");
-      unlinkSync(lockFile);
-    } catch {}
-  }
-
-  deletingSet.delete(id);
+  await docker.stop(info.feContainerName)
+  info.status = "stopped"
+  info.ready = false
 }
 
 export async function deleteProcess(id: string): Promise<void> {
-  deletingSet.add(id);
+  const info = processes.get(id)
 
-  const info = processes.get(id);
+  // Stop and remove frontend container
+  const feName = info?.feContainerName ?? feContainerName(id)
+  await docker.stop(feName)
+  await docker.remove(feName, true)
+
+  // Stop and remove backend container
+  const beName = info?.beContainerName ?? beContainerName(id)
+  await docker.stop(beName)
+  await docker.remove(beName, true)
+
+  // Remove source files from volume
+  const cwd = info?.cwd ?? path.join(BASE_DIR, id)
+  if (existsSync(cwd)) {
+    await fs.rm(cwd, { recursive: true, force: true })
+  }
+
+  processes.delete(id)
+  console.log(`[process] Deleted ${id.slice(0, 8)}`)
+}
+
+export async function ensureProcessRunning(id: string): Promise<ProcessInfo | undefined> {
+  let info = processes.get(id)
+
   if (info) {
-    if (info.proc) {
-      info.proc.kill("SIGTERM");
-      info.proc = undefined;
+    // Check real container state
+    const running = await docker.isRunning(info.feContainerName)
+    if (running) {
+      if (info.status !== "running") { info.status = "running"; info.ready = true }
+      touchProcess(id)
+      return info
     }
-    await fs.rm(info.cwd, { recursive: true, force: true });
-    processes.delete(id);
-  } else {
-    const candidate = path.join(BASE_DIR, id);
-    if (existsSync(candidate)) {
-      await fs.rm(candidate, { recursive: true, force: true });
+    // Container stopped → restart
+    try {
+      await startFrontendContainer(info)
+      touchProcess(id)
+      return info
+    } catch (err) {
+      console.error(`[process] ensureRunning restart failed ${id.slice(0, 8)}:`, err)
+      return undefined
     }
   }
 
-  restartAttempts.delete(id);
-  removeFromPersistedState(id);
-  deletingSet.delete(id);
+  // Not in memory — check if cwd exists on disk (e.g. after platform restart race)
+  const candidateCwd = path.join(BASE_DIR, id)
+  if (existsSync(path.join(candidateCwd, "package.json"))) {
+    const port = await getPort({ port: FE_PORT_RANGE })
+    const now = new Date().toISOString()
+    const recovered: ProcessInfo = {
+      id,
+      cwd: candidateCwd,
+      feContainerName: feContainerName(id),
+      port,
+      status: "stopped",
+      ready: false,
+      createdAt: now,
+      lastAccessedAt: now,
+    }
+    processes.set(id, recovered)
+    try {
+      await startFrontendContainer(recovered)
+      touchProcess(id)
+      return recovered
+    } catch (err) {
+      console.error(`[process] ensureRunning recovery failed ${id.slice(0, 8)}:`, err)
+      return undefined
+    }
+  }
+
+  return undefined
 }
 
+// ── Backend process management ────────────────────────────────────────────────
+
+export async function startBackendProcess(id: string): Promise<{ backendPort: number }> {
+  let info = processes.get(id)
+  if (!info) {
+    // Try to recover the frontend process first
+    const recovered = await ensureProcessRunning(id)
+    if (!recovered) throw new Error(`Frontend process not found for project ${id}`)
+    info = recovered
+  }
+
+  // Stop existing backend if running
+  if (info.backendStatus === "running" || info.beContainerName) {
+    await stopBackendProcess(id)
+  }
+
+  const backendCwd = path.join(info.cwd, "backend")
+  const backendPkgJson = path.join(backendCwd, "package.json")
+
+  // Clone Express template if package.json is missing.
+  // The AI may have already created backend/src/ files (triggering this function),
+  // but the template's infrastructure files (package.json, tsconfig, drizzle config)
+  // are still needed.
+  if (!existsSync(backendPkgJson)) {
+    console.log(`[process] Cloning Express template for ${id.slice(0, 8)}...`)
+    if (!existsSync(backendCwd)) {
+      // Fresh clone — directory doesn't exist yet
+      await fs.mkdir(backendCwd, { recursive: true })
+      await runCommand("git", ["clone", BACKEND_TEMPLATE_URL, backendCwd], "/tmp")
+    } else {
+      // Directory exists (AI wrote source files) but no package.json.
+      // Clone template to a temp dir, then copy infrastructure files without
+      // overwriting AI-generated source files.
+      const tmpClone = path.join("/tmp", `guru-be-tpl-${id.slice(0, 8)}-${Date.now()}`)
+      await runCommand("git", ["clone", BACKEND_TEMPLATE_URL, tmpClone], "/tmp")
+      // Recursively copy template files, skip any that already exist (AI-written)
+      await mergeTemplateDirNoClobber(tmpClone, backendCwd)
+      await fs.rm(tmpClone, { recursive: true, force: true }).catch(() => {})
+      console.log(`[process] Merged template infrastructure into existing backend dir`)
+    }
+  }
+
+  // Install backend deps (in platform container, shared volume)
+  console.log(`[process] Installing backend deps for ${id.slice(0, 8)}...`)
+  await runCommand("bun", ["install"], backendCwd)
+
+  const backendPort = await getPort({ port: BE_PORT_RANGE })
+
+  // Ensure the project's PostgreSQL schema exists before writing config
+  const schemaName = `project_${id.replaceAll("-", "_")}`
+  await provisionProjectSchema(id)
+  const envContent = [
+    `PORT=${backendPort}`,
+    `DATABASE_URL=${getProjectDbUrl(id)}`,
+    `DATABASE_SCHEMA=${schemaName}`,
+    `NODE_ENV=development`,
+  ].join("\n")
+  await fs.writeFile(path.join(backendCwd, ".env"), envContent, "utf-8")
+
+  // Write db/index.ts that sets search_path on connection.
+  // This OVERWRITES the AI-generated version to ensure schema isolation.
+  // The `postgres` npm package ignores `options=-csearch_path=...` in the URL,
+  // so we must use the `connection` option instead.
+  const dbIndexContent = `import 'dotenv/config'
+import { drizzle } from 'drizzle-orm/postgres-js'
+import postgres from 'postgres'
+import * as schema from './schema'
+
+const sql = postgres(process.env.DATABASE_URL!, {
+  max: 5,
+  connection: {
+    search_path: process.env.DATABASE_SCHEMA ?? 'public',
+  },
+})
+export const db = drizzle(sql, { schema })
+`
+  await fs.mkdir(path.join(backendCwd, "src", "db"), { recursive: true })
+  await fs.writeFile(path.join(backendCwd, "src", "db", "index.ts"), dbIndexContent, "utf-8")
+
+  // Write project-specific drizzle.config.ts (overwrite template version).
+  // Used by `drizzle-kit generate` to produce migration SQL from schema code.
+  // The actual DB push is done by runDbPush in package.ts using pgClient
+  // with SET LOCAL search_path for schema isolation.
+  const drizzleConfig = `import "dotenv/config";
+import { defineConfig } from "drizzle-kit";
+
+export default defineConfig({
+  schema: "./src/db/schema.ts",
+  out: "./drizzle",
+  dialect: "postgresql",
+  dbCredentials: {
+    url: process.env.DATABASE_URL!,
+  },
+});
+`
+  await fs.writeFile(path.join(backendCwd, "drizzle.config.ts"), drizzleConfig, "utf-8")
+  console.log(`[process] Wrote .env, db/index.ts, drizzle.config.ts (schema=${schemaName})`)
+
+  info.beContainerName = beContainerName(id)
+  info.backendPort = backendPort
+  info.backendStatus = "starting"
+  info.backendReady = false
+
+  // Remove stale container
+  await docker.remove(info.beContainerName, true)
+
+  await runBackendContainer(info, backendPort)
+  info.backendStatus = "running"
+
+  const isReady = await waitForReady(backendPort, 30_000)
+  info.backendReady = isReady
+  if (!isReady) {
+    console.warn(`[process] Backend ${id.slice(0, 8)} did not become ready`)
+  }
+
+  // No frontend restart needed — the platform backend proxy routes /api/* directly
+  // to the backend container (see index.ts preview-proxy middleware).
+
+  return { backendPort }
+}
+
+export async function stopBackendProcess(id: string): Promise<void> {
+  const info = processes.get(id)
+  if (!info) return
+
+  const beName = info.beContainerName ?? beContainerName(id)
+  await docker.stop(beName)
+  await docker.remove(beName, true)
+
+  info.beContainerName = undefined
+  info.backendPort = undefined
+  info.backendStatus = "stopped"
+  info.backendReady = false
+}
+
+export function getBackendProcessInfo(id: string): {
+  status: string
+  port?: number
+  ready: boolean
+} {
+  const info = processes.get(id)
+  return {
+    status: info?.backendStatus ?? "stopped",
+    port: info?.backendPort,
+    ready: info?.backendReady ?? false,
+  }
+}
+
+// ── Read-only helpers ─────────────────────────────────────────────────────────
+
 export function getProcessInfo(id: string): ProcessInfo | undefined {
-  return processes.get(id);
+  return processes.get(id)
 }
 
 export function getProjectPath(id: string): string | undefined {
-  const info = processes.get(id);
-  if (info) return info.cwd;
-
-  const candidate = path.join(BASE_DIR, id);
-  if (existsSync(candidate)) return candidate;
-
-  return undefined;
+  const info = processes.get(id)
+  if (info) return info.cwd
+  const candidate = path.join(BASE_DIR, id)
+  if (existsSync(candidate)) return candidate
+  return undefined
 }
 
 export async function listProjectProcesses(): Promise<{
-  id: string;
-  status: string;
-  port: number;
-  ready: boolean;
-  url: string;
-  pid: number | undefined;
-  createdAt: string;
+  id: string
+  status: string
+  port: number
+  ready: boolean
+  url: string
+  pid: undefined    // kept for API compat, always undefined
+  createdAt: string
+  backendStatus: string
+  backendPort?: number
+  backendReady: boolean
 }[]> {
-  const list: {
-    id: string;
-    status: string;
-    port: number;
-    ready: boolean;
-    url: string;
-    pid: number | undefined;
-    createdAt: string;
-  }[] = [];
-
+  const list = []
   for (const info of processes.values()) {
     list.push({
       id: info.id,
       status: info.status,
       port: info.port,
       ready: info.ready,
-      url: `http://localhost:${info.port}`,
-      pid: info.proc?.pid,
+      url: `http://${HOST_GW}:${info.port}`,
+      pid: undefined as undefined,
       createdAt: info.createdAt,
-    });
+      backendStatus: info.backendStatus ?? "stopped",
+      backendPort: info.backendPort,
+      backendReady: info.backendReady ?? false,
+    })
   }
-
-  return list;
+  return list
 }
 
 export function isProcessReady(id: string): boolean {
-  const info = processes.get(id);
-  return !!info && info.ready;
+  const info = processes.get(id)
+  return !!info && info.ready
 }
 
 export async function probeProcessReady(id: string): Promise<boolean> {
-  const info = processes.get(id);
-  if (!info) return false;
-  if (info.ready) return true;
-
+  const info = processes.get(id)
+  if (!info) return false
+  if (info.ready) return true
   try {
-    const res = await fetch(`http://localhost:${info.port}`, {
+    const res = await fetch(`http://${HOST_GW}:${info.port}/`, {
       signal: AbortSignal.timeout(2000),
-    });
-    if (res.ok || res.status === 404) {
-      info.ready = true;
-      return true;
+    })
+    if (res.status < 500) {
+      info.ready = true
+      return true
     }
-  } catch {
-    // not reachable
-  }
-  return false;
+  } catch {}
+  return false
 }
 
+// ── State recovery (from Docker labels, not JSON) ─────────────────────────────
+
 export async function recoverProcesses(): Promise<void> {
-  console.log("[process] Recovering processes from persisted state (lazy-only mode)...");
+  console.log("[process] Reconciling with Docker (looking for guru-fe-* containers)...")
 
-  const persisted = loadPersistedState();
-
-  const diskIds = new Set<string>();
+  let containers: Awaited<ReturnType<typeof docker.listByLabel>>
   try {
-    if (existsSync(BASE_DIR)) {
-      const entries = await fs.readdir(BASE_DIR, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.isDirectory() && !entry.name.startsWith(".")) {
-          diskIds.add(entry.name);
-        }
-      }
-    }
+    containers = await docker.listByLabel("guru.type=frontend")
   } catch (err) {
-    console.error("[process] Failed to scan BASE_DIR:", err);
+    console.error("[process] Failed to list Docker containers:", err)
+    // Fallback: scan disk for project dirs
+    await recoverFromDisk()
+    return
   }
 
-  const idsToRecover = new Set<string>();
-  for (const p of persisted) {
-    if (diskIds.has(p.id)) {
-      idsToRecover.add(p.id);
-    }
-  }
-  for (const diskId of diskIds) {
-    idsToRecover.add(diskId);
-  }
+  for (const c of containers) {
+    const id = c.labels["guru.projectId"]
+    const portStr = c.labels["guru.port"]
+    const createdAt = c.labels["guru.createdAt"] ?? new Date().toISOString()
 
-  console.log(`[process] Found ${idsToRecover.size} project(s) on disk`);
-
-  // OPTIMIZATION: Register ALL processes as stopped — NO eager starts.
-  // Dev servers will start on-demand when user actually accesses the project.
-  // This saves ~400-800MB RAM per process that would otherwise start unused.
-  for (const id of idsToRecover) {
-    const cwd = path.join(BASE_DIR, id);
+    if (!id || !portStr) continue
+    const cwd = path.join(BASE_DIR, id)
     if (!existsSync(path.join(cwd, "package.json"))) {
-      console.warn(`[process] Skipping ${id.slice(0, 8)} — no package.json found`);
-      continue;
+      console.warn(`[process] Container ${c.name} has no project dir, skipping`)
+      continue
     }
 
-    const existing = persisted.find((p) => p.id === id);
-    const now = new Date().toISOString();
     const info: ProcessInfo = {
       id,
       cwd,
-      port: 0, // Will be assigned when actually started
-      status: "stopped",
-      ready: false,
-      createdAt: existing?.createdAt ?? now,
-      lastAccessedAt: existing?.createdAt ?? now, // Use original time, not now
-    };
+      feContainerName: c.name,
+      port: parseInt(portStr),
+      status: c.running ? "running" : "stopped",
+      ready: c.running,
+      createdAt,
+      lastAccessedAt: new Date().toISOString(),
+    }
 
-    processes.set(id, info);
-    console.log(`[process] Registered ${id.slice(0, 8)} (lazy — will start on first request)`);
+    // Check for companion backend container
+    const beName = beContainerName(id)
+    if (await docker.exists(beName)) {
+      const beRunning = await docker.isRunning(beName)
+      info.beContainerName = beName
+      info.backendStatus = beRunning ? "running" : "stopped"
+      info.backendReady = beRunning
+      // Recover backend port from labels
+      try {
+        const beContainers = await docker.listByLabel("guru.type=backend")
+        const beRecord = beContainers.find((b) => b.labels["guru.projectId"] === id)
+        if (beRecord?.labels["guru.port"]) {
+          info.backendPort = parseInt(beRecord.labels["guru.port"])
+        }
+      } catch {}
+    }
+
+    processes.set(id, info)
+    console.log(`[process] Recovered ${id.slice(0, 8)} (status=${info.status}, port=${info.port})`)
   }
 
-  persistState();
-  console.log(`[process] Recovery complete: ${processes.size} project(s) registered, 0 started`);
+  console.log(`[process] Recovery complete: ${processes.size} project(s) registered`)
 }
 
-/** Graceful shutdown: stop all child processes and clean up */
+async function recoverFromDisk(): Promise<void> {
+  console.log("[process] Falling back to disk scan for process recovery...")
+  try {
+    if (!existsSync(BASE_DIR)) return
+    const entries = await fs.readdir(BASE_DIR, { withFileTypes: true })
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue
+      const id = entry.name
+      const cwd = path.join(BASE_DIR, id)
+      if (!existsSync(path.join(cwd, "package.json"))) continue
+      const now = new Date().toISOString()
+      processes.set(id, {
+        id, cwd,
+        feContainerName: feContainerName(id),
+        port: 0,
+        status: "stopped",
+        ready: false,
+        createdAt: now,
+        lastAccessedAt: now,
+      })
+    }
+    console.log(`[process] Disk scan found ${processes.size} project(s)`)
+  } catch (err) {
+    console.error("[process] Disk scan failed:", err)
+  }
+}
+
+// ── Shutdown ──────────────────────────────────────────────────────────────────
+
 export async function shutdown(): Promise<void> {
-  console.log(`[process] Shutting down ${processes.size} process(es)...`);
-  const promises: Promise<void>[] = [];
-  for (const info of processes.values()) {
-    if (info.proc) {
-      deletingSet.add(info.id);
-      info.proc.kill('SIGTERM');
-      promises.push(
-        new Promise<void>((resolve) => {
-          const timeout = setTimeout(() => {
-            info.proc?.kill('SIGKILL');
-            resolve();
-          }, 5_000);
-          info.proc?.on('exit', () => {
-            clearTimeout(timeout);
-            resolve();
-          });
-        })
-      );
-    }
-  }
-  await Promise.allSettled(promises);
-  processes.clear();
-  restartAttempts.clear();
-  deletingSet.clear();
-  console.log('[process] All processes stopped.');
+  console.log(`[process] Platform shutting down — containers keep running (restart=unless-stopped)`)
+  // Containers have --restart unless-stopped, so they survive platform restarts.
+  // We just clear in-memory state.
+  processes.clear()
 }
 
-// --- Idle Process Cleanup ---
-// Stop dev servers that haven't been accessed in IDLE_TIMEOUT_MS
+// ── Idle cleanup ──────────────────────────────────────────────────────────────
+
 setInterval(() => {
-  const now = Date.now();
+  const now = Date.now()
   for (const [id, info] of processes) {
-    if (info.status !== 'running' || !info.proc) continue;
-    const lastAccess = new Date(info.lastAccessedAt).getTime();
-    const idleMs = now - lastAccess;
+    if (info.status !== "running") continue
+    const idleMs = now - new Date(info.lastAccessedAt).getTime()
     if (idleMs > IDLE_TIMEOUT_MS) {
-      console.log(`[process] Stopping idle process ${id.slice(0, 8)} (idle ${Math.round(idleMs / 60000)}m)`);
-      stopProcess(id).catch(err =>
-        console.error(`[process] Failed to stop idle process ${id.slice(0, 8)}:`, err)
-      );
+      console.log(`[process] Stopping idle container ${id.slice(0, 8)} (idle ${Math.round(idleMs / 60000)}m)`)
+      stopProcess(id).catch((err) =>
+        console.error(`[process] Failed to idle-stop ${id.slice(0, 8)}:`, err)
+      )
     }
   }
-}, IDLE_CHECK_INTERVAL_MS);
+}, IDLE_CHECK_INTERVAL_MS)

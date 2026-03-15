@@ -1,4 +1,3 @@
-"use client";
 
 import { Calendar, MoreHorizontal, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";

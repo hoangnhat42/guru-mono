@@ -1,5 +1,3 @@
-"use client";
-
 import {
   BarChart3,
   CheckCircle,
@@ -28,7 +26,7 @@ import {
   Warehouse,
   Wrench,
 } from "lucide-react";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
 import {
@@ -564,7 +562,7 @@ export const WorkspaceDashboard = ({
           <div className="flex items-center gap-3 relative z-10">
 
             <Link
-              href="/"
+              to="/"
             >
               <img
                 src='/guru-text.png'
@@ -602,7 +600,7 @@ export const WorkspaceDashboard = ({
 
           <div className="hidden md:flex items-center gap-2 text-sm text-gray-500 dark:text-white/60 relative z-10">
             <Link
-              href="/"
+              to="/"
               className="hover:text-gray-900 dark:hover:text-white transition-colors flex items-center gap-1"
             >
               <Home className="w-3.5 h-3.5" />

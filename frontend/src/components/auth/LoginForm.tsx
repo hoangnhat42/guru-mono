@@ -1,8 +1,5 @@
-'use client';
-
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { FiMail, FiLock, FiEye, FiEyeOff, FiCopy } from 'react-icons/fi';
 import { motion } from 'framer-motion';

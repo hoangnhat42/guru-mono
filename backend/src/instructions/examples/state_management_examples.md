@@ -11,7 +11,6 @@
 - Do NOT create fake API functions that return hardcoded data
 - Use `useState` with empty initial state and let users add data via forms
 - Only use React Query when the user explicitly asks to connect to a real API
-- Use Dexie (IndexedDB) for client-side data persistence when needed
 
 ## Example 1: Local State Management with User Input
 

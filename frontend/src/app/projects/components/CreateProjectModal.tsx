@@ -1,7 +1,5 @@
-"use client";
-
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useNavigate } from "react-router-dom";
 import {
   X,
   Package,
@@ -44,7 +42,7 @@ export const CreateProjectModal = ({
   defaultCategory,
   onProjectCreated,
 }: CreateProjectModalProps) => {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>(
@@ -118,11 +116,11 @@ export const CreateProjectModal = ({
                 setCurrentStage(parsed.stage);
               } else if (parsed.type === "complete") {
                 setProgress(100);
-                setLogs((prev) => [...prev, "Project created successfully!"]);
+                setLogs((prev) => [...prev, "Project created successfully! 123"]);
                 setTimeout(() => {
                   onProjectCreated?.(parsed.containerId, parsed.projectId);
                   handleClose();
-                  router.push(`/projects/${parsed.containerId}`);
+                  navigate(`/projects/${parsed.containerId}`);
                 }, 1000);
               } else if (parsed.type === "error") {
                 throw new Error(parsed.error);

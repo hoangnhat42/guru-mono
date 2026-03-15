@@ -1,6 +1,4 @@
-"use client";
-
-import { useRouter } from "next/navigation";
+import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { createContainer } from "../../../lib/backend/api";
@@ -9,7 +7,7 @@ import { createContainer } from "../../../lib/backend/api";
 export const ProjectPromptInterface = () => {
   const [promptInput, setPromptInput] = useState("");
   const [isCreatingFromPrompt, setIsCreatingFromPrompt] = useState(false);
-  const router = useRouter();
+  const navigate = useNavigate();
 
   const handlePromptSubmit = async () => {
     if (!promptInput.trim() || isCreatingFromPrompt) return;
@@ -29,7 +27,7 @@ export const ProjectPromptInterface = () => {
         duration: 2000,
       });
 
-      router.push(
+      navigate(
         `/projects/${containerId}?prompt=${encodeURIComponent(
           promptInput.trim()
         )}`

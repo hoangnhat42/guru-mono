@@ -1,8 +1,5 @@
-"use client";
-
 import { useState, useEffect } from "react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Container, getContainers, startContainer, stopContainer, deleteContainer } from "@/lib/backend/api";
 import toast from "react-hot-toast";
@@ -48,7 +45,7 @@ interface NavItemProps {
 
 const NavItem = ({ href, icon, label, isActive, isCollapsed }: NavItemProps) => (
   <Link
-    href={href}
+    to={href}
     className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group ${isActive
       ? "bg-[var(--guru-accent)] text-white shadow-lg shadow-[var(--guru-accent)]/25"
       : "text-[var(--muted-foreground)] hover:bg-[var(--glass-bg)] hover:text-[var(--foreground)]"
@@ -73,8 +70,8 @@ interface LeftSidebarProps {
 }
 
 export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) => {
-  const pathname = usePathname();
-  const router = useRouter();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
@@ -170,7 +167,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
   };
 
   const handleProjectClick = (projectId: string) => {
-    router.push(`/projects/${projectId}`);
+    navigate(`/projects/${projectId}`);
   };
 
   const handleToggleStatus = async (e: React.MouseEvent, project: Container) => {
@@ -211,7 +208,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
       toast.success(`Project "${project.name}" deleted successfully`);
 
       if (pathname === `/projects/${project.id}`) {
-        router.push("/projects");
+        navigate("/projects");
       }
     } catch (error) {
       console.error("Failed to delete project:", error);
@@ -226,7 +223,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
       {/* Header with Logo */}
       <div className={`p-4 flex items-center ${isCollapsed ? "justify-center" : "justify-between"}`}>
         {!isCollapsed && (
-          <Link href="/chat" className="flex items-center gap-2">
+          <Link to="/chat" className="flex items-center gap-2">
             <img
               src="/guru-text.png"
               alt="GURU"
@@ -393,7 +390,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
                   {recentChats.map((chat) => (
                     <Link
                       key={chat.id}
-                      href={`/chat/${chat.id}`}
+                      to={`/chat/${chat.id}`}
                       className="block px-3 py-2 text-sm text-[var(--muted-foreground)] hover:bg-[var(--glass-bg)] hover:text-[var(--foreground)] rounded-lg transition-colors truncate"
                     >
                       {chat.title}
@@ -467,7 +464,7 @@ export const LeftSidebar = ({ onNewProject, refreshKey = 0 }: LeftSidebarProps) 
             {isUserMenuOpen && (
               <div className={`absolute bottom-full ${isCollapsed ? "left-full ml-2" : "left-0 right-0 mx-3"} mb-1 glass-strong rounded-lg shadow-xl border border-[var(--glass-border)] overflow-hidden z-50 ${isCollapsed ? "w-48" : ""}`}>
                 <Link
-                  href="/profile"
+                  to="/profile"
                   onClick={() => setIsUserMenuOpen(false)}
                   className="flex items-center gap-3 px-4 py-2.5 text-sm text-[var(--foreground)] hover:bg-[var(--glass-bg)] transition-colors"
                 >

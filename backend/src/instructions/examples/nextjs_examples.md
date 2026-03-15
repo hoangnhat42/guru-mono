@@ -428,7 +428,6 @@ export function Dashboard() {
 - Use `useState` with empty initial state — let the user populate data via forms
 - Always show **empty states** with helpful messages
 - Use client components (`'use client'`) for interactive UIs
-- Use **Dexie (IndexedDB)** if the user needs client-side data persistence without a backend
 
 ### When User Asks for Backend
 - Only then create API routes (`src/app/api/.../route.ts`)
