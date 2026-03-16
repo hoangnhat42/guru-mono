@@ -49,24 +49,14 @@ else
   done
 fi
 
-# ===== STEP 2: Run migrations & seed =====
+# ===== STEP 2: Start Go backend (runs migrations & seed automatically on startup) =====
 echo ""
-echo "[db] Running migrations..."
-(cd "$ROOT_DIR/backend" && DATABASE_URL="$DATABASE_URL" bun run src/db/migrate.ts)
-echo "[db] Running seed..."
-(cd "$ROOT_DIR/backend" && DATABASE_URL="$DATABASE_URL" bun run src/db/seed.ts)
-
-# ===== STEP 3: Copy config & start servers =====
-echo ""
-echo "[app] Copying config..."
-cp "$ROOT_DIR/config.ts" "$ROOT_DIR/backend/config.ts"
-
-echo "[app] Starting backend server..."
-(cd "$ROOT_DIR/backend" && DATABASE_URL="$DATABASE_URL" bun src/index.ts) &
+echo "[app] Starting Go backend..."
+(cd "$ROOT_DIR/backend-go" && DATABASE_URL="$DATABASE_URL" PORT=9933 go run .) &
 BACKEND_PID=$!
 
 echo "[app] Starting frontend server..."
-(cd "$ROOT_DIR/frontend" && bun dev) &
+(cd "$ROOT_DIR/frontend" && npm run dev) &
 FRONTEND_PID=$!
 
 echo ""

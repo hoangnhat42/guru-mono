@@ -42,7 +42,6 @@ services:
           memory: 512M
     environment:
       - PORT=9933
-      - NODE_ENV=${NODE_ENV:-production}
       - APP_HOST=${APP_HOST:-localhost}
       - INTERNAL_APP_HOST=host.docker.internal
       - DATABASE_URL=postgresql://guru:guru@guru-ai-db:5432/guru_db
@@ -55,6 +54,8 @@ services:
       - BUN_CACHE_VOLUME=guru-ai_guru_bun_cache
       - SANDBOX_IMAGE=guru-sandbox:latest
       - COMPOSE_NETWORK=guru-ai_default
+      - GO_MOD_CACHE_VOLUME=guru-ai_guru_go_cache
+      - DOCKER_API_VERSION=1.44
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -68,3 +69,4 @@ volumes:
   guru_pgdata:
   guru_process_apps:
   guru_bun_cache:
+  guru_go_cache:

@@ -79,6 +79,7 @@ export const CreateProjectModal = ({
           name: name.trim(),
           description: description.trim() || undefined,
           category: selectedCategory,
+          backendType: "golang",
           stream: true,
         }),
       });
