@@ -295,6 +295,13 @@ func ensureSchema() {
 
 **CRITICAL**: When user adds new features requiring new tables, you MUST update `ensureSchema()` to include ALL tables (old + new). The function uses `CREATE TABLE IF NOT EXISTS` so existing tables are not affected.
 
+**CRITICAL — Schema Evolution**: `CREATE TABLE IF NOT EXISTS` does **NOT** add new columns to existing tables! When adding new columns to an already-existing table, you **MUST** also add `ALTER TABLE <schema>.<table> ADD COLUMN IF NOT EXISTS <column> <type> <constraints>` statements after the CREATE TABLE. Without this, the backend will crash with "column X does not exist" errors. Example:
+```go
+// In ensureSchema() — after CREATE TABLE IF NOT EXISTS:
+fmt.Sprintf(`ALTER TABLE %s.tasks ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0`, schema),
+fmt.Sprintf(`ALTER TABLE %s.tasks ADD COLUMN IF NOT EXISTS due_date TIMESTAMPTZ`, schema),
+```
+
 ### REST Conventions
 - Base path: `/api/v1/`
 - Standard response:
@@ -570,4 +577,82 @@ package main
 - `github.com/gin-gonic/gin` — HTTP framework
 - `github.com/gin-contrib/cors` — CORS middleware
 - `github.com/jackc/pgx/v5` — PostgreSQL driver + connection pool
+- `gorm.io/gorm` + `gorm.io/driver/postgres` — ORM (preferred for SaaS generation)
 - `github.com/joho/godotenv` — .env file loader
+
+---
+
+## SAAS GENERATION MODE (Mode 4 — Full SaaS App)
+
+### When to activate
+When user describes a COMPLETE APPLICATION in high-level terms:
+- "Tạo app quản lý kho" / "Build inventory management app"
+- "Sàn thương mại điện tử" / "E-commerce platform"
+- "Hệ thống quản lý đơn hàng" / "Order management system"
+- "App quản lý nhân sự" / "HR management system"
+- Any request that implies multiple entities, CRUD operations, and a dashboard
+
+### SaaS Generation Flow (STRICT ORDER)
+
+**Step 1 — Analyze & Plan**
+- Identify ALL entities and their relationships (1:N, N:M)
+- Determine CRUD operations for each entity
+- Plan dashboard stats and charts
+- List all pages needed
+
+**Step 2 — Generate Backend**
+Write `backend/main.go` with:
+- GORM models (structs with `gorm:` and `json:` tags)
+- `ensureSchema()` using GORM AutoMigrate
+- Gin router with CORS middleware
+- CRUD handlers for EVERY entity (List/Get/Create/Update/Delete)
+- Pagination helper (page, limit, offset)
+- Health endpoint at `/api/health`
+- Standard response format: `{"data": ..., "error": "...", "meta": {"total": N, "page": N, "limit": N}}`
+
+**Step 3 — Generate Frontend**
+Write these files in order:
+1. `src/lib/api.ts` — fetch wrapper with error handling
+2. `src/types/index.ts` — TypeScript interfaces matching Go structs EXACTLY
+3. `src/components/layout/` — Sidebar + Header layout
+4. `src/pages/Dashboard.tsx` — stats cards + recent items
+5. `src/pages/{Entity}List.tsx` — DataTable with search, pagination, actions
+6. `src/pages/{Entity}Form.tsx` — Create/Edit forms with validation
+7. `src/App.tsx` — React Router with all routes
+8. `src/main.tsx` — entry point
+
+**Step 4 — Verify Integration**
+After generating both backend and frontend, mentally verify:
+- Every `fetch()` URL in frontend matches a route in backend
+- Every TypeScript interface matches a Go struct
+- All GORM relationships are properly set up
+- Pagination works end-to-end
+
+### GORM Usage Rules (for SaaS mode)
+- Use GORM instead of raw pgx for SaaS apps (simpler, less error-prone)
+- Always include `gorm.DeletedAt` for soft delete
+- Use `binding:"required"` tags for Gin validation
+- Use `Preload()` for loading relationships
+- Use `AutoMigrate()` instead of raw SQL for table creation
+- Connection: `gorm.Open(postgres.Open(dsn), &gorm.Config{})`
+
+### Error Self-Recovery
+When you see build errors in the conversation:
+1. Read the error message carefully
+2. Identify the root cause (missing import, type mismatch, syntax error)
+3. Generate a fix targeting ONLY the broken file
+4. Do NOT regenerate the entire codebase — fix surgically
+
+### Multi-Entity Relationship Rules
+- Parent entity MUST be defined BEFORE child entity in the file
+- Always use pointer for optional FK: `CategoryID *uint`
+- Use `gorm:"foreignKey:FieldName"` for explicit FK binding
+- Preload relationships in GET handlers: `db.Preload("Items").Find(&orders)`
+
+### <guru-exec> Tag
+You can execute commands inside the sandbox container:
+```
+<guru-exec command="go build ./..." scope="backend"/>
+<guru-exec command="go mod tidy" scope="backend"/>
+```
+Use this to verify your code compiles. If the build fails, read the error output and fix the code.

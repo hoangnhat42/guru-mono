@@ -155,13 +155,14 @@ func previewProxyMiddleware(pm *services.ProcessManager, cfg *config.Config) gin
 
 		// API proxy: route /containers/{id}/preview/api/* to the backend container.
 		if strings.HasPrefix(subPath, "/api") {
-			backendInfo := pm.GetBackendProcessInfo(containerID)
-			status, _ := backendInfo["status"].(string)
-			port, _ := backendInfo["port"].(int)
-
-			if status != "running" || port == 0 {
+			port, err := pm.EnsureBackendRunning(containerID)
+			if err != nil || port == 0 {
+				errMsg := "Backend not available"
+				if err != nil {
+					errMsg = err.Error()
+				}
 				c.JSON(http.StatusServiceUnavailable, gin.H{
-					"error":       "Backend is starting, please retry in a few seconds",
+					"error":       errMsg,
 					"containerId": containerID,
 				})
 				c.Abort()

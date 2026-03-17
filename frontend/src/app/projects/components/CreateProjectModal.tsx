@@ -13,6 +13,14 @@ import {
   Warehouse,
   Receipt,
   LucideIcon,
+  Sparkles,
+  ArrowLeft,
+  ArrowRight,
+  Shield,
+  LayoutDashboard,
+  Languages,
+  Bell,
+  Pencil,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 
@@ -23,6 +31,171 @@ interface CreateProjectModalProps {
   onProjectCreated?: (containerId: string, projectId: string) => void;
 }
 
+// --- App Template definitions ---
+interface AppTemplate {
+  id: string;
+  name: string;
+  nameVi: string;
+  description: string;
+  icon: LucideIcon;
+  category: string;
+  prompt: string;
+}
+
+const appTemplates: AppTemplate[] = [
+  {
+    id: "order-management",
+    name: "Order Management",
+    nameVi: "Quản lý Đơn hàng",
+    description: "Products, customers, orders with dashboard stats",
+    icon: ShoppingCart,
+    category: "orders",
+    prompt: `Tạo ứng dụng Quản lý Đơn hàng (Order Management) full-stack với các tính năng:
+
+**Entities:**
+- Product (name, sku, price, stock, category, description, image_url)
+- Customer (name, email, phone, address, company)
+- Order (order_number, customer_id, status, total_amount, notes, order_date)
+- OrderItem (order_id, product_id, quantity, unit_price, subtotal)
+
+**Backend API endpoints:**
+- CRUD cho tất cả entities
+- GET /api/orders với filter theo status, customer, date range
+- GET /api/dashboard/stats (tổng đơn hàng, doanh thu, sản phẩm bán chạy)
+- Auto-generate order_number (ORD-YYYYMMDD-XXX)
+- Tự động tính total_amount từ OrderItems
+
+**Frontend pages:**
+- Dashboard: thống kê tổng quan (cards + charts)
+- Products: danh sách + form thêm/sửa
+- Customers: danh sách + form thêm/sửa
+- Orders: danh sách + tạo đơn mới (chọn customer, thêm products, auto-calc total)
+- Order Detail: xem chi tiết đơn + danh sách items
+
+**UI:** shadcn/ui components, Tailwind CSS, responsive layout, sidebar navigation`,
+  },
+  {
+    id: "ecommerce-mini",
+    name: "E-commerce Mini",
+    nameVi: "Sàn TMĐT Mini",
+    description: "Product catalog, shopping cart, checkout flow",
+    icon: Package,
+    category: "orders",
+    prompt: `Tạo ứng dụng E-commerce Mini full-stack với các tính năng:
+
+**Entities:**
+- Category (name, slug, description, image_url)
+- Product (name, slug, price, compare_price, stock, category_id, description, images, featured)
+- User (name, email, phone, address, role)
+- Cart (user_id, status)
+- CartItem (cart_id, product_id, quantity)
+- Order (user_id, status, total, shipping_address, payment_method, notes)
+- OrderItem (order_id, product_id, quantity, price)
+
+**Backend API endpoints:**
+- CRUD cho tất cả entities
+- GET /api/products với filter theo category, price range, search, sort
+- GET /api/products/featured — sản phẩm nổi bật
+- POST /api/cart/add, DELETE /api/cart/remove, GET /api/cart
+- POST /api/checkout — tạo order từ cart
+- GET /api/orders/my — đơn hàng của user
+
+**Frontend pages:**
+- Home: banner + featured products + categories
+- Catalog: grid sản phẩm + sidebar filter (category, price range, search)
+- Product Detail: hình ảnh, mô tả, giá, nút Add to Cart
+- Cart: danh sách items, quantity +/-, tổng tiền, nút Checkout
+- Checkout: form nhập địa chỉ + chọn payment method
+- My Orders: lịch sử đơn hàng
+
+**UI:** shadcn/ui, Tailwind CSS, responsive, modern e-commerce layout`,
+  },
+  {
+    id: "inventory",
+    name: "Inventory System",
+    nameVi: "Quản lý Kho",
+    description: "Warehouse, stock tracking, import/export logs",
+    icon: Warehouse,
+    category: "warehouse",
+    prompt: `Tạo ứng dụng Quản lý Kho (Inventory Management) full-stack với các tính năng:
+
+**Entities:**
+- Warehouse (name, location, capacity, manager)
+- Category (name, description)
+- Product (name, sku, category_id, unit, min_stock, description)
+- StockEntry (product_id, warehouse_id, quantity, type [import/export], reference_no, notes, created_at)
+- Supplier (name, email, phone, address, contact_person)
+
+**Backend API endpoints:**
+- CRUD cho tất cả entities
+- GET /api/stock/current — tồn kho hiện tại (group by product + warehouse)
+- GET /api/stock/low — sản phẩm dưới mức tồn kho tối thiểu
+- POST /api/stock/import — nhập kho (tạo StockEntry type=import)
+- POST /api/stock/export — xuất kho (tạo StockEntry type=export, check số lượng)
+- GET /api/dashboard/stats — tổng sản phẩm, tổng giá trị kho, cảnh báo tồn kho thấp
+
+**Frontend pages:**
+- Dashboard: thống kê tổng quan + cảnh báo tồn kho thấp
+- Products: danh sách sản phẩm + tồn kho hiện tại
+- Stock In/Out: form nhập/xuất kho
+- Stock History: lịch sử nhập/xuất + filter theo ngày, sản phẩm
+- Warehouses: quản lý kho
+- Suppliers: quản lý nhà cung cấp
+
+**UI:** shadcn/ui, Tailwind CSS, responsive, sidebar navigation`,
+  },
+  {
+    id: "custom",
+    name: "Custom App",
+    nameVi: "Tự mô tả",
+    description: "Describe your own app idea",
+    icon: Pencil,
+    category: "",
+    prompt: "",
+  },
+];
+
+// --- Advanced Options ---
+interface AdvancedOption {
+  id: string;
+  label: string;
+  labelVi: string;
+  icon: LucideIcon;
+  promptAddition: string;
+}
+
+const advancedOptions: AdvancedOption[] = [
+  {
+    id: "auth",
+    label: "Authentication (JWT)",
+    labelVi: "Xác thực JWT",
+    icon: Shield,
+    promptAddition: "\n\n**Authentication:** Thêm JWT authentication với login/register, middleware bảo vệ API, role-based access (admin/user).",
+  },
+  {
+    id: "dashboard",
+    label: "Dashboard Stats",
+    labelVi: "Dashboard thống kê",
+    icon: LayoutDashboard,
+    promptAddition: "\n\n**Dashboard:** Thêm trang Dashboard với charts (bar chart, line chart, pie chart) sử dụng Recharts, thống kê KPI cards.",
+  },
+  {
+    id: "i18n",
+    label: "Multi-language (i18n)",
+    labelVi: "Đa ngôn ngữ",
+    icon: Languages,
+    promptAddition: "\n\n**i18n:** Hỗ trợ đa ngôn ngữ (Tiếng Việt + English) với language switcher trên header.",
+  },
+  {
+    id: "notifications",
+    label: "Real-time Notifications",
+    labelVi: "Thông báo real-time",
+    icon: Bell,
+    promptAddition: "\n\n**Notifications:** Thêm hệ thống thông báo real-time với notification bell icon, toast notifications cho các actions quan trọng.",
+  },
+];
+
+// --- Category list (unchanged from original) ---
 const categories: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "procurement", name: "Procurement", icon: Package },
   { id: "inventory", name: "Inventory", icon: BarChart3 },
@@ -43,6 +216,13 @@ export const CreateProjectModal = ({
   onProjectCreated,
 }: CreateProjectModalProps) => {
   const navigate = useNavigate();
+
+  // Step management: 1 = template selection, 2 = project details
+  const [step, setStep] = useState<1 | 2>(1);
+  const [selectedTemplate, setSelectedTemplate] = useState<AppTemplate | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<Set<string>>(new Set());
+  const [customPrompt, setCustomPrompt] = useState("");
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>(
@@ -59,6 +239,48 @@ export const CreateProjectModal = ({
       setSelectedCategory(defaultCategory);
     }
   }, [defaultCategory]);
+
+  // Build the final prompt from template + options
+  const buildFinalPrompt = (): string => {
+    if (!selectedTemplate) return customPrompt;
+    if (selectedTemplate.id === "custom") return customPrompt;
+
+    let prompt = selectedTemplate.prompt;
+    for (const optId of selectedOptions) {
+      const opt = advancedOptions.find((o) => o.id === optId);
+      if (opt) {
+        prompt += opt.promptAddition;
+      }
+    }
+    return prompt;
+  };
+
+  const handleTemplateSelect = (template: AppTemplate) => {
+    setSelectedTemplate(template);
+    if (template.id !== "custom") {
+      setName(template.name);
+      setDescription(template.description);
+      if (template.category) {
+        setSelectedCategory(template.category);
+      }
+    } else {
+      setName("");
+      setDescription("");
+    }
+    setStep(2);
+  };
+
+  const toggleOption = (optId: string) => {
+    setSelectedOptions((prev) => {
+      const next = new Set(prev);
+      if (next.has(optId)) {
+        next.delete(optId);
+      } else {
+        next.add(optId);
+      }
+      return next;
+    });
+  };
 
   const handleCreate = async () => {
     if (!name.trim() || !selectedCategory) return;
@@ -103,6 +325,7 @@ export const CreateProjectModal = ({
         buffer = lines.pop() || "";
 
         for (const line of lines) {
+          if (line.startsWith(":")) continue; // keepalive
           if (line.startsWith("data: ")) {
             const data = line.slice(6).trim();
             if (!data) continue;
@@ -117,17 +340,25 @@ export const CreateProjectModal = ({
                 setCurrentStage(parsed.stage);
               } else if (parsed.type === "complete") {
                 setProgress(100);
-                setLogs((prev) => [...prev, "Project created successfully! 123"]);
+
+                // Build prompt and navigate with it
+                const finalPrompt = buildFinalPrompt();
+                const promptParam = finalPrompt
+                  ? `?prompt=${encodeURIComponent(finalPrompt)}`
+                  : "";
+
                 setTimeout(() => {
                   onProjectCreated?.(parsed.containerId, parsed.projectId);
                   handleClose();
-                  navigate(`/projects/${parsed.containerId}`);
+                  navigate(`/projects/${parsed.containerId}${promptParam}`);
                 }, 1000);
               } else if (parsed.type === "error") {
                 throw new Error(parsed.error);
               }
             } catch (e) {
-              console.error("Failed to parse SSE data:", data, e);
+              if (e instanceof Error && e.message.startsWith("Export") === false) {
+                console.error("Failed to parse SSE data:", data, e);
+              }
             }
           }
         }
@@ -145,6 +376,10 @@ export const CreateProjectModal = ({
 
   const handleClose = () => {
     if (isCreating) return;
+    setStep(1);
+    setSelectedTemplate(null);
+    setSelectedOptions(new Set());
+    setCustomPrompt("");
     setName("");
     setDescription("");
     setSelectedCategory(defaultCategory || "");
@@ -159,98 +394,9 @@ export const CreateProjectModal = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-        {!showLoading ? (
-          <>
-            <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                Create New Project
-              </h2>
-              <button
-                onClick={handleClose}
-                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-                disabled={isCreating}
-              >
-                <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto flex-1">
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Project Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g Procurement Software"
-                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400"
-                    disabled={isCreating}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Description
-                  </label>
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Describe what you want to build..."
-                    rows={4}
-                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400 resize-none"
-                    disabled={isCreating}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Category <span className="text-red-500">*</span>
-                  </label>
-                  <div className="grid grid-cols-3 gap-3 max-h-64 overflow-y-auto">
-                    {categories.map((category) => (
-                      <button
-                        key={category.id}
-                        onClick={() => setSelectedCategory(category.id)}
-                        disabled={isCreating}
-                        className={`p-4 rounded-lg border-2 transition-all ${selectedCategory === category.id
-                          ? "border-gray-900 dark:border-white bg-gray-50 dark:bg-gray-800"
-                          : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
-                          }`}
-                      >
-                        <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white mb-1 mx-auto">
-                          <category.icon className="w-5 h-5" />
-                        </div>
-                        <div className="text-sm font-medium text-gray-900 dark:text-white">
-                          {category.name}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 dark:border-gray-800">
-              <button
-                onClick={handleClose}
-                disabled={isCreating}
-                className="px-4 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleCreate}
-                disabled={!name.trim() || !selectedCategory || isCreating}
-                className="px-6 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-lg hover:bg-gray-800 dark:hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium"
-              >
-                {isCreating ? "Creating..." : "Create Project"}
-              </button>
-            </div>
-          </>
-        ) : (
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+        {showLoading ? (
+          /* ---- Loading View ---- */
           <div className="flex flex-col h-full">
             <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
               <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
@@ -287,10 +433,11 @@ export const CreateProjectModal = ({
                     logs.map((log, index) => (
                       <div
                         key={index}
-                        className={`${log.startsWith("ERROR")
-                          ? "text-red-600 dark:text-red-400"
-                          : "text-gray-700 dark:text-gray-300"
-                          }`}
+                        className={`${
+                          log.startsWith("ERROR")
+                            ? "text-red-600 dark:text-red-400"
+                            : "text-gray-700 dark:text-gray-300"
+                        }`}
                       >
                         {log}
                       </div>
@@ -300,6 +447,235 @@ export const CreateProjectModal = ({
               </div>
             </div>
           </div>
+        ) : step === 1 ? (
+          /* ---- Step 1: Template Selection ---- */
+          <>
+            <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                    Create New App
+                  </h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Choose a template or describe your own idea
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={handleClose}
+                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {appTemplates.map((template) => (
+                  <button
+                    key={template.id}
+                    onClick={() => handleTemplateSelect(template)}
+                    className="group relative bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700/50 rounded-xl p-5 hover:border-gray-400 dark:hover:border-gray-500 hover:shadow-lg transition-all duration-200 text-left"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white shrink-0">
+                        <template.icon className="w-6 h-6" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold text-gray-900 dark:text-white mb-0.5">
+                          {template.name}
+                        </h3>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
+                          {template.nameVi}
+                        </p>
+                        <p className="text-sm text-gray-600 dark:text-gray-400">
+                          {template.description}
+                        </p>
+                      </div>
+                      <ArrowRight className="w-5 h-5 text-gray-300 dark:text-gray-600 group-hover:text-gray-500 dark:group-hover:text-gray-400 transition-colors shrink-0 mt-1" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          /* ---- Step 2: Project Details + Options ---- */
+          <>
+            <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setStep(1)}
+                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                >
+                  <ArrowLeft className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+                </button>
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                    {selectedTemplate?.id === "custom"
+                      ? "Custom App"
+                      : selectedTemplate?.name || "Project Details"}
+                  </h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    {selectedTemplate?.id === "custom"
+                      ? "Describe your app idea"
+                      : "Configure your app settings"}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={handleClose}
+                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                disabled={isCreating}
+              >
+                <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto flex-1">
+              <div className="space-y-6">
+                {/* Project Name */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Project Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Order Management System"
+                    className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400"
+                    disabled={isCreating}
+                  />
+                </div>
+
+                {/* Custom prompt for "Custom" template */}
+                {selectedTemplate?.id === "custom" && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      App Description <span className="text-red-500">*</span>
+                    </label>
+                    <textarea
+                      value={customPrompt}
+                      onChange={(e) => setCustomPrompt(e.target.value)}
+                      placeholder="Mô tả ứng dụng bạn muốn tạo... Ví dụ: Tạo app quản lý đơn hàng cho cửa hàng bán lẻ với dashboard thống kê, quản lý sản phẩm, khách hàng..."
+                      rows={6}
+                      className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400 resize-none"
+                      disabled={isCreating}
+                    />
+                  </div>
+                )}
+
+                {/* Description (for non-custom) */}
+                {selectedTemplate?.id !== "custom" && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Description
+                    </label>
+                    <textarea
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Additional notes about your project..."
+                      rows={3}
+                      className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400 resize-none"
+                      disabled={isCreating}
+                    />
+                  </div>
+                )}
+
+                {/* Category */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                    Category <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {categories.map((category) => (
+                      <button
+                        key={category.id}
+                        onClick={() => setSelectedCategory(category.id)}
+                        disabled={isCreating}
+                        className={`p-3 rounded-lg border-2 transition-all text-center ${
+                          selectedCategory === category.id
+                            ? "border-gray-900 dark:border-white bg-gray-50 dark:bg-gray-800"
+                            : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                        }`}
+                      >
+                        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white mb-1 mx-auto">
+                          <category.icon className="w-4 h-4" />
+                        </div>
+                        <div className="text-xs font-medium text-gray-900 dark:text-white truncate">
+                          {category.name}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Advanced Options */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+                    Advanced Options
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {advancedOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => toggleOption(opt.id)}
+                        disabled={isCreating}
+                        className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all text-left ${
+                          selectedOptions.has(opt.id)
+                            ? "border-gray-900 dark:border-white bg-gray-50 dark:bg-gray-800"
+                            : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                        }`}
+                      >
+                        <div
+                          className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
+                            selectedOptions.has(opt.id)
+                              ? "border-gray-900 dark:border-white bg-gray-900 dark:bg-white"
+                              : "border-gray-300 dark:border-gray-600"
+                          }`}
+                        >
+                          {selectedOptions.has(opt.id) && (
+                            <CheckCircle className="w-3 h-3 text-white dark:text-gray-900" />
+                          )}
+                        </div>
+                        <opt.icon className="w-4 h-4 text-gray-500 dark:text-gray-400 shrink-0" />
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">
+                          {opt.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 dark:border-gray-800">
+              <button
+                onClick={() => setStep(1)}
+                disabled={isCreating}
+                className="px-4 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Back
+              </button>
+              <button
+                onClick={handleCreate}
+                disabled={
+                  !name.trim() ||
+                  !selectedCategory ||
+                  isCreating ||
+                  (selectedTemplate?.id === "custom" && !customPrompt.trim())
+                }
+                className="px-6 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-lg hover:bg-gray-800 dark:hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                {isCreating ? "Creating..." : "Create & Generate"}
+              </button>
+            </div>
+          </>
         )}
       </div>
     </div>

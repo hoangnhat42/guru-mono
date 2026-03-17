@@ -11,7 +11,7 @@ import (
 )
 
 // IgnoredDirs contains directory names that should be excluded from file listings and tree walks.
-var IgnoredDirs = []string{"node_modules", ".next", ".git"}
+var IgnoredDirs = []string{"node_modules", ".next", ".git", "dist", "build", ".cache", ".turbo", "coverage", "tmp", "vendor", ".air"}
 
 // MaxFileReadSize is the maximum file size (in bytes) that ReadFile will process.
 const MaxFileReadSize = 200 * 1024 // 200KB

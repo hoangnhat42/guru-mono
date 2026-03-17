@@ -10,13 +10,23 @@ import (
 
 // GuruCommand represents a single parsed command from guru tags in the LLM response.
 type GuruCommand struct {
-	Type     string // "write", "rename", "delete", "add-dependency", "db-push"
+	Type     string // "write", "rename", "delete", "add-dependency", "db-push", "exec"
 	FilePath string
 	Content  string
 	OldPath  string
 	NewPath  string
 	Package  string
 	Scope    string // "frontend" or "backend"
+	Command  string // for "exec" type: the shell command to run
+}
+
+// ExecResult holds the output of a guru-exec command execution.
+type ExecResult struct {
+	Command  string
+	Scope    string
+	Output   string
+	ExitCode int
+	Success  bool
 }
 
 // ProcessedResponse holds the result of parsing guru tags from an LLM response.
@@ -33,9 +43,10 @@ var (
 	guruDeleteRe    = regexp.MustCompile(`<guru-delete\s+file_path="([^"]+)"\s*/?>`)
 	guruAddDepRe    = regexp.MustCompile(`<guru-add-dependency\s+package="([^"]+)"(?:\s+scope="([^"]*)")?\s*/?>`)
 	guruDbPushRe    = regexp.MustCompile(`<guru-db-push\s*/?>`)
+	guruExecRe      = regexp.MustCompile(`<guru-exec\s+command="([^"]+)"(?:\s+scope="([^"]*)")?\s*/?>`)
 	guruThinkingRe  = regexp.MustCompile(`(?s)<guru-thinking>.*?</guru-thinking>`)
 	guruCodeRe      = regexp.MustCompile(`(?s)<guru-code>(.*?)</guru-code>`)
-	guruAllTagsRe   = regexp.MustCompile(`(?s)<guru-(?:write|rename|delete|add-dependency|db-push|thinking)[^>]*(?:>.*?</guru-(?:write|rename|delete|add-dependency|thinking)>|/>)`)
+	guruAllTagsRe   = regexp.MustCompile(`(?s)<guru-(?:write|rename|delete|add-dependency|db-push|exec|thinking)[^>]*(?:>.*?</guru-(?:write|rename|delete|add-dependency|thinking)>|/>)`)
 )
 
 // ParseGuruTags extracts all guru commands from the LLM response and returns
@@ -90,6 +101,19 @@ func ParseGuruTags(response string) ProcessedResponse {
 		})
 	}
 
+	// Parse exec commands.
+	for _, match := range guruExecRe.FindAllStringSubmatch(response, -1) {
+		scope := "backend"
+		if match[2] != "" {
+			scope = match[2]
+		}
+		commands = append(commands, GuruCommand{
+			Type:    "exec",
+			Command: match[1],
+			Scope:   scope,
+		})
+	}
+
 	cleaned := cleanGuruTags(response)
 
 	return ProcessedResponse{
@@ -111,8 +135,9 @@ func cleanGuruTags(response string) string {
 	// Remove all remaining guru tags.
 	result = guruAllTagsRe.ReplaceAllString(result, "")
 
-	// Remove standalone db-push tags.
+	// Remove standalone db-push and exec tags.
 	result = guruDbPushRe.ReplaceAllString(result, "")
+	result = guruExecRe.ReplaceAllString(result, "")
 
 	// Clean up excessive whitespace left behind.
 	multiNewline := regexp.MustCompile(`\n{3,}`)
@@ -203,6 +228,25 @@ func ExecuteGuruCommands(containerID string, commands []GuruCommand) (success bo
 				errs = append(errs, fmt.Sprintf("add-dependency %s: %v", cmd.Package, err))
 			} else {
 				log.Printf("[response-processor] added dependency %s (scope=%s): %s", cmd.Package, cmd.Scope, output)
+			}
+
+		case "exec":
+			containerName := fmt.Sprintf("guru-be-%s", containerID)
+			workDir := "/workspaces/backend"
+			if cmd.Scope == "frontend" {
+				containerName = fmt.Sprintf("guru-fe-%s", containerID)
+				workDir = "/workspaces"
+			}
+			output, exitCode, execErr := DockerExec(containerName, cmd.Command, workDir)
+			if execErr != nil {
+				errs = append(errs, fmt.Sprintf("exec '%s' in %s: %v", cmd.Command, cmd.Scope, execErr))
+				log.Printf("[response-processor] exec failed in %s: %v", containerName, execErr)
+			} else if exitCode != 0 {
+				log.Printf("[response-processor] exec '%s' in %s exited with code %d:\n%s", cmd.Command, containerName, exitCode, output)
+				// Store the exec result for error recovery — don't treat non-zero exit as fatal error
+				// The LLM service will pick up the output for auto-fix
+			} else {
+				log.Printf("[response-processor] exec '%s' in %s succeeded:\n%s", cmd.Command, containerName, output)
 			}
 
 		case "db-push":

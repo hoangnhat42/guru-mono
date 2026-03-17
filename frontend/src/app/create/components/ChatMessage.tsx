@@ -1,31 +1,25 @@
 import {
   AlertTriangle,
-  BookOpen,
   Brain,
   CheckCircle,
   ChevronDown,
   ChevronRight,
-  Code,
   Edit3,
   File,
   FileText,
   GitBranch,
   Image,
-  Info,
   Navigation,
   Package,
   Terminal,
   Trash2,
 } from "lucide-react";
 import React, { useEffect, useState, useRef, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   messageUser,
   messageAI,
-  springTransition,
   chunkContainer,
-  chunkItem,
-  TypingIndicator,
 } from "@/lib/motion";
 import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 
@@ -52,106 +46,208 @@ interface ChatMessageProps {
   isStreaming?: boolean;
 }
 
-// Collapsible Code Block Component - v0/lovable style
+// ═══════════════════════════════════════════════════════════════════════════
+// Shared Helpers
+// ═══════════════════════════════════════════════════════════════════════════
+
+const getFileExtension = (path: string) => {
+  const ext = path.split(".").pop()?.toLowerCase();
+  return ext || "txt";
+};
+
+const getLanguageColor = (ext: string) => {
+  const colors: Record<string, string> = {
+    tsx: "text-blue-400",
+    ts: "text-blue-400",
+    go: "text-cyan-400",
+    jsx: "text-yellow-400",
+    js: "text-yellow-400",
+    css: "text-pink-400",
+    scss: "text-pink-400",
+    json: "text-green-400",
+    md: "text-gray-400",
+    html: "text-orange-400",
+    mod: "text-cyan-400",
+    sum: "text-cyan-300",
+    toml: "text-orange-300",
+    yaml: "text-red-300",
+    yml: "text-red-300",
+    env: "text-yellow-300",
+  };
+  return colors[ext] || "text-gray-400";
+};
+
+const getLanguageLabel = (ext: string) => {
+  const labels: Record<string, string> = {
+    tsx: "TypeScript React",
+    ts: "TypeScript",
+    go: "Go",
+    jsx: "React",
+    js: "JavaScript",
+    css: "CSS",
+    scss: "SCSS",
+    json: "JSON",
+    md: "Markdown",
+    html: "HTML",
+    mod: "Go Module",
+    toml: "TOML",
+    yaml: "YAML",
+    yml: "YAML",
+    env: "Environment",
+  };
+  return labels[ext] || ext.toUpperCase();
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Code Block Component - Clean, modern design
+// ═══════════════════════════════════════════════════════════════════════════
+
 const CollapsibleCodeBlock = ({
   code,
   filename,
   type = "code",
   defaultExpanded = false,
+  isStreaming = false,
 }: {
   code: string;
   filename?: string;
   type?: "write" | "code";
   defaultExpanded?: boolean;
+  isStreaming?: boolean;
 }) => {
+  const codeRef = useRef<HTMLDivElement>(null);
   const lineCount = code.split("\n").length;
-  const shouldCollapse = lineCount > 1;
+  const shouldCollapse = !isStreaming && lineCount > 15;
   const [isExpanded, setIsExpanded] = useState(
-    defaultExpanded || !shouldCollapse
+    isStreaming || defaultExpanded || !shouldCollapse
   );
 
-  const getFileExtension = (path: string) => {
-    const ext = path.split(".").pop()?.toLowerCase();
-    return ext || "txt";
-  };
-
-  const getLanguageColor = (ext: string) => {
-    const colors: Record<string, string> = {
-      tsx: "text-blue-400",
-      ts: "text-blue-400",
-      jsx: "text-yellow-400",
-      js: "text-yellow-400",
-      css: "text-pink-400",
-      scss: "text-pink-400",
-      json: "text-green-400",
-      md: "text-gray-400",
-      html: "text-orange-400",
-    };
-    return colors[ext] || "text-gray-400";
-  };
-
   const ext = filename ? getFileExtension(filename) : "txt";
+  const langLabel = filename ? getLanguageLabel(ext) : "";
+
+  // Auto-scroll during streaming
+  useEffect(() => {
+    if (isStreaming && codeRef.current) {
+      codeRef.current.scrollTop = codeRef.current.scrollHeight;
+    }
+  }, [code, isStreaming]);
+
+  // Auto-expand during streaming
+  useEffect(() => {
+    if (isStreaming) setIsExpanded(true);
+  }, [isStreaming]);
 
   return (
-    <div className="my-3 glass border border-[var(--glass-border)] rounded-lg overflow-hidden">
-      {/* Header - Always visible */}
+    <div className="my-3 rounded-lg overflow-hidden border border-neutral-200/80 dark:border-gray-700/50 bg-white/50 dark:bg-gray-900/50">
+      {/* Header */}
       <button
-        onClick={() => shouldCollapse && setIsExpanded(!isExpanded)}
-        className={`w-full flex items-center gap-2 px-3 py-2.5 border-b border-[var(--glass-border)] transition-colors ${shouldCollapse
-          ? "hover:bg-[var(--glass-bg-strong)] cursor-pointer"
-          : "cursor-default"
-          } ${type === "write"
-            ? "bg-[var(--guru-accent)]/20"
-            : "bg-[var(--glass-bg-strong)]"
-          }`}
+        onClick={() => !isStreaming && shouldCollapse && setIsExpanded(!isExpanded)}
+        className={`w-full flex items-center gap-2 px-3 py-2 text-left transition-colors ${
+          !isStreaming && shouldCollapse ? "hover:bg-neutral-100/60 dark:hover:bg-gray-800/40 cursor-pointer" : "cursor-default"
+        } ${type === "write"
+          ? "bg-emerald-50/80 dark:bg-emerald-900/15 border-b border-emerald-200/50 dark:border-emerald-800/30"
+          : "bg-neutral-50/80 dark:bg-gray-800/30 border-b border-neutral-200/60 dark:border-gray-700/40"
+        }`}
       >
-        {shouldCollapse && (
+        {!isStreaming && shouldCollapse && (
           <span className="text-[var(--muted-foreground)]">
-            {isExpanded ? (
-              <ChevronDown className="w-4 h-4" />
-            ) : (
-              <ChevronRight className="w-4 h-4" />
-            )}
+            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </span>
         )}
-        <File
-          className={`w-4 h-4 ${type === "write" ? "text-[var(--guru-glow)]" : getLanguageColor(ext)
-            }`}
-        />
+
+        {isStreaming && type === "write" && (
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+          </span>
+        )}
+
+        <File className={`w-3.5 h-3.5 ${type === "write" ? "text-emerald-500 dark:text-emerald-400" : getLanguageColor(ext)}`} />
+
         {filename ? (
-          <code className="text-xs font-medium text-[var(--foreground)] truncate">
+          <code className="text-xs font-medium text-[var(--foreground)] truncate font-mono">
             {filename}
           </code>
         ) : (
-          <span className="text-sm font-medium text-[var(--muted-foreground)]">
-            Code Block
+          <span className="text-xs font-medium text-[var(--muted-foreground)]">Code</span>
+        )}
+
+        {langLabel && (
+          <span className="text-[10px] text-[var(--muted-foreground)] bg-neutral-100/80 dark:bg-gray-700/40 px-1.5 py-0.5 rounded font-mono">
+            {langLabel}
           </span>
         )}
+
         <span className="ml-auto flex items-center gap-2">
-          <span className="text-xs text-[var(--muted-foreground)] bg-[var(--glass-bg)] px-2 py-0.5 rounded-full">
-            {lineCount} lines
-          </span>
-          {type === "write" && (
-            <span className="text-xs text-[var(--guru-glow)] bg-[var(--guru-accent)]/30 px-2 py-0.5 rounded-full">
-              {isExpanded ? "Created" : "View Code"}
+          {isStreaming ? (
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium animate-pulse">
+              Writing...
+            </span>
+          ) : (
+            <span className="text-[10px] text-[var(--muted-foreground)]">
+              {lineCount} lines
+            </span>
+          )}
+          {!isStreaming && type === "write" && (
+            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-100/80 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded font-medium">
+              ✓ Written
             </span>
           )}
         </span>
       </button>
 
-      {/* Code content - Collapsible */}
-      <div
-        className={`transition-all duration-300 ease-in-out overflow-hidden ${isExpanded ? "max-h-[400px] opacity-100" : "max-h-0 opacity-0"
-          }`}
-      >
-        <div className="p-3 overflow-auto max-h-[380px]">
-          <pre className="glass-subtle rounded p-3 text-xs overflow-x-auto">
-            <code className="text-[var(--foreground)] whitespace-pre">
+      {/* Code content */}
+      <div className={`transition-all duration-200 ease-in-out overflow-hidden ${isExpanded ? "max-h-[400px] opacity-100" : "max-h-0 opacity-0"}`}>
+        <div
+          ref={codeRef}
+          className="overflow-auto max-h-[380px] bg-neutral-50/50 dark:bg-gray-950/40"
+        >
+          <pre className="p-3 text-xs leading-5 overflow-x-auto">
+            <code className="text-[var(--foreground)] whitespace-pre font-mono">
               {code}
             </code>
           </pre>
         </div>
       </div>
+
+      {/* Collapsed summary */}
+      {!isExpanded && shouldCollapse && (
+        <div className="px-3 py-1.5 text-[10px] text-[var(--muted-foreground)] bg-neutral-50/30 dark:bg-gray-900/20 border-t border-neutral-100/50 dark:border-gray-800/30">
+          Click to expand · {lineCount} lines
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Collapsible Thinking Block
+// ═══════════════════════════════════════════════════════════════════════════
+
+const ThinkingBlock = ({ content }: { content: string }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const preview = content.length > 80 ? content.slice(0, 80) + "..." : content;
+
+  return (
+    <div className="my-2 rounded-lg bg-neutral-50/80 dark:bg-gray-800/20 border border-neutral-200/60 dark:border-gray-700/30">
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-neutral-100/50 dark:hover:bg-gray-700/20 transition-colors rounded-lg"
+      >
+        <Brain className="w-3.5 h-3.5 text-[var(--guru-glow)] shrink-0" />
+        <span className="text-[10px] font-medium text-[var(--guru-glow)] uppercase tracking-wider shrink-0">Thinking</span>
+        {!isExpanded && (
+          <span className="text-[10px] text-[var(--muted-foreground)] truncate ml-1">{preview}</span>
+        )}
+        <span className="ml-auto text-[var(--muted-foreground)]">
+          {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        </span>
+      </button>
+      {isExpanded && (
+        <div className="px-3 pb-3 text-xs text-[var(--muted-foreground)] italic leading-relaxed">
+          {content}
+        </div>
+      )}
     </div>
   );
 };
@@ -341,18 +437,8 @@ const parseSpecialTags = (
       beforeContent = beforeContent.replace(/<\/guru-write>/g, "");
       if (beforeContent.trim()) {
         components.push(
-          <div
-            key={`before-${index}`}
-            className="prose prose-sm prose-invert max-w-none"
-          >
-            {beforeContent
-              .split("\n")
-              .filter((line) => line.trim())
-              .map((line, i) => (
-                <p key={i} className="mb-1">
-                  {line}
-                </p>
-              ))}
+          <div key={`before-${index}`} className={PROSE_CLASSES}>
+            {renderMarkdownBlock(beforeContent, `before-${index}`)}
           </div>
         );
       }
@@ -382,16 +468,15 @@ const parseSpecialTags = (
     if (partialWriteMatch) {
       const filename = partialWriteMatch[1];
       const partialCode = (partialWriteMatch[2] || "").trim();
-      if (partialCode) {
-        components.push(
-          <CollapsibleCodeBlock
-            key="partial-write"
-            code={partialCode}
-            filename={filename}
-            type="write"
-          />
-        );
-      }
+      components.push(
+        <CollapsibleCodeBlock
+          key="partial-write"
+          code={partialCode || " "}
+          filename={filename}
+          type="write"
+          isStreaming={true}
+        />
+      );
       // Remove the partial tag from remaining content
       remainingContent = remainingContent.replace(/<guru-write\s+(?:path|file_path)="[^"]+">[\s\S]*$/, "");
     }
@@ -400,48 +485,27 @@ const parseSpecialTags = (
     const partialCodeMatch = remainingContent.match(/<guru-code>([\s\S]*)?$/);
     if (partialCodeMatch) {
       const partialCode = (partialCodeMatch[1] || "").trim();
-      if (partialCode) {
-        components.push(
-          <CollapsibleCodeBlock
-            key="partial-code"
-            code={partialCode}
-            type="code"
-          />
-        );
-      }
+      components.push(
+        <CollapsibleCodeBlock
+          key="partial-code"
+          code={partialCode || " "}
+          type="code"
+          isStreaming={true}
+        />
+      );
       remainingContent = remainingContent.replace(/<guru-code>[\s\S]*$/, "");
     }
 
-    // Also hide any raw code-like content (lines starting with common code patterns)
-    remainingContent = remainingContent
-      .split("\n")
-      .filter((line) => {
-        const trimmed = line.trim();
-        // Filter out lines that look like code
-        if (trimmed.startsWith("import ")) return false;
-        if (trimmed.startsWith("export ")) return false;
-        if (trimmed.startsWith("const ")) return false;
-        if (trimmed.startsWith("function ")) return false;
-        if (trimmed.startsWith("<") && !trimmed.startsWith("<guru")) return false;
-        if (trimmed.startsWith("}")) return false;
-        if (trimmed.startsWith("{")) return false;
-        if (trimmed.startsWith("return (")) return false;
-        if (trimmed.startsWith("className=")) return false;
-        return true;
-      })
-      .join("\n");
+    // Detect incomplete opening tag being streamed (e.g. "<guru-wri" or "<guru-write ")
+    const partialOpenTag = remainingContent.match(/<guru-\w*(?:\s[^>]*)?$/);
+    if (partialOpenTag) {
+      remainingContent = remainingContent.replace(/<guru-\w*(?:\s[^>]*)?$/, "");
+    }
 
     if (remainingContent.trim()) {
       components.push(
-        <div key="remaining" className="prose prose-sm prose-invert max-w-none">
-          {remainingContent
-            .split("\n")
-            .filter((line) => line.trim())
-            .map((line, i) => (
-              <p key={i} className="mb-1">
-                {line}
-              </p>
-            ))}
+        <div key="remaining" className={PROSE_CLASSES}>
+          {renderMarkdownBlock(remainingContent, "remaining")}
         </div>
       );
     }
@@ -470,23 +534,17 @@ const renderSpecialComponent = (
       return (
         <div
           key={`rename-${index}`}
-          className="my-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3"
+          className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50/80 dark:bg-amber-900/10 border border-amber-200/60 dark:border-amber-800/30 text-xs"
         >
-          <div className="flex items-center gap-2 mb-2">
-            <Edit3 className="w-4 h-4 text-yellow-400" />
-            <span className="text-sm font-medium text-yellow-400">
-              Rename File
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-xs">
-            <code className="bg-yellow-500/20 text-yellow-300 px-2 py-1 rounded">
-              {match[1]}
-            </code>
-            <span className="text-yellow-400">→</span>
-            <code className="bg-yellow-500/20 text-yellow-300 px-2 py-1 rounded">
-              {match[2]}
-            </code>
-          </div>
+          <Edit3 className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+          <span className="text-amber-700 dark:text-amber-300 font-medium">Rename</span>
+          <code className="font-mono text-amber-600 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/20 px-1.5 py-0.5 rounded truncate">
+            {match[1]}
+          </code>
+          <span className="text-amber-400">→</span>
+          <code className="font-mono text-amber-600 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/20 px-1.5 py-0.5 rounded truncate">
+            {match[2]}
+          </code>
         </div>
       );
 
@@ -494,17 +552,13 @@ const renderSpecialComponent = (
       return (
         <div
           key={`delete-${index}`}
-          className="my-3 bg-red-500/10 border border-red-500/30 rounded-lg p-3"
+          className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50/80 dark:bg-red-900/10 border border-red-200/60 dark:border-red-800/30 text-xs"
         >
-          <div className="flex items-center gap-2">
-            <Trash2 className="w-4 h-4 text-red-400" />
-            <span className="text-sm font-medium text-red-400">
-              Delete File
-            </span>
-            <code className="ml-auto text-xs text-red-300 bg-red-500/20 px-2 py-0.5 rounded">
-              {match[1]}
-            </code>
-          </div>
+          <Trash2 className="w-3.5 h-3.5 text-red-500 dark:text-red-400 shrink-0" />
+          <span className="text-red-700 dark:text-red-300 font-medium">Delete</span>
+          <code className="font-mono text-red-600 dark:text-red-300 bg-red-100/80 dark:bg-red-900/20 px-1.5 py-0.5 rounded truncate">
+            {match[1]}
+          </code>
         </div>
       );
 
@@ -513,17 +567,13 @@ const renderSpecialComponent = (
       return (
         <div
           key={`dependency-${index}`}
-          className="my-3 glass border border-[var(--guru-glow)]/30 rounded-lg p-3"
+          className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-50/80 dark:bg-violet-900/10 border border-violet-200/60 dark:border-violet-800/30 text-xs"
         >
-          <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-[var(--guru-glow)]" />
-            <span className="text-sm font-medium text-[var(--guru-glow)]">
-              Add Dependency
-            </span>
-            <code className="text-xs text-[var(--guru-light)] bg-[var(--guru-accent)]/20 px-2 py-0.5 rounded">
-              {packageName}
-            </code>
-          </div>
+          <Package className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
+          <span className="text-violet-700 dark:text-violet-300 font-medium">Install</span>
+          <code className="font-mono text-violet-600 dark:text-violet-300 bg-violet-100/80 dark:bg-violet-900/20 px-1.5 py-0.5 rounded">
+            {packageName}
+          </code>
         </div>
       );
 
@@ -538,33 +588,20 @@ const renderSpecialComponent = (
 
     case "thinking":
       return (
-        <div
-          key={`thinking-${index}`}
-          className="my-3 glass border border-[var(--guru-accent)]/30 rounded-lg p-3"
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <Brain className="w-4 h-4 text-[var(--guru-glow)]" />
-            <span className="text-sm font-medium text-[var(--guru-glow)]">
-              Thinking Process
-            </span>
-          </div>
-          <div className="text-sm text-[var(--muted-foreground)] italic">
-            {match[1].trim()}
-          </div>
-        </div>
+        <ThinkingBlock key={`thinking-${index}`} content={match[1].trim()} />
       );
 
     case "error":
       return (
         <div
           key={`error-${index}`}
-          className="my-3 bg-red-500/10 border border-red-500/30 rounded-lg p-3"
+          className="my-2 rounded-lg bg-red-50/80 dark:bg-red-900/10 border border-red-200/60 dark:border-red-800/30 p-3"
         >
-          <div className="flex items-center gap-2 mb-2">
-            <AlertTriangle className="w-4 h-4 text-red-400" />
-            <span className="text-sm font-medium text-red-400">Error</span>
+          <div className="flex items-center gap-2 mb-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-500 dark:text-red-400" />
+            <span className="text-xs font-semibold text-red-700 dark:text-red-300">Error</span>
           </div>
-          <div className="text-sm text-red-300">{match[1].trim()}</div>
+          <div className="text-xs text-red-600 dark:text-red-300/90">{match[1].trim()}</div>
         </div>
       );
 
@@ -572,13 +609,13 @@ const renderSpecialComponent = (
       return (
         <div
           key={`success-${index}`}
-          className="my-3 bg-green-500/10 border border-green-500/30 rounded-lg p-3"
+          className="my-2 rounded-lg bg-emerald-50/80 dark:bg-emerald-900/10 border border-emerald-200/60 dark:border-emerald-800/30 p-3"
         >
-          <div className="flex items-center gap-2 mb-2">
-            <CheckCircle className="w-4 h-4 text-green-400" />
-            <span className="text-sm font-medium text-green-400">Success</span>
+          <div className="flex items-center gap-2 mb-1.5">
+            <CheckCircle className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Success</span>
           </div>
-          <div className="text-sm text-green-300">{match[1].trim()}</div>
+          <div className="text-xs text-emerald-600 dark:text-emerald-300/90">{match[1].trim()}</div>
         </div>
       );
 
@@ -586,55 +623,41 @@ const renderSpecialComponent = (
       return (
         <div
           key={`console-${index}`}
-          className="my-4 glass border border-[var(--glass-border)] rounded-lg overflow-hidden"
+          className="my-2 rounded-lg overflow-hidden border border-neutral-200/80 dark:border-gray-700/50"
         >
-          <div className="flex items-center gap-2 bg-[var(--glass-bg-strong)] px-3 py-2 border-b border-[var(--glass-border)]">
-            <Terminal className="w-4 h-4 text-[var(--muted-foreground)]" />
-            <span className="text-sm font-medium text-[var(--muted-foreground)]">
-              Console Output
-            </span>
+          <div className="flex items-center gap-2 bg-neutral-100/80 dark:bg-gray-800/40 px-3 py-1.5 border-b border-neutral-200/60 dark:border-gray-700/40">
+            <Terminal className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+            <span className="text-[10px] font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Console</span>
           </div>
-          <div className="p-3">
-            <pre className="text-xs text-emerald-400 font-mono">
+          <div className="p-3 bg-neutral-50/50 dark:bg-gray-950/40">
+            <pre className="text-xs text-emerald-600 dark:text-emerald-400 font-mono leading-5 overflow-x-auto">
               <code>{match[1].trim()}</code>
             </pre>
           </div>
         </div>
       );
 
+    // Internal context tags — hide from user (these are system prompts leaked into response)
     case "examples":
-      return (
-        <div
-          key={`examples-${index}`}
-          className="my-4 bg-cyan-500/10 border border-cyan-500/30 rounded-lg p-3"
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <BookOpen className="w-4 h-4 text-cyan-400" />
-            <span className="text-sm font-medium text-cyan-400">Examples</span>
-          </div>
-          <div className="text-sm text-cyan-300">
-            <pre className="bg-cyan-500/10 rounded p-2 text-xs overflow-x-auto">
-              <code>{match[1].trim()}</code>
-            </pre>
-          </div>
-        </div>
-      );
+    case "responseFormat":
+    case "userMessage":
+    case "aiMessage":
+    case "guidelines":
+    case "usefulContext":
+    case "instructionsReminder":
+      return <React.Fragment key={`hidden-${index}`} />;
 
     case "currentRoute":
       return (
         <div
           key={`route-${index}`}
-          className="my-3 bg-orange-500/10 border border-orange-500/30 rounded-lg p-3"
+          className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-50/80 dark:bg-orange-900/10 border border-orange-200/60 dark:border-orange-800/30 text-xs"
         >
-          <div className="flex items-center gap-2">
-            <Navigation className="w-4 h-4 text-orange-400" />
-            <span className="text-sm font-medium text-orange-400">
-              Current Route
-            </span>
-            <code className="ml-auto text-xs text-orange-300 bg-orange-500/20 px-2 py-0.5 rounded">
-              {match[1].trim()}
-            </code>
-          </div>
+          <Navigation className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400 shrink-0" />
+          <span className="text-orange-700 dark:text-orange-300 font-medium">Route</span>
+          <code className="font-mono text-orange-600 dark:text-orange-300 bg-orange-100/80 dark:bg-orange-900/20 px-1.5 py-0.5 rounded">
+            {match[1].trim()}
+          </code>
         </div>
       );
 
@@ -642,35 +665,17 @@ const renderSpecialComponent = (
       return (
         <div
           key={`diff-${index}`}
-          className="my-4 bg-pink-500/10 border border-pink-500/30 rounded-lg overflow-hidden"
+          className="my-2 rounded-lg overflow-hidden border border-neutral-200/80 dark:border-gray-700/50"
         >
-          <div className="flex items-center gap-2 bg-pink-500/20 px-3 py-2 border-b border-pink-500/30">
-            <GitBranch className="w-4 h-4 text-pink-400" />
-            <span className="text-sm font-medium text-pink-400">
-              Recent Changes
-            </span>
+          <div className="flex items-center gap-2 bg-neutral-100/80 dark:bg-gray-800/40 px-3 py-1.5 border-b border-neutral-200/60 dark:border-gray-700/40">
+            <GitBranch className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+            <span className="text-[10px] font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Changes</span>
           </div>
-          <div className="p-3">
-            <pre className="bg-gray-800/60 rounded p-3 text-xs overflow-x-auto">
-              <code className="text-gray-300">{match[1].trim()}</code>
+          <div className="p-3 bg-neutral-50/50 dark:bg-gray-950/40">
+            <pre className="text-xs font-mono leading-5 overflow-x-auto text-[var(--foreground)]">
+              <code>{match[1].trim()}</code>
             </pre>
           </div>
-        </div>
-      );
-
-    case "instructionsReminder":
-      return (
-        <div
-          key={`instructions-${index}`}
-          className="my-3 bg-teal-500/10 border border-teal-500/30 rounded-lg p-3"
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <Info className="w-4 h-4 text-teal-400" />
-            <span className="text-sm font-medium text-teal-400">
-              Instructions
-            </span>
-          </div>
-          <div className="text-sm text-teal-300">{match[1].trim()}</div>
         </div>
       );
 
@@ -914,6 +919,230 @@ const splitIntoChunks = (content: string): string[] => {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
+// StreamingContent — lightweight renderer for active streams
+// Splits content into completed guru-tags (rendered as blocks) and trailing
+// text (rendered as simple pre-formatted text). No markdown parsing during
+// streaming to avoid flicker.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const GURU_TAG_COMPLETE = /<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*?)<\/guru-write>|<guru-code>([\s\S]*?)<\/guru-code>|<guru-rename\s+from="([^"]+)"\s+to="([^"]+)"\s*\/>|<guru-delete\s+(?:path|file_path)="([^"]+)"\s*\/>|<guru-add-dependency(?:\s+name="([^"]+)"(?:\s+version="([^"]+)")?)?>(.*?)<\/guru-add-dependency>|<guru-thinking>([\s\S]*?)<\/guru-thinking>|<guru-error>([\s\S]*?)<\/guru-error>|<guru-success>([\s\S]*?)<\/guru-success>|<console-logs>([\s\S]*?)<\/console-logs>/g;
+
+// Tags that should be hidden (system context leaked into response)
+const HIDDEN_TAG = /<(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff)>[\s\S]*?<\/(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff)>/g;
+
+const StreamingContent = ({ content }: { content: string }) => {
+  const endRef = useRef<HTMLDivElement>(null);
+
+  // Strip hidden system tags first
+  const cleaned = content.replace(HIDDEN_TAG, "");
+
+  // Split into segments: completed guru-tags vs prose
+  const segments: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let segKey = 0;
+
+  // Find all complete guru tags
+  GURU_TAG_COMPLETE.lastIndex = 0;
+  let m;
+  while ((m = GURU_TAG_COMPLETE.exec(cleaned)) !== null) {
+    // Prose before this tag
+    if (m.index > lastIndex) {
+      const prose = cleaned.slice(lastIndex, m.index).trim();
+      if (prose) {
+        segments.push(
+          <StreamingProse key={`p-${segKey++}`} text={prose} />
+        );
+      }
+    }
+
+    // Render the completed tag
+    if (m[1] !== undefined) {
+      // guru-write
+      segments.push(
+        <CollapsibleCodeBlock key={`w-${segKey++}`} code={m[2].trim()} filename={m[1]} type="write" />
+      );
+    } else if (m[3] !== undefined) {
+      // guru-code
+      segments.push(
+        <CollapsibleCodeBlock key={`c-${segKey++}`} code={m[3].trim()} type="code" />
+      );
+    } else if (m[4] !== undefined) {
+      // guru-rename
+      segments.push(
+        <div key={`r-${segKey++}`} className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50/80 dark:bg-amber-900/10 border border-amber-200/60 dark:border-amber-800/30 text-xs">
+          <Edit3 className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+          <span className="text-amber-700 dark:text-amber-300 font-medium">Rename</span>
+          <code className="font-mono text-amber-600 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/20 px-1.5 py-0.5 rounded truncate">{m[4]}</code>
+          <span className="text-amber-400">→</span>
+          <code className="font-mono text-amber-600 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/20 px-1.5 py-0.5 rounded truncate">{m[5]}</code>
+        </div>
+      );
+    } else if (m[6] !== undefined) {
+      // guru-delete
+      segments.push(
+        <div key={`d-${segKey++}`} className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50/80 dark:bg-red-900/10 border border-red-200/60 dark:border-red-800/30 text-xs">
+          <Trash2 className="w-3.5 h-3.5 text-red-500 dark:text-red-400 shrink-0" />
+          <span className="text-red-700 dark:text-red-300 font-medium">Delete</span>
+          <code className="font-mono text-red-600 dark:text-red-300 bg-red-100/80 dark:bg-red-900/20 px-1.5 py-0.5 rounded truncate">{m[6]}</code>
+        </div>
+      );
+    } else if (m[7] !== undefined || m[9] !== undefined) {
+      // guru-add-dependency
+      const pkgName = m[7] || m[9]?.trim();
+      segments.push(
+        <div key={`dep-${segKey++}`} className="my-2 flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-50/80 dark:bg-violet-900/10 border border-violet-200/60 dark:border-violet-800/30 text-xs">
+          <Package className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
+          <span className="text-violet-700 dark:text-violet-300 font-medium">Install</span>
+          <code className="font-mono text-violet-600 dark:text-violet-300 bg-violet-100/80 dark:bg-violet-900/20 px-1.5 py-0.5 rounded">{pkgName}</code>
+        </div>
+      );
+    } else if (m[10] !== undefined) {
+      // guru-thinking
+      segments.push(
+        <ThinkingBlock key={`t-${segKey++}`} content={m[10].trim()} />
+      );
+    } else if (m[11] !== undefined) {
+      // guru-error
+      segments.push(
+        <div key={`e-${segKey++}`} className="my-2 rounded-lg bg-red-50/80 dark:bg-red-900/10 border border-red-200/60 dark:border-red-800/30 p-3">
+          <div className="flex items-center gap-2 mb-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 text-red-500 dark:text-red-400" />
+            <span className="text-xs font-semibold text-red-700 dark:text-red-300">Error</span>
+          </div>
+          <div className="text-xs text-red-600 dark:text-red-300/90">{m[11].trim()}</div>
+        </div>
+      );
+    } else if (m[12] !== undefined) {
+      // guru-success
+      segments.push(
+        <div key={`s-${segKey++}`} className="my-2 rounded-lg bg-emerald-50/80 dark:bg-emerald-900/10 border border-emerald-200/60 dark:border-emerald-800/30 p-3">
+          <div className="flex items-center gap-2 mb-1.5">
+            <CheckCircle className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Success</span>
+          </div>
+          <div className="text-xs text-emerald-600 dark:text-emerald-300/90">{m[12].trim()}</div>
+        </div>
+      );
+    } else if (m[13] !== undefined) {
+      // console-logs
+      segments.push(
+        <div key={`cl-${segKey++}`} className="my-2 rounded-lg overflow-hidden border border-neutral-200/80 dark:border-gray-700/50">
+          <div className="flex items-center gap-2 bg-neutral-100/80 dark:bg-gray-800/40 px-3 py-1.5 border-b border-neutral-200/60 dark:border-gray-700/40">
+            <Terminal className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+            <span className="text-[10px] font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Console</span>
+          </div>
+          <div className="p-3 bg-neutral-50/50 dark:bg-gray-950/40">
+            <pre className="text-xs text-emerald-600 dark:text-emerald-400 font-mono leading-5 overflow-x-auto">
+              <code>{m[13].trim()}</code>
+            </pre>
+          </div>
+        </div>
+      );
+    }
+
+    lastIndex = m.index + m[0].length;
+  }
+
+  // Trailing content (still being streamed)
+  if (lastIndex < cleaned.length) {
+    let tail = cleaned.slice(lastIndex);
+
+    // Detect partial guru-write being streamed
+    const partialWrite = tail.match(/<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*)?$/);
+    if (partialWrite) {
+      // Prose before the partial tag
+      const beforeTag = tail.slice(0, tail.indexOf("<guru-write"));
+      if (beforeTag.trim()) {
+        segments.push(<StreamingProse key={`pt-${segKey++}`} text={beforeTag.trim()} />);
+      }
+      segments.push(
+        <CollapsibleCodeBlock
+          key={`pw-${segKey++}`}
+          code={partialWrite[2]?.trim() || " "}
+          filename={partialWrite[1]}
+          type="write"
+          isStreaming={true}
+        />
+      );
+    } else {
+      // Detect partial guru-code being streamed
+      const partialCode = tail.match(/<guru-code>([\s\S]*)?$/);
+      if (partialCode) {
+        const beforeTag = tail.slice(0, tail.indexOf("<guru-code"));
+        if (beforeTag.trim()) {
+          segments.push(<StreamingProse key={`pt-${segKey++}`} text={beforeTag.trim()} />);
+        }
+        segments.push(
+          <CollapsibleCodeBlock
+            key={`pc-${segKey++}`}
+            code={partialCode[1]?.trim() || " "}
+            type="code"
+            isStreaming={true}
+          />
+        );
+      } else {
+        // Strip any partial opening tags like "<guru-wri" or "<guru-add-dep"
+        tail = tail.replace(/<guru-\w*(?:\s[^>]*)?$/, "");
+        // Strip any partial hidden tags
+        tail = tail.replace(/<(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff)\b[\s\S]*$/, "");
+        if (tail.trim()) {
+          segments.push(<StreamingProse key={`tail-${segKey++}`} text={tail.trim()} />);
+        }
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      {segments}
+      <div ref={endRef} />
+    </div>
+  );
+};
+
+/** Simple prose renderer for streaming — no markdown parsing, just clean text display.
+ *  Detects code-like lines and renders them in a code block instead of prose.
+ *  Filters out very short meaningless fragments (e.g. single "{" or "}") that appear
+ *  during early streaming. */
+const StreamingProse = ({ text }: { text: string }) => {
+  // Clean up stray closing tags
+  let clean = text
+    .replace(/<\/guru-\w+>/g, "")
+    .replace(/<\/console-logs>/g, "")
+    .trim();
+
+  if (!clean) return null;
+
+  // Filter out very short fragments that are just noise during streaming
+  // (e.g. "{", "}", single brackets, partial JSON, etc.)
+  if (clean.length <= 3 && /^[\s{}\[\](),:;`'"<>\/\\]+$/.test(clean)) {
+    return null;
+  }
+
+  // Detect if this looks like code (multiple lines starting with code patterns)
+  const lines = clean.split("\n");
+  const codePatterns = /^\s*(import |export |const |let |var |func |function |if |else |for |return |package |type |struct |switch |case |\/\/|\/\*|\*\/|{|}|\)|\(|<[A-Z]|<\/[A-Za-z]|module\.|require\(|from ['"]|err :?=|log\.|fmt\.|defer |go |nil)/;
+  const codeLineCount = lines.filter(l => codePatterns.test(l.trim())).length;
+  const isLikelyCode = lines.length > 1 && codeLineCount / lines.length > 0.4;
+
+  if (isLikelyCode) {
+    return (
+      <div className="my-2 rounded-lg overflow-hidden border border-neutral-200/80 dark:border-gray-700/50 bg-neutral-50/50 dark:bg-gray-950/40">
+        <pre className="p-3 text-xs leading-5 overflow-x-auto">
+          <code className="text-[var(--foreground)] whitespace-pre font-mono">{clean}</code>
+        </pre>
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-sm leading-relaxed text-[var(--foreground)] whitespace-pre-wrap break-words">
+      {clean}
+    </div>
+  );
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
 // ChatMessage Component
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -950,16 +1179,11 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     [isStreaming, hasSpecialTags, message.content]
   );
 
-  useEffect(() => {
-    if (
-      isStreaming &&
-      message.role === "assistant" &&
-      streamRef.current
-    ) {
-      streamRef.current.scrollTop = streamRef.current.scrollHeight;
-    }
-  }, [message.content, isStreaming, message.role]);
+  // No internal scroll during streaming — parent container handles scrolling
 
+  // NOTE: File operations (write, rename, delete, dependency) are executed by the
+  // backend in ExecuteGuruCommands() after streaming completes. The frontend should
+  // NOT re-execute them. We only dispatch a refresh event so the preview iframe reloads.
   useEffect(() => {
     if (
       !isStreaming &&
@@ -967,8 +1191,15 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       hasSpecialTags &&
       containerId
     ) {
-      parseSpecialTags(message.content, containerId, message.id, true);
       setHasExecutedOperations(true);
+      // Notify preview to refresh (backend already wrote the files)
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("guru-file-op", {
+            detail: { type: "batch-complete", containerId, messageId: message.id },
+          })
+        );
+      }
     }
   }, [
     isStreaming,
@@ -981,7 +1212,12 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
 
   // ── Render formatted content (shared between streaming & completed) ──
   const renderFormattedContent = () => {
-    // Messages with special tags use the existing parseSpecialTags renderer
+    // ── STREAMING: lightweight renderer to avoid flicker ──
+    if (isStreaming) {
+      return <StreamingContent content={message.content} />;
+    }
+
+    // ── COMPLETED: full parse with special tags ──
     if (hasSpecialTags) {
       return (
         <div className="space-y-1">
@@ -995,7 +1231,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
     }
 
     // Plain prose → split into chunks
-    if (!isStreaming && chunks.length > 0) {
+    if (chunks.length > 0) {
       return (
         <motion.div
           className="space-y-1"
@@ -1012,109 +1248,125 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({
       );
     }
 
-    // Streaming plain prose → render markdown progressively
     return (
       <div className={PROSE_CLASSES}>
-        {renderMarkdownBlock(message.content, "stream")}
+        {renderMarkdownBlock(message.content, "completed")}
       </div>
     );
   };
 
   return (
     <motion.div
-      className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"
-        }`}
+      className={`flex flex-col ${message.role === "user" ? "items-end" : "items-start"}`}
       variants={message.role === "user" ? messageUser : messageAI}
-      initial="initial"
+      initial={false}
       animate="animate"
     >
-
-      {message.role === "assistant" && (
-        <div className="flex items-center gap-2 mb-2 w-full">
-          <div className="relative">
-            <img
-              className="size-8 rounded"
-              src="/logo-no-text-light.png"
-              alt="Guru Avatar"
-            />
+      {/* ── User message ── */}
+      {message.role === "user" && (
+        <>
+          <div className="flex items-center gap-1.5 mb-1.5 mr-1">
+            <span className="text-[10px] font-medium text-[var(--muted-foreground)]">You</span>
+            <span className="text-[10px] text-[var(--muted-foreground)]">
+              {formatTimestamp(message.timestamp)}
+            </span>
           </div>
-          <span className="text-sm font-medium text-[var(--foreground)]">Guru</span>
-          <span className="text-xs text-[var(--muted-foreground)] ml-auto">
-            {formatTimestamp(message.timestamp)}
-          </span>
-        </div>
+
+          <div className="text-sm leading-relaxed relative overflow-hidden rounded-2xl rounded-tr-sm px-4 py-2.5 bg-[var(--guru-accent)] text-white ml-12 max-w-[85%] shadow-sm">
+            {message.attachments && message.attachments.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                {message.attachments.map((attachment, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 bg-white/15 border border-white/20"
+                  >
+                    {attachment.type === "image" ? (
+                      <>
+                        <Image className="w-4 h-4 text-white/80" />
+                        <img
+                          src={`data:${attachment.mimeType};base64,${attachment.data}`}
+                          alt={attachment.name}
+                          className="max-w-32 max-h-20 rounded object-cover"
+                        />
+                      </>
+                    ) : (
+                      <FileText className="w-4 h-4 text-white/80" />
+                    )}
+                    <div className="flex flex-col">
+                      <span className="text-xs font-medium truncate max-w-24 text-white">
+                        {attachment.name}
+                      </span>
+                      <span className="text-xs text-white/60">
+                        {formatFileSize(attachment.size)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="relative z-10">{message.content}</div>
+          </div>
+        </>
       )}
 
-      <div
-        className={`rounded-xl px-4 py-3 text-sm leading-relaxed backdrop-blur-md border shadow-sm relative overflow-hidden ${message.role === "user"
-          ? "glass bg-[var(--guru-accent)]/15 border-[var(--guru-accent)]/30 text-[var(--foreground)] ml-8 max-w-[85%]"
-          : "glass border-[var(--glass-border)] text-[var(--foreground)] w-full"
-          }`}
-      >
-        {/* Gradient overlay */}
-        {message.role === "assistant" && (
-          <div className="absolute inset-0 bg-gradient-to-br from-[var(--guru-mid)]/5 via-transparent to-[var(--guru-accent)]/5 rounded-xl pointer-events-none" />
-        )}
-        {message.role === "user" && (
-          <div className="absolute inset-0 bg-gradient-to-br from-[var(--guru-accent)]/10 via-transparent to-[var(--guru-glow)]/10 rounded-xl pointer-events-none" />
-        )}
+      {/* ── Assistant message ── */}
+      {message.role === "assistant" && (
+        <>
+          <div className="flex items-center gap-2 mb-1.5 w-full">
+            <img className="size-6 rounded" src="/logo-no-text-light.png" alt="Guru" />
+            <span className="text-xs font-medium text-[var(--foreground)]">Guru</span>
+            <span className="text-[10px] text-[var(--muted-foreground)] ml-auto">
+              {formatTimestamp(message.timestamp)}
+            </span>
+          </div>
 
-        <div className="relative z-10">
-          {message.attachments && message.attachments.length > 0 && (
-            <div className="mb-3 flex flex-wrap gap-2">
-              {message.attachments.map((attachment, index) => (
-                <div
-                  key={index}
-                  className="flex items-center gap-2 glass-subtle rounded-lg px-3 py-2 border border-[var(--glass-border)]"
-                >
-                  {attachment.type === "image" ? (
-                    <>
-                      <Image className="w-4 h-4 text-emerald-400" />
-                      <img
-                        src={`data:${attachment.mimeType};base64,${attachment.data}`}
-                        alt={attachment.name}
-                        className="max-w-32 max-h-20 rounded object-cover"
-                      />
-                    </>
-                  ) : (
-                    <FileText className="w-4 h-4 text-[var(--guru-glow)]" />
-                  )}
-                  <div className="flex flex-col">
-                    <span className="text-xs font-medium truncate max-w-24">
-                      {attachment.name}
-                    </span>
-                    <span className="text-xs text-[var(--muted-foreground)]">
-                      {formatFileSize(attachment.size)}
-                    </span>
+          <div className="text-sm leading-relaxed relative overflow-hidden w-full rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3">
+            {message.attachments && message.attachments.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                {message.attachments.map((attachment, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 bg-neutral-100/60 dark:bg-gray-800/40 border border-neutral-200/60 dark:border-gray-700/40"
+                  >
+                    {attachment.type === "image" ? (
+                      <>
+                        <Image className="w-4 h-4 text-emerald-500" />
+                        <img
+                          src={`data:${attachment.mimeType};base64,${attachment.data}`}
+                          alt={attachment.name}
+                          className="max-w-32 max-h-20 rounded object-cover"
+                        />
+                      </>
+                    ) : (
+                      <FileText className="w-4 h-4 text-[var(--guru-glow)]" />
+                    )}
+                    <div className="flex flex-col">
+                      <span className="text-xs font-medium truncate max-w-24">
+                        {attachment.name}
+                      </span>
+                      <span className="text-xs text-[var(--muted-foreground)]">
+                        {formatFileSize(attachment.size)}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {message.role === "user" ? (
-            <div>{message.content}</div>
-          ) : (
-            /* ── Assistant content: progressive stream or completed ── */
-            <div>
-              <div ref={streamRef} className={isStreaming ? "overflow-y-auto max-h-[60vh] pr-1" : ""}>
-                {renderFormattedContent()}
+                ))}
               </div>
-              {isStreaming && (
-                <div className="flex items-center gap-2 mt-3 pt-3 border-t border-[var(--glass-border)]">
-                  <TypingIndicator size="sm" particles={false} />
-                  <span className="text-xs text-[var(--muted-foreground)] animate-pulse">Generating...</span>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+            )}
 
-      {message.role === "user" && (
-        <span className="text-xs text-[var(--muted-foreground)] mt-1.5 mr-2">
-          {formatTimestamp(message.timestamp)}
-        </span>
+            <div ref={streamRef} className="">
+              {renderFormattedContent()}
+            </div>
+            {isStreaming && (
+              <div className="flex items-center gap-2 mt-2 pt-2 border-t border-neutral-200/40 dark:border-gray-700/30">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--guru-glow)] opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[var(--guru-glow)]" />
+                </span>
+                <span className="text-[10px] text-[var(--muted-foreground)]">Generating...</span>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </motion.div>
   );

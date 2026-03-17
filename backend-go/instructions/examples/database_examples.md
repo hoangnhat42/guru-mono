@@ -4,9 +4,10 @@
 1. `DATABASE_URL` is **auto-injected** by the platform — never hardcode it
 2. `DATABASE_SCHEMA` is **auto-injected** by the platform — use it for schema-qualified table names
 3. All tables are created via `ensureSchema()` using `CREATE TABLE IF NOT EXISTS` — no migration tools needed
-4. Every table must have an `id` (UUID, primary key) and timestamps (`created_at`, `updated_at`)
-5. Use `pgxpool` for connection pooling, `pgx/v5` for queries
-6. Go backend deps are auto-managed by `go mod tidy` — no need for `<guru-add-dependency>`
+4. **IMPORTANT — Schema Evolution**: `CREATE TABLE IF NOT EXISTS` does NOT add new columns to existing tables. When adding columns to existing tables, you **MUST** also include `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` statements after the CREATE TABLE. This is critical for avoiding "column does not exist" errors.
+5. Every table must have an `id` (UUID, primary key) and timestamps (`created_at`, `updated_at`)
+6. Use `pgxpool` for connection pooling, `pgx/v5` for queries
+7. Go backend deps are auto-managed by `go mod tidy` — no need for `<guru-add-dependency>`
 
 ---
 
@@ -290,6 +291,50 @@ func deleteItem(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Item deleted"})
 }
 ```
+
+---
+
+## Example 2b: Adding Columns to Existing Tables (Schema Evolution)
+
+**User:** "Add priority and due_date fields to tasks"
+
+**CRITICAL**: `CREATE TABLE IF NOT EXISTS` does NOT add new columns to existing tables. You MUST include `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` for every new column. Always place these AFTER the corresponding CREATE TABLE statement.
+
+```go
+func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	schema := getSchema()
+
+	queries := []string{
+		fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %s`, schema),
+		fmt.Sprintf(`SET search_path TO %s`, schema),
+
+		// Tasks table (original columns)
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.tasks (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			title VARCHAR(255) NOT NULL,
+			description TEXT,
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`, schema),
+
+		// ── Schema evolution: add new columns to existing tables ──
+		// These run safely even if the column already exists (IF NOT EXISTS)
+		fmt.Sprintf(`ALTER TABLE %s.tasks ADD COLUMN IF NOT EXISTS priority INTEGER NOT NULL DEFAULT 0`, schema),
+		fmt.Sprintf(`ALTER TABLE %s.tasks ADD COLUMN IF NOT EXISTS due_date TIMESTAMPTZ`, schema),
+		fmt.Sprintf(`ALTER TABLE %s.tasks ADD COLUMN IF NOT EXISTS assigned_to UUID`, schema),
+	}
+
+	for _, q := range queries {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			return fmt.Errorf("ensureSchema: %w", err)
+		}
+	}
+	return nil
+}
+```
+
+**Pattern**: Every time you add a new field to a struct AND use it in SQL queries, add a corresponding `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` line in `ensureSchema()`. This ensures the column exists regardless of whether the table was created before or after the column was added.
 
 ---
 

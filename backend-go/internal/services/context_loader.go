@@ -33,6 +33,7 @@ var exampleTriggers = map[string][]string{
 	"nextjs_examples.md":               {"next", "nextjs", "next.js", "app router", "server component", "page", "api route"},
 	"backend_api_examples.md":          {"api", "endpoint", "route", "backend", "server", "rest", "http", "request", "response", "gin", "golang", "go "},
 	"golang_api_examples.md":           {"golang", "go ", "gin", "go api", "go backend", "go server", "go route"},
+	"fullstack_saas_examples.md":       {"app", "ứng dụng", "quản lý", "management", "saas", "crud", "full-stack", "fullstack", "hệ thống", "system", "sàn", "platform", "dashboard", "quản lí", "order", "ecommerce", "e-commerce", "inventory", "kho"},
 }
 
 // contextTriggers maps context filenames to the keywords that should trigger them.
@@ -44,6 +45,7 @@ var contextTriggers = map[string][]string{
 	"vite_react_documentation.md":   {"vite", "react", "hmr", "hot reload", "build", "dev server"},
 	"backend_api_documentation.md":  {"api", "backend", "endpoint", "route", "server", "gin", "golang", "go "},
 	"golang_api_documentation.md":   {"golang", "go ", "gin", "go api", "go backend"},
+	"fullstack_saas_documentation.md": {"app", "ứng dụng", "quản lý", "management", "saas", "crud", "full-stack", "fullstack", "hệ thống", "system", "sàn", "platform", "quản lí", "order", "ecommerce", "e-commerce", "inventory", "kho"},
 }
 
 // NewContextLoader creates a ContextLoader, locating the instructions directory

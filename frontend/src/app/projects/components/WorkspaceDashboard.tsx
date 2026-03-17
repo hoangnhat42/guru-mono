@@ -1,14 +1,17 @@
 import {
   BarChart3,
   CheckCircle,
+  ChevronDown,
   ChevronLeft,
   Code2,
+  Database,
   Download,
   ExternalLink,
   Eye,
   Globe,
   Home,
   Layers,
+  Loader2,
   LucideIcon,
   Menu,
   Monitor,
@@ -16,6 +19,7 @@ import {
   Pencil,
   Receipt,
   RefreshCw,
+  Server,
   Settings,
   ShoppingCart,
   Smartphone,
@@ -32,7 +36,6 @@ import { toast } from "react-hot-toast";
 import {
   getChatHistory,
   Message,
-  sendChatMessage,
   sendChatMessageStream,
   API_BASE_URL,
   getAuthHeaders,
@@ -42,7 +45,7 @@ import { ChatMessage } from "../../create/components/ChatMessage";
 import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
 import { EditProjectModal } from "./EditProjectModal";
-import { TypingIndicator } from "@/lib/motion";
+
 
 const categoryIcons: Record<string, LucideIcon> = {
   procurement: Package,
@@ -57,6 +60,35 @@ const categoryIcons: Record<string, LucideIcon> = {
   analytics: TrendingUp,
   general: Layers,
 };
+
+// --- Generation Status Tracking ---
+type GenerationStatus =
+  | "idle"
+  | "analyzing"
+  | "planning"
+  | "generating_db"
+  | "generating_backend"
+  | "generating_frontend"
+  | "building"
+  | "fixing_errors"
+  | "ready";
+
+const statusConfig: Record<GenerationStatus, { label: string; color: string; icon: string }> = {
+  idle: { label: "Idle", color: "text-gray-400", icon: "" },
+  analyzing: { label: "Analyzing requirements...", color: "text-blue-400", icon: "analyze" },
+  planning: { label: "Planning architecture...", color: "text-indigo-400", icon: "plan" },
+  generating_db: { label: "Creating database schema...", color: "text-purple-400", icon: "db" },
+  generating_backend: { label: "Generating backend...", color: "text-orange-400", icon: "backend" },
+  generating_frontend: { label: "Generating frontend...", color: "text-cyan-400", icon: "frontend" },
+  building: { label: "Building & compiling...", color: "text-yellow-400", icon: "build" },
+  fixing_errors: { label: "Auto-fixing errors...", color: "text-red-400", icon: "fix" },
+  ready: { label: "Ready", color: "text-green-400", icon: "ready" },
+};
+
+const statusOrder: GenerationStatus[] = [
+  "analyzing", "planning", "generating_db", "generating_backend",
+  "generating_frontend", "building", "fixing_errors", "ready"
+];
 
 interface ProjectInfo {
   name: string;
@@ -82,29 +114,98 @@ export const WorkspaceDashboard = ({
   const [containerUrl, setContainerUrl] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [hasProcessedPrompt, setHasProcessedPrompt] = useState<boolean>(false);
-  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(
-    null
-  );
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
-  const [sidebarWidth, setSidebarWidth] = useState<number>(320);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(380);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
+  const [exportDropdownOpen, setExportDropdownOpen] = useState<boolean>(false);
+  // Generation status tracking
+  const [generationStatus, setGenerationStatus] = useState<GenerationStatus>("idle");
+  const [statusMessage, setStatusMessage] = useState<string>("");
+  const [backendStatus, setBackendStatus] = useState<"offline" | "starting" | "running">("offline");
+  const [frontendStatus, setFrontendStatus] = useState<"offline" | "starting" | "running">("offline");
+  const [dbStatus, setDbStatus] = useState<"offline" | "connected">("offline");
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const streamCancelRef = useRef<(() => void) | null>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const resizeStartXRef = useRef<number>(0);
-  const resizeStartWidthRef = useRef<number>(320);
+  const resizeStartWidthRef = useRef<number>(380);
   const isResizingRef = useRef<boolean>(false);
+  const exportDropdownRef = useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  const prevMessageCountRef = useRef(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const userScrolledUpRef = useRef(false);
+
+  const scrollToBottom = (instant?: boolean) => {
+    if (scrollContainerRef.current) {
+      const el = scrollContainerRef.current;
+      if (instant) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      }
+      userScrolledUpRef.current = false;
+    }
   };
 
+  // Detect if user manually scrolled up (stop auto-scroll)
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const handleScroll = () => {
+      const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      userScrolledUpRef.current = distFromBottom > 100;
+    };
+    el.addEventListener("scroll", handleScroll, { passive: true });
+    return () => el.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const messageCount = messages.length;
+    const isNewMessage = messageCount !== prevMessageCountRef.current;
+
+    if (isNewMessage) {
+      // New message added → always scroll to bottom
+      prevMessageCountRef.current = messageCount;
+      userScrolledUpRef.current = false;
+      scrollToBottom(false);
+    } else if (streamingMessageId && !userScrolledUpRef.current) {
+      // Streaming content update → throttle with rAF, use instant scroll
+      if (scrollRafRef.current) return; // already scheduled
+      scrollRafRef.current = requestAnimationFrame(() => {
+        scrollRafRef.current = null;
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      });
+    }
+  }, [messages, streamingMessageId]);
+
+  // Cleanup rAF on unmount
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
+  // Close export dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportDropdownRef.current && !exportDropdownRef.current.contains(e.target as Node)) {
+        setExportDropdownOpen(false);
+      }
+    };
+    if (exportDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [exportDropdownOpen]);
 
   useEffect(() => {
     if (!containerId) return;
@@ -125,12 +226,17 @@ export const WorkspaceDashboard = ({
           if (container) {
             if (container.url) {
               setContainerUrl(`/containers/${containerId}/preview`);
+              setFrontendStatus("running");
             }
             setProjectInfo({
               name: container.name?.replace("/", "") || `Project ${containerId.slice(0, 8)}`,
               description: container.description,
               category: container.category,
             });
+            // Check backend status
+            if (container.backendPort) {
+              setBackendStatus("running");
+            }
           }
         }
       } catch (error) {
@@ -139,8 +245,36 @@ export const WorkspaceDashboard = ({
       }
     };
 
+    // Check backend status endpoint
+    const fetchBackendStatus = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/containers/${containerId}/backend/status`,
+          { signal: controller.signal, headers: getAuthHeaders() }
+        );
+        const data = await response.json();
+        if (data.success && data.status) {
+          const s = data.status as string;
+          if (s === "running") {
+            setBackendStatus("running");
+            setDbStatus("connected");
+          } else if (s === "starting") {
+            setBackendStatus("starting");
+          } else {
+            setBackendStatus("offline");
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+
     fetchContainerUrl();
-    const interval = setInterval(fetchContainerUrl, 10000);
+    fetchBackendStatus();
+    const interval = setInterval(() => {
+      fetchContainerUrl();
+      fetchBackendStatus();
+    }, 10000);
     return () => {
       controller.abort();
       clearInterval(interval);
@@ -159,31 +293,149 @@ export const WorkspaceDashboard = ({
             if (promptFromUrl) {
               setHasProcessedPrompt(true);
               setIsLoading(true);
+              setGenerationStatus("analyzing");
 
-              try {
-                const response = await sendChatMessage(
-                  containerId,
-                  promptFromUrl
-                );
-                if (response.success) {
-                  setMessages([
-                    response.userMessage,
-                    response.assistantMessage,
-                  ]);
+              // Optimistically show user message immediately
+              const optimisticMsg: Message = {
+                id: `optimistic-prompt-${Date.now()}`,
+                role: "user",
+                content: promptFromUrl,
+                timestamp: new Date().toISOString(),
+              };
+              setMessages([optimisticMsg]);
+
+              // Use streaming for initial prompt to show live generation
+              let initialReceivedMessages = false;
+              // Stable ID for the streaming assistant message (backend sends chunks without id)
+              const initialStreamingAssistantId = `streaming-initial-${Date.now()}`;
+              const cancel = sendChatMessageStream(
+                containerId,
+                promptFromUrl,
+                [],
+                (data) => {
+                  console.log("[Initial Stream] Received event:", data?.type, data);
+                  try {
+                    if (data.type === "user") {
+                      initialReceivedMessages = true;
+                      // Merge backend data into optimistic message (keep role, timestamp, id stable)
+                      const userData = data.data;
+                      if (userData) {
+                        setMessages((prev) =>
+                          prev.map((msg) =>
+                            msg.id === optimisticMsg.id
+                              ? { ...msg, ...userData, id: optimisticMsg.id, role: "user" as const }
+                              : msg
+                          )
+                        );
+                      }
+                    } else if (data.type === "assistant") {
+                      initialReceivedMessages = true;
+                      setIsLoading(false);
+                      const chunk = data.data;
+                      if (!chunk) return;
+
+                      const msgId = chunk.id || initialStreamingAssistantId;
+                      setStreamingMessageId(msgId);
+                      const deltaContent = chunk.content || "";
+
+                      // Check generation status from accumulated content
+                      const contentLower = deltaContent.toLowerCase();
+                      if (contentLower.includes("backend/main.go") || contentLower.includes("guru-write file_path=\"backend/")) {
+                        setGenerationStatus("generating_backend");
+                      } else if (contentLower.includes("src/") || contentLower.includes("guru-write file_path=\"src/")) {
+                        setGenerationStatus("generating_frontend");
+                      }
+
+                      setMessages((prev) => {
+                        const newMessages = [...prev];
+                        const existingIndex = newMessages.findIndex((msg) => msg.id === msgId);
+                        if (existingIndex >= 0) {
+                          // Append delta content to existing message
+                          newMessages[existingIndex] = {
+                            ...newMessages[existingIndex],
+                            content: newMessages[existingIndex].content + deltaContent,
+                          };
+                        } else {
+                          // First chunk — create new assistant message
+                          newMessages.push({
+                            id: msgId,
+                            role: "assistant",
+                            content: deltaContent,
+                            timestamp: new Date().toISOString(),
+                          });
+                        }
+                        return newMessages;
+                      });
+                    } else if (data.type === "status") {
+                      const status = data.data?.status as GenerationStatus;
+                      if (status && statusConfig[status]) {
+                        setGenerationStatus(status);
+                        if (data.data?.message) setStatusMessage(data.data.message);
+                      }
+                    } else if (data.type === "error") {
+                      setStreamingMessageId(null);
+                      setIsLoading(false);
+                      setGenerationStatus("idle");
+                    } else if (data.type === "done") {
+                      const doneId = data.data?.id;
+                      if (doneId) {
+                        setMessages((prev) =>
+                          prev.map((msg) =>
+                            msg.id === initialStreamingAssistantId
+                              ? { ...msg, id: doneId }
+                              : msg
+                          )
+                        );
+                      }
+                      setStreamingMessageId(null);
+                      setIsLoading(false);
+                      setGenerationStatus("ready");
+                      setStatusMessage("");
+
+                      // Backend already executed file operations — trigger preview refresh
+                      const hasCommands = data.data?.hasCommands || data.data?.commands > 0;
+                      if (hasCommands) {
+                        window.dispatchEvent(
+                          new CustomEvent("guru-file-op", {
+                            detail: { type: "done", containerId },
+                          })
+                        );
+                      }
+
+                      setTimeout(() => setGenerationStatus("idle"), 5000);
+                    }
+                  } catch (err) {
+                    console.error("[Initial Stream] Error handling event:", err, data);
+                  }
+                },
+                (error) => {
+                  console.error("[Initial Stream] Streaming error:", error);
+                  setIsLoading(false);
+                  setStreamingMessageId(null);
+                  setGenerationStatus("idle");
+                  // Fallback: reload from history
+                  getChatHistory(containerId).then((res) => {
+                    if (res.success && res.messages.length > 0) {
+                      setMessages(res.messages);
+                    }
+                  }).catch(() => {});
+                },
+                () => {
+                  console.log("[Initial Stream] Complete. receivedMessages:", initialReceivedMessages);
+                  setIsLoading(false);
+                  setStreamingMessageId(null);
+                  // Fallback: only reload if no streaming messages came through
+                  if (!initialReceivedMessages) {
+                    console.warn("[Initial Stream] No messages received, falling back to history");
+                    getChatHistory(containerId).then((res) => {
+                      if (res.success && res.messages.length > 0) {
+                        setMessages(res.messages);
+                      }
+                    }).catch(() => {});
+                  }
                 }
-              } catch (error) {
-                console.error("Failed to send initial prompt:", error);
-                const errorMessage: Message = {
-                  id: `error-${Date.now()}`,
-                  role: "assistant",
-                  content:
-                    "Sorry, I encountered an error processing your request. Please try again.",
-                  timestamp: new Date().toISOString(),
-                };
-                setMessages([errorMessage]);
-              } finally {
-                setIsLoading(false);
-              }
+              );
+              streamCancelRef.current = cancel;
 
               window.history.replaceState(
                 {},
@@ -277,8 +529,18 @@ export const WorkspaceDashboard = ({
     setInputValue("");
     setPendingFiles([]);
     setIsLoading(true);
+    setGenerationStatus("analyzing");
 
     streamCancelRef.current?.();
+
+    // Optimistically add user message immediately so it shows right away
+    const optimisticUserMsg: Message = {
+      id: `optimistic-${Date.now()}`,
+      role: "user",
+      content: userInput,
+      timestamp: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticUserMsg]);
 
     let attachmentData: any[] = [];
     if (allAttachments.length > 0) {
@@ -295,57 +557,159 @@ export const WorkspaceDashboard = ({
             };
           })
         );
+        // Update optimistic message with attachment data for display
+        if (attachmentData.length > 0) {
+          setMessages((prev) =>
+            prev.map((msg) =>
+              msg.id === optimisticUserMsg.id
+                ? { ...msg, attachments: attachmentData }
+                : msg
+            )
+          );
+        }
       } catch (error) {
         console.error("Error processing files:", error);
         toast.error("Error processing files. Please try again.");
         setIsLoading(false);
+        setGenerationStatus("idle");
+        // Remove optimistic message on error
+        setMessages((prev) => prev.filter((msg) => msg.id !== optimisticUserMsg.id));
         return;
       }
     }
+
+    // Track whether any streaming messages were received
+    let receivedMessages = false;
+    // Stable ID for the streaming assistant message (backend sends chunks without id)
+    const streamingAssistantId = `streaming-${Date.now()}`;
 
     const cancel = sendChatMessageStream(
       containerId,
       userInput,
       attachmentData,
       (data) => {
-        if (data.type === "user") {
-          setMessages((prev) => [...prev, data.data]);
-        } else if (data.type === "assistant") {
-          setStreamingMessageId(data.data.id);
-          setMessages((prev) => {
-            const newMessages = [...prev];
-            const existingIndex = newMessages.findIndex(
-              (msg) => msg.id === data.data.id
-            );
+        try {
+          if (data.type === "user") {
+            receivedMessages = true;
+            // Merge backend data into optimistic message (keep role, timestamp, id stable)
+            const userData = data.data;
+            if (userData) {
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === optimisticUserMsg.id
+                    ? { ...msg, ...userData, id: optimisticUserMsg.id, role: "user" as const }
+                    : msg
+                )
+              );
+            }
+          } else if (data.type === "assistant") {
+            receivedMessages = true;
+            setIsLoading(false);
+            const chunk = data.data;
+            if (!chunk) return;
 
-            if (existingIndex >= 0) {
-              newMessages[existingIndex] = data.data;
-            } else {
-              newMessages.push(data.data);
+            // Use backend-provided id if available, otherwise our stable streaming id
+            const msgId = chunk.id || streamingAssistantId;
+            setStreamingMessageId(msgId);
+
+            // Backend sends delta content (individual chunks), we need to accumulate
+            const deltaContent = chunk.content || "";
+
+            setMessages((prev) => {
+              const newMessages = [...prev];
+              const existingIndex = newMessages.findIndex(
+                (msg) => msg.id === msgId
+              );
+
+              if (existingIndex >= 0) {
+                // Append delta content to existing message
+                newMessages[existingIndex] = {
+                  ...newMessages[existingIndex],
+                  content: newMessages[existingIndex].content + deltaContent,
+                };
+              } else {
+                // First chunk — create new assistant message
+                newMessages.push({
+                  id: msgId,
+                  role: "assistant",
+                  content: deltaContent,
+                  timestamp: new Date().toISOString(),
+                });
+              }
+
+              // Infer generation status from accumulated content
+              const fullContent = (newMessages.find(m => m.id === msgId)?.content || "").toLowerCase();
+              if (fullContent.includes("backend/main.go") || fullContent.includes("guru-write file_path=\"backend/")) {
+                setGenerationStatus("generating_backend");
+              } else if (fullContent.includes("src/") || fullContent.includes("guru-write file_path=\"src/")) {
+                setGenerationStatus("generating_frontend");
+              }
+
+              return newMessages;
+            });
+          } else if (data.type === "status") {
+            // Handle status events from backend error recovery
+            const status = data.data?.status as GenerationStatus;
+            if (status && statusConfig[status]) {
+              setGenerationStatus(status);
+              if (data.data?.message) {
+                setStatusMessage(data.data.message);
+              }
+            }
+          } else if (data.type === "error") {
+            setStreamingMessageId(null);
+            setIsLoading(false);
+            setGenerationStatus("idle");
+            const errorMsg = data.data?.error || "An unexpected error occurred";
+            toast.error(errorMsg);
+            const errorMessage: Message = {
+              id: `error-${Date.now()}`,
+              role: "assistant",
+              content: `Sorry, I encountered an error: ${errorMsg}`,
+              timestamp: new Date().toISOString(),
+            };
+            setMessages((prev) => [...prev, errorMessage]);
+          } else if (data.type === "done") {
+            // Done event may contain the real message id
+            const doneId = data.data?.id;
+            if (doneId) {
+              // Update the streaming message with the real backend id
+              setMessages((prev) =>
+                prev.map((msg) =>
+                  msg.id === streamingAssistantId
+                    ? { ...msg, id: doneId }
+                    : msg
+                )
+              );
+            }
+            setStreamingMessageId(null);
+            setIsLoading(false);
+            setGenerationStatus("ready");
+            setStatusMessage("");
+
+            // Backend has already executed file operations (ExecuteGuruCommands)
+            // by the time it sends the done event. Trigger preview refresh.
+            const hasCommands = data.data?.hasCommands || data.data?.commands > 0;
+            if (hasCommands) {
+              window.dispatchEvent(
+                new CustomEvent("guru-file-op", {
+                  detail: { type: "done", containerId },
+                })
+              );
             }
 
-            return newMessages;
-          });
-        } else if (data.type === "error") {
-          setStreamingMessageId(null);
-          setIsLoading(false);
-          const errorMsg = data.data?.error || "An unexpected error occurred";
-          toast.error(errorMsg);
-          const errorMessage: Message = {
-            id: `error-${Date.now()}`,
-            role: "assistant",
-            content: `Sorry, I encountered an error: ${errorMsg}`,
-            timestamp: new Date().toISOString(),
-          };
-          setMessages((prev) => [...prev, errorMessage]);
-        } else if (data.type === "done") {
-          setStreamingMessageId(null);
+            // Auto-reset to idle after 5s
+            setTimeout(() => setGenerationStatus("idle"), 5000);
+          }
+        } catch (err) {
+          console.error("[Chat Stream] Error handling event:", err, data);
         }
       },
       (error) => {
-        console.error("Streaming error:", error);
+        console.error("[Chat Stream] Streaming error:", error);
         setIsLoading(false);
         setStreamingMessageId(null);
+        setGenerationStatus("idle");
 
         if (error.includes("413") || error.includes("Payload Too Large")) {
           toast.error(
@@ -362,10 +726,28 @@ export const WorkspaceDashboard = ({
           timestamp: new Date().toISOString(),
         };
         setMessages((prev) => [...prev, errorMessage]);
+
+        // Fallback: reload chat history on error
+        getChatHistory(containerId).then((res) => {
+          if (res.success && res.messages.length > 0) {
+            setMessages(res.messages);
+          }
+        }).catch(() => {});
       },
       () => {
+        console.log("[Chat Stream] Stream complete. receivedMessages:", receivedMessages);
         setIsLoading(false);
         setStreamingMessageId(null);
+
+        // Fallback: only reload from history if no streaming messages came through
+        if (!receivedMessages) {
+          console.warn("[Chat Stream] No streaming messages received, falling back to history reload");
+          getChatHistory(containerId).then((res) => {
+            if (res.success && res.messages.length > 0) {
+              setMessages(res.messages);
+            }
+          }).catch(() => {});
+        }
       }
     );
 
@@ -437,7 +819,7 @@ export const WorkspaceDashboard = ({
     const diff = e.clientX - resizeStartXRef.current;
     const newWidth = resizeStartWidthRef.current + diff;
 
-    const minWidth = 240;
+    const minWidth = 280;
     const maxWidth = 600;
 
     if (newWidth >= minWidth && newWidth <= maxWidth) {
@@ -488,32 +870,36 @@ export const WorkspaceDashboard = ({
     }
   };
 
-  const handleExportCode = async () => {
+  const handleExport = async (type: "source" | "production") => {
     if (isExporting) return;
-
     setIsExporting(true);
+    setExportDropdownOpen(false);
+
+    const endpoint = type === "production"
+      ? `${API_BASE_URL}/containers/${containerId}/export/production`
+      : `${API_BASE_URL}/containers/${containerId}/export`;
+
+    const filename = type === "production"
+      ? `fullstack-app-${containerId.slice(0, 8)}.zip`
+      : `source-${containerId.slice(0, 8)}.zip`;
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/containers/${containerId}/export`,
-        { headers: getAuthHeaders() }
-      );
-
-      if (!response.ok) {
-        throw new Error("Export failed");
-      }
+      const response = await fetch(endpoint, { headers: getAuthHeaders() });
+      if (!response.ok) throw new Error("Export failed");
 
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `nextjs-project-${containerId.slice(0, 8)}.zip`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
+      toast.success(type === "production" ? "Production package exported!" : "Source code exported!");
     } catch (error) {
       console.error("Export failed:", error);
+      toast.error("Export failed. Please try again.");
     } finally {
       setIsExporting(false);
     }
@@ -523,31 +909,76 @@ export const WorkspaceDashboard = ({
     <div className="flex flex-col items-start mb-4">
       <div className="flex items-center gap-2 mb-2">
         <img
-          className="size-8 rounded"
+          className="size-6 rounded"
           src="/logo-no-text-light.png"
           alt="Guru Avatar"
         />
-        <span className="text-sm font-medium text-gray-900 dark:text-white/90">
+        <span className="text-xs font-medium text-[var(--foreground)]">
           Guru
         </span>
       </div>
-      <div className="rounded-xl px-4 py-3 text-sm leading-relaxed bg-white/70 dark:bg-gray-700/60 backdrop-blur-md border border-neutral-200 dark:border-gray-600/40 text-gray-900 dark:text-gray-100 w-full shadow-sm relative">
-        <div className="absolute inset-0 bg-linear-to-br from-neutral-900/5 dark:from-gray-600/10 via-transparent to-neutral-900/5 dark:to-gray-700/10 rounded-xl" />
-        <div className="relative z-10">
-          <div className="prose prose-sm max-w-none dark:prose-invert dark:[&_h2]:text-white dark:[&_h3]:text-white dark:[&_h4]:text-white dark:[&_strong]:text-white">
-            <p className="mb-2">
-              Welcome to GURU! I'm here to help you build,
-              modify, and deploy your application.
-            </p>
-            <p className="mb-0">
-              Just describe what you'd like to build or change, and I'll help
-              you make it happen!
-            </p>
-          </div>
-        </div>
+      <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
+        <p className="text-sm leading-relaxed text-[var(--foreground)] mb-2">
+          Welcome to GURU! I&apos;m here to help you build,
+          modify, and deploy your application.
+        </p>
+        <p className="text-sm leading-relaxed text-[var(--muted-foreground)] mb-0">
+          Just describe what you&apos;d like to build or change, and I&apos;ll help
+          you make it happen!
+        </p>
       </div>
     </div>
   );
+
+  // Status indicator dot component
+  const StatusDot = ({ status }: { status: "offline" | "starting" | "running" | "connected" }) => {
+    const colors = {
+      offline: "bg-gray-400",
+      starting: "bg-yellow-400 animate-pulse",
+      running: "bg-green-400",
+      connected: "bg-green-400",
+    };
+    return <span className={`inline-block w-2 h-2 rounded-full ${colors[status]}`} />;
+  };
+
+  // Generation progress bar
+  const GenerationProgressBar = () => {
+    if (generationStatus === "idle") return null;
+
+    const currentIndex = statusOrder.indexOf(generationStatus);
+    const progress = generationStatus === "ready" ? 100 : Math.max(5, ((currentIndex + 1) / statusOrder.length) * 100);
+    const config = statusConfig[generationStatus];
+
+    return (
+      <div className="px-4 py-2 bg-white/50 dark:bg-gray-900/50 border-b border-neutral-200 dark:border-gray-800/30">
+        <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center gap-2">
+            {generationStatus !== "ready" ? (
+              <Loader2 className={`w-3.5 h-3.5 animate-spin ${config.color}`} />
+            ) : (
+              <CheckCircle className="w-3.5 h-3.5 text-green-400" />
+            )}
+            <span className={`text-xs font-medium ${config.color}`}>
+              {statusMessage || config.label}
+            </span>
+          </div>
+          <span className="text-xs text-gray-400">{Math.round(progress)}%</span>
+        </div>
+        <div className="w-full h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ease-out ${
+              generationStatus === "ready"
+                ? "bg-green-400"
+                : generationStatus === "fixing_errors"
+                ? "bg-red-400"
+                : "bg-gradient-to-r from-blue-400 to-cyan-400"
+            }`}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="flex h-screen bg-background text-foreground relative overflow-hidden">
@@ -556,6 +987,7 @@ export const WorkspaceDashboard = ({
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,var(--tw-gradient-stops))] from-blue-500/10 via-transparent to-transparent dark:from-blue-900/10" />
 
       <div className="flex flex-col w-full relative z-10">
+        {/* Top Navigation Bar */}
         <div className="h-14 bg-white/70 dark:bg-black/70 backdrop-blur-xl border-b border-neutral-200 dark:border-gray-800/50 flex items-center justify-between px-4 relative">
           <div className="absolute inset-0 bg-linear-to-r from-neutral-900/5 dark:from-gray-700/5 via-transparent to-neutral-900/5 dark:to-gray-700/5" />
 
@@ -704,24 +1136,53 @@ export const WorkspaceDashboard = ({
 
             <div className="h-4 w-px bg-gray-700/40 mx-1" />
 
-            <button
-              onClick={handleExportCode}
-              disabled={isExporting}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white/70 hover:bg-neutral-100/70 disabled:bg-white/40 dark:bg-gray-800/40 dark:hover:bg-gray-700/50 dark:disabled:bg-gray-800/20 text-gray-900/90 hover:text-gray-900 disabled:text-gray-500 dark:text-white/90 dark:hover:text-white dark:disabled:text-white/50 rounded-md text-xs font-medium transition-all border border-neutral-200 hover:border-neutral-300 dark:border-gray-700/40 dark:hover:border-gray-600/50 backdrop-blur-md shadow-sm"
-              title="Export project as ZIP"
-            >
-              {isExporting ? (
-                <div className="w-3.5 h-3.5 border-2 border-gray-400/40 border-t-gray-900/70 dark:border-white/30 dark:border-t-white/90 rounded-full animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
+            {/* Export Dropdown */}
+            <div className="relative" ref={exportDropdownRef}>
+              <button
+                onClick={() => setExportDropdownOpen(!exportDropdownOpen)}
+                disabled={isExporting}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white/70 hover:bg-neutral-100/70 disabled:bg-white/40 dark:bg-gray-800/40 dark:hover:bg-gray-700/50 dark:disabled:bg-gray-800/20 text-gray-900/90 hover:text-gray-900 disabled:text-gray-500 dark:text-white/90 dark:hover:text-white dark:disabled:text-white/50 rounded-md text-xs font-medium transition-all border border-neutral-200 hover:border-neutral-300 dark:border-gray-700/40 dark:hover:border-gray-600/50 backdrop-blur-md shadow-sm"
+                title="Export project"
+              >
+                {isExporting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">Export</span>
+                <ChevronDown className="w-3 h-3" />
+              </button>
+
+              {exportDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1 w-56 bg-white dark:bg-gray-900 rounded-lg border border-neutral-200 dark:border-gray-700 shadow-xl z-50 overflow-hidden">
+                  <button
+                    onClick={() => handleExport("source")}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-neutral-50 dark:hover:bg-gray-800 transition-colors"
+                  >
+                    <Code2 className="w-4 h-4 text-gray-500" />
+                    <div>
+                      <div className="font-medium text-gray-900 dark:text-white">Source Code</div>
+                      <div className="text-xs text-gray-500">Download raw source files</div>
+                    </div>
+                  </button>
+                  <div className="h-px bg-neutral-200 dark:bg-gray-700" />
+                  <button
+                    onClick={() => handleExport("production")}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-neutral-50 dark:hover:bg-gray-800 transition-colors"
+                  >
+                    <Package className="w-4 h-4 text-blue-500" />
+                    <div>
+                      <div className="font-medium text-gray-900 dark:text-white">Production Docker</div>
+                      <div className="text-xs text-gray-500">With Dockerfile, Nginx, Compose</div>
+                    </div>
+                  </button>
+                </div>
               )}
-              <span className="hidden sm:inline">Export</span>
-            </button>
-
-
+            </div>
           </div>
         </div>
 
+        {/* Main Content Area */}
         <div className="flex min-h-0 flex-1">
           {sidebarOpen && (
             <>
@@ -751,12 +1212,16 @@ export const WorkspaceDashboard = ({
                   </div>
                 )}
 
-                <div className="flex items-center gap-3 h-12 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
-                  <Terminal className="w-4 h-4 text-gray-600 dark:text-white/70" />
+                <div className="flex items-center gap-2.5 h-11 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
+                  <Terminal className="w-3.5 h-3.5 text-gray-500 dark:text-white/60" />
+                  <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
-                  <div className="space-y-4">
+                {/* Generation Progress Bar */}
+                <GenerationProgressBar />
+
+                <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
+                  <div className="space-y-6">
                     {messages.length === 0 && <WelcomeMessage />}
 
                     {messages.map((message) => (
@@ -770,18 +1235,25 @@ export const WorkspaceDashboard = ({
                     ))}
                     {isLoading && !streamingMessageId && (
                       <div className="flex flex-col items-start">
-                        <div className="flex items-center gap-2 mb-2">
+                        <div className="flex items-center gap-2 mb-1.5">
                           <img
-                            className="size-8 rounded"
+                            className="size-6 rounded"
                             src="/logo-no-text-light.png"
                             alt="Guru Avatar"
                           />
-                          <span className="text-sm font-medium text-[var(--foreground)]">Guru</span>
+                          <span className="text-xs font-medium text-[var(--foreground)]">Guru</span>
                         </div>
-                        <div className="w-full rounded-xl px-4 py-3 backdrop-blur-md border border-neutral-200 dark:border-gray-700/40 shadow-sm bg-white/70 dark:bg-gray-800/60">
-                          <div className="flex items-center gap-2">
-                            <TypingIndicator size="sm" particles={false} />
-                            <span className="text-xs text-[var(--muted-foreground)] animate-pulse">Thinking...</span>
+                        <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
+                          <div className="flex items-center gap-2.5">
+                            <span className="relative flex h-2 w-2">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--guru-glow)] opacity-75" />
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--guru-glow)]" />
+                            </span>
+                            <span className="text-xs text-[var(--muted-foreground)]">
+                              {generationStatus !== "idle"
+                                ? statusConfig[generationStatus].label
+                                : "Thinking..."}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -815,23 +1287,54 @@ export const WorkspaceDashboard = ({
             </>
           )}
 
-          <div className="flex-1 bg-background relative">
+          <div className="flex-1 bg-background relative flex flex-col">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.15)_1px,transparent_0)] bg-size-[32px_32px] opacity-[0.12] dark:opacity-5" />
 
-            {viewMode === "preview" ? (
-              <div className="h-full p-6 relative z-10">
-                <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20">
-                  <LivePreview
-                    containerId={containerId}
-                    isDesktopView={isDesktopView}
-                  />
+            <div className="flex-1 min-h-0">
+              {viewMode === "preview" ? (
+                <div className="h-full p-6 relative z-10">
+                  <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20">
+                    <LivePreview
+                      containerId={containerId}
+                      isDesktopView={isDesktopView}
+                    />
+                  </div>
                 </div>
+              ) : (
+                <div className="h-full relative z-10">
+                  <CodeEditor containerId={containerId} />
+                </div>
+              )}
+            </div>
+
+            {/* Status Bar */}
+            <div className="h-7 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border-t border-neutral-200 dark:border-gray-800/50 flex items-center px-4 gap-4 relative z-10 shrink-0">
+              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <Globe className="w-3 h-3" />
+                <span>FE</span>
+                <StatusDot status={frontendStatus} />
               </div>
-            ) : (
-              <div className="h-full relative z-10">
-                <CodeEditor containerId={containerId} />
+              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <Server className="w-3 h-3" />
+                <span>BE</span>
+                <StatusDot status={backendStatus} />
               </div>
-            )}
+              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <Database className="w-3 h-3" />
+                <span>DB</span>
+                <StatusDot status={dbStatus} />
+              </div>
+              {generationStatus !== "idle" && (
+                <>
+                  <div className="h-3 w-px bg-gray-300 dark:bg-gray-700" />
+                  <div className={`flex items-center gap-1.5 text-xs ${statusConfig[generationStatus].color}`}>
+                    {generationStatus !== "ready" && <Loader2 className="w-3 h-3 animate-spin" />}
+                    {generationStatus === "ready" && <CheckCircle className="w-3 h-3" />}
+                    <span>{statusConfig[generationStatus].label}</span>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

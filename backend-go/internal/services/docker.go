@@ -267,6 +267,35 @@ func DockerListByLabel(label string) ([]ContainerRecord, error) {
 	return records, nil
 }
 
+// DockerExec runs a command inside a running container and returns the combined
+// stdout/stderr output along with the exit code. Timeout: 120s.
+func DockerExec(containerName string, command string, workDir string) (output string, exitCode int, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	args := []string{"exec"}
+	if workDir != "" {
+		args = append(args, "-w", workDir)
+	}
+	args = append(args, containerName, "sh", "-c", command)
+
+	log.Printf("[docker] exec in %s: %s", containerName, command)
+
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	out, execErr := cmd.CombinedOutput()
+	outputStr := string(out)
+
+	if execErr != nil {
+		// Try to extract exit code from the error.
+		if exitErr, ok := execErr.(*exec.ExitError); ok {
+			return outputStr, exitErr.ExitCode(), nil
+		}
+		return outputStr, -1, fmt.Errorf("docker exec failed for %s: %w, output: %s", containerName, execErr, strings.TrimSpace(outputStr))
+	}
+
+	return outputStr, 0, nil
+}
+
 // parseDockerLabels parses the comma-separated "key=value" label string from docker ps output.
 func parseDockerLabels(raw string) map[string]string {
 	labels := make(map[string]string)

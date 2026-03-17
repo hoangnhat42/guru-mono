@@ -369,11 +369,17 @@ export function sendChatMessageStream(
                 return;
               }
               if (data) {
+                let parsed: any;
                 try {
-                  const parsed = JSON.parse(data);
+                  parsed = JSON.parse(data);
+                } catch (e) {
+                  console.error("Failed to parse SSE JSON:", data, e);
+                  continue;
+                }
+                try {
                   onMessage(parsed);
                 } catch (e) {
-                  console.error("Failed to parse SSE data:", data, e);
+                  console.error("Error in onMessage callback:", e);
                 }
               }
             }

@@ -90,28 +90,40 @@ export const LivePreview = ({
     };
   }, [container, containerId, isServerReady]);
 
-  // Soft-refresh iframe when file operations complete (HMR fallback)
+  // Refresh iframe when file operations complete.
+  // Debounced to avoid multiple reloads when batch operations fire.
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const refreshPreview = useCallback(() => {
     const iframe = iframeRef.current;
     if (!iframe) return;
-    try {
-      // Try postMessage first (same-origin HMR nudge)
-      iframe.contentWindow?.postMessage("__guru_refresh__", "*");
-    } catch {
-      // cross-origin — hard reload
+
+    // Debounce: only reload once even if multiple events fire in quick succession
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current);
     }
-    // Fallback: force reload after a short debounce so HMR has time
-    setTimeout(() => {
-      if (iframe) {
-        iframe.src = iframe.src;
+
+    refreshTimerRef.current = setTimeout(() => {
+      refreshTimerRef.current = null;
+      if (!iframeRef.current) return;
+      try {
+        // Try postMessage first (same-origin HMR nudge)
+        iframeRef.current.contentWindow?.postMessage("__guru_refresh__", "*");
+      } catch {
+        // cross-origin — ignore
       }
-    }, 800);
+      // Force reload to pick up file changes (HMR may not cover all cases)
+      iframeRef.current.src = iframeRef.current.src;
+    }, 1500);
   }, []);
 
   useEffect(() => {
     const handler = () => refreshPreview();
     window.addEventListener("guru-file-op", handler);
-    return () => window.removeEventListener("guru-file-op", handler);
+    return () => {
+      window.removeEventListener("guru-file-op", handler);
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
   }, [refreshPreview]);
 
   // ─── Render states ───

@@ -615,6 +615,32 @@ func (pm *ProcessManager) EnsureProcessRunning(id string) (*ProcessInfo, error) 
 	return info, nil
 }
 
+// EnsureFullStackReady makes sure both the frontend and backend containers are
+// running and ready for the given project. It starts the backend if not yet
+// running, and verifies both are accessible.
+func (pm *ProcessManager) EnsureFullStackReady(id string) error {
+	// Ensure frontend is running.
+	info, err := pm.EnsureProcessRunning(id)
+	if err != nil {
+		return fmt.Errorf("ensure frontend running: %w", err)
+	}
+
+	// Check if backend is already running.
+	beInfo := pm.GetBackendProcessInfo(id)
+	beStatus, _ := beInfo["status"].(string)
+
+	if beStatus != "running" {
+		log.Printf("[process] starting backend for full-stack project %s", id)
+		_, err := pm.StartBackendProcess(id)
+		if err != nil {
+			return fmt.Errorf("start backend: %w", err)
+		}
+	}
+
+	log.Printf("[process] full-stack ready for %s (FE port=%d)", id, info.Port)
+	return nil
+}
+
 // recoverSingleProcess attempts to recover a process from Docker labels and disk.
 func (pm *ProcessManager) recoverSingleProcess(id string) (*ProcessInfo, error) {
 	name := feContainerName(id)
@@ -791,7 +817,7 @@ func (pm *ProcessManager) StartBackendProcess(id string) (int, error) {
 		WorkDir:    filepath.Join("/tmp/process-apps", id, "backend"),
 		ExtraHosts: []string{"host.docker.internal:host-gateway"},
 		Network:    cfg.ComposeNetwork,
-		Cmd:        []string{"sh", "-c", "GOFLAGS=-mod=mod go mod tidy && air"},
+		Cmd:        []string{"sh", "-c", "GOFLAGS=-mod=mod go mod tidy; air"},
 	})
 	if err != nil {
 		return 0, fmt.Errorf("docker run backend: %w", err)
@@ -808,7 +834,7 @@ func (pm *ProcessManager) StartBackendProcess(id string) (int, error) {
 
 	// Wait for ready in background
 	go func() {
-		readyCtx, readyCancel := context.WithTimeout(context.Background(), 60*time.Second)
+		readyCtx, readyCancel := context.WithTimeout(context.Background(), 180*time.Second)
 		defer readyCancel()
 
 		if waitForReady(readyCtx, cfg.InternalAppHost, bePort) {
@@ -854,6 +880,100 @@ func (pm *ProcessManager) StopBackendProcess(id string) error {
 
 	log.Printf("[process] stopped backend for %s", id)
 	return nil
+}
+
+// EnsureBackendRunning checks if the backend container is running and attempts
+// auto-recovery if it's not. Similar to EnsureProcessRunning for frontends.
+// Returns (port, error). If the backend was never started, returns (0, error).
+func (pm *ProcessManager) EnsureBackendRunning(id string) (int, error) {
+	cfg := config.Get()
+
+	pm.mu.RLock()
+	info, exists := pm.processes[id]
+	pm.mu.RUnlock()
+
+	// If not in memory, try to recover from Docker
+	if !exists {
+		recovered, err := pm.recoverSingleProcess(id)
+		if err != nil || recovered == nil {
+			return 0, fmt.Errorf("process %s not found", id)
+		}
+		info = recovered
+	}
+
+	// If backend already running and ready, return immediately
+	if info.BackendStatus == "running" && info.BackendPort > 0 && info.BackendReady {
+		pm.mu.Lock()
+		info.LastAccessedAt = nowISO()
+		pm.mu.Unlock()
+		return info.BackendPort, nil
+	}
+
+	// Check if backend container exists
+	beName := info.BeContainerName
+	if beName == "" {
+		beName = beContainerName(id)
+	}
+
+	beExists, _ := DockerExists(beName)
+	if !beExists {
+		// Backend was never started — cannot auto-create, needs explicit start
+		return 0, fmt.Errorf("backend container for %s does not exist", id)
+	}
+
+	// Check if container is running
+	beRunning, _ := DockerIsRunning(beName)
+	if !beRunning {
+		log.Printf("[process] restarting stopped backend for %s", id)
+		if err := DockerStart(beName); err != nil {
+			return 0, fmt.Errorf("restart backend container: %w", err)
+		}
+	}
+
+	// Ensure we have the port
+	port := info.BackendPort
+	if port == 0 {
+		// Try to get port from Docker labels
+		inspCtx, inspCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer inspCancel()
+		cmd := exec.CommandContext(inspCtx, "docker", "inspect",
+			"--format", `{{index .Config.Labels "guru.port"}}`,
+			beName,
+		)
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			port, _ = strconv.Atoi(strings.TrimSpace(string(out)))
+		}
+		if port == 0 {
+			return 0, fmt.Errorf("cannot determine backend port for %s", id)
+		}
+	}
+
+	pm.mu.Lock()
+	info.BeContainerName = beName
+	info.BackendPort = port
+	info.BackendStatus = "starting"
+	info.BackendReady = false
+	info.LastAccessedAt = nowISO()
+	pm.mu.Unlock()
+
+	// Wait for readiness (blocking, with timeout for proxy requests)
+	readyCtx, readyCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer readyCancel()
+
+	if waitForReady(readyCtx, cfg.InternalAppHost, port) {
+		pm.mu.Lock()
+		info.BackendStatus = "running"
+		info.BackendReady = true
+		pm.mu.Unlock()
+		log.Printf("[process] backend recovered for %s on port %d", id, port)
+		return port, nil
+	}
+
+	pm.mu.Lock()
+	info.BackendStatus = "error"
+	pm.mu.Unlock()
+	return 0, fmt.Errorf("backend for %s failed readiness check after restart", id)
 }
 
 // ---------------------------------------------------------------------------

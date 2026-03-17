@@ -42,6 +42,7 @@ func RegisterContainerRoutes(rg *gin.RouterGroup) {
 		g.DELETE("/:containerId/files", handleDeleteFile)
 		g.POST("/:containerId/dependencies", handleAddDependency)
 		g.GET("/:containerId/export", handleExportProject)
+		g.GET("/:containerId/export/production", handleExportProductionProject)
 		g.POST("/:containerId/backend/start", handleStartBackend)
 		g.POST("/:containerId/backend/stop", handleStopBackend)
 		g.GET("/:containerId/backend/status", handleBackendStatus)
@@ -642,6 +643,30 @@ func handleExportProject(c *gin.Context) {
 
 	c.Header("Content-Type", "application/zip")
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="react-vite-project-%s.zip"`, short))
+	c.Header("Content-Length", fmt.Sprintf("%d", len(zipData)))
+	c.Data(http.StatusOK, "application/zip", zipData)
+}
+
+// ---------------------------------------------------------------------------
+// GET /:containerId/export/production
+// ---------------------------------------------------------------------------
+
+func handleExportProductionProject(c *gin.Context) {
+	containerID := c.Param("containerId")
+
+	zipData, err := services.ExportProductionProject(containerID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+
+	short := containerID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+
+	c.Header("Content-Type", "application/zip")
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="fullstack-app-%s.zip"`, short))
 	c.Header("Content-Length", fmt.Sprintf("%d", len(zipData)))
 	c.Data(http.StatusOK, "application/zip", zipData)
 }

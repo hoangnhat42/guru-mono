@@ -28,11 +28,11 @@ import (
 // ---------------------------------------------------------------------------
 
 const (
-	MaxContextChars      = 60000
+	MaxContextChars      = 30000
 	MaxSessions          = 15
 	MaxSessionMessages   = 30
 	MaxSingleFileChars   = 6000
-	LLMTimeout           = 120 * time.Second
+	LLMTimeout           = 600 * time.Second
 	ContextCacheTTL      = 30 * time.Second
 	maxContextCacheItems = 10
 	cleanupInterval      = 5 * time.Minute
@@ -64,7 +64,7 @@ var PRIORITY_FILES = []string{
 var FORBIDDEN_PATTERNS = []string{
 	"node_modules",
 	".next",
-	".git",
+	".git/",
 	"dist/",
 	"build/",
 	".cache",
@@ -73,7 +73,21 @@ var FORBIDDEN_PATTERNS = []string{
 	".env",
 	"package-lock.json",
 	"bun.lockb",
+	"bun.lock",
+	"pnpm-lock",
 	"yarn.lock",
+	"go.sum",
+	"tmp/main",  // Air compiled binary
+	".ico",
+	".svg",
+	".png",
+	".jpg",
+	".jpeg",
+	".gif",
+	".woff",
+	".woff2",
+	".ttf",
+	".eot",
 }
 
 // ---------------------------------------------------------------------------
@@ -296,9 +310,11 @@ func (s *LLMService) SendMessageStream(containerID, userMessage string, attachme
 
 func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage string, attachments []Attachment) {
 	cfg := config.Get()
+	startTime := time.Now()
 
 	// 1. Get or create the session.
 	sess := s.GetOrCreateChatSession(containerID)
+	log.Printf("[llm-timing] session loaded: %dms", time.Since(startTime).Milliseconds())
 
 	// 2. Create and append the user message.
 	userMsg := LLMMessage{
@@ -329,13 +345,18 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 	go s.persistMessage(sess.ID, "user", userMessage, attachments)
 
 	// 4. Build context / system prompt.
+	t4 := time.Now()
 	systemPrompt := s.buildIntelligentSystemPrompt(containerID, userMessage)
+	log.Printf("[llm-timing] context built: %dms (prompt size: %d chars)", time.Since(t4).Milliseconds(), len(systemPrompt))
 
 	// 5. Assemble messages for the API call.
 	apiMessages := s.buildAPIMessages(systemPrompt, sess)
 
 	// 6. Call OpenRouter API with streaming.
+	t6 := time.Now()
+	log.Printf("[llm-timing] calling OpenRouter (model=%s, messages=%d)...", cfg.OpenRouterModel, len(apiMessages))
 	fullResponse, err := s.streamOpenRouter(ch, cfg, apiMessages)
+	log.Printf("[llm-timing] OpenRouter complete: %dms (response size: %d chars)", time.Since(t6).Milliseconds(), len(fullResponse))
 	if err != nil {
 		log.Printf("[llm] streaming error for %s: %v", containerID, err)
 		ch <- StreamEvent{Type: "error", Data: map[string]string{"error": err.Error()}}
@@ -379,6 +400,18 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 		}
 		// Invalidate context cache since files changed.
 		s.InvalidateContextCache(containerID)
+
+		// 8.1 Error recovery: if backend files were written, verify the build.
+		hasBackendFiles := false
+		for _, cmd := range processed.Commands {
+			if cmd.Type == "write" && strings.HasPrefix(cmd.FilePath, "backend/") {
+				hasBackendFiles = true
+				break
+			}
+		}
+		if hasBackendFiles {
+			s.attemptBuildRecovery(ch, cfg, containerID, apiMessages, fullResponse, 0)
+		}
 	}
 
 	// Use cleaned content for storage.
@@ -412,6 +445,86 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 		"hasCommands": processed.HasCommands,
 		"commands":    len(processed.Commands),
 	}}
+}
+
+// ---------------------------------------------------------------------------
+// Build error recovery
+// ---------------------------------------------------------------------------
+
+const maxBuildRetries = 2
+
+// attemptBuildRecovery checks if the Go backend compiles successfully after
+// code generation. If the build fails, it sends the error output back to the
+// LLM for auto-fix. This runs synchronously within the stream goroutine.
+func (s *LLMService) attemptBuildRecovery(ch chan<- StreamEvent, cfg *config.Config, containerID string, apiMessages []openRouterMessage, lastResponse string, attempt int) {
+	if attempt >= maxBuildRetries {
+		log.Printf("[llm-recovery] max retries (%d) reached for %s, giving up", maxBuildRetries, containerID)
+		return
+	}
+
+	// Wait briefly for the backend container to be ready.
+	time.Sleep(3 * time.Second)
+
+	backendContainer := fmt.Sprintf("guru-be-%s", containerID)
+
+	// Check if backend container is running.
+	running, err := DockerIsRunning(backendContainer)
+	if err != nil || !running {
+		log.Printf("[llm-recovery] backend container %s not running, skipping build check", backendContainer)
+		return
+	}
+
+	// Try to build.
+	output, exitCode, err := DockerExec(backendContainer, "cd /workspaces/backend && go build ./...", "")
+	if err != nil {
+		log.Printf("[llm-recovery] could not run build check in %s: %v", backendContainer, err)
+		return
+	}
+
+	if exitCode == 0 {
+		log.Printf("[llm-recovery] build succeeded for %s on attempt %d", containerID, attempt)
+		return
+	}
+
+	// Build failed — send error to AI for auto-fix.
+	log.Printf("[llm-recovery] build failed for %s (attempt %d), sending error to AI for fix", containerID, attempt+1)
+
+	ch <- StreamEvent{Type: "status", Data: map[string]string{
+		"status":  "fixing_errors",
+		"message": fmt.Sprintf("Build failed, auto-fixing (attempt %d/%d)...", attempt+1, maxBuildRetries),
+	}}
+
+	// Construct the error recovery prompt.
+	errorPrompt := fmt.Sprintf(
+		"The Go backend build failed with the following error:\n\n```\n%s\n```\n\nPlease fix the code. Only rewrite the file(s) that contain errors. Use <guru-write> tags to write the corrected file(s).",
+		output,
+	)
+
+	// Build follow-up messages with the error context.
+	recoveryMessages := append(apiMessages,
+		openRouterMessage{Role: "assistant", Content: lastResponse},
+		openRouterMessage{Role: "user", Content: errorPrompt},
+	)
+
+	// Stream the fix response.
+	fixResponse, streamErr := s.streamOpenRouter(ch, cfg, recoveryMessages)
+	if streamErr != nil {
+		log.Printf("[llm-recovery] fix stream failed for %s: %v", containerID, streamErr)
+		return
+	}
+
+	// Process guru tags from the fix response.
+	fixProcessed := ParseGuruTags(fixResponse)
+	if fixProcessed.HasCommands {
+		success, fixErrs, _ := ExecuteGuruCommands(containerID, fixProcessed.Commands)
+		if !success {
+			log.Printf("[llm-recovery] fix commands failed for %s: %v", containerID, fixErrs)
+		}
+		s.InvalidateContextCache(containerID)
+	}
+
+	// Recursively attempt again.
+	s.attemptBuildRecovery(ch, cfg, containerID, apiMessages, fixResponse, attempt+1)
 }
 
 // ---------------------------------------------------------------------------
@@ -461,6 +574,9 @@ func (s *LLMService) streamOpenRouter(ch chan<- StreamEvent, cfg *config.Config,
 	// Increase scanner buffer for potentially large chunks.
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 
+	firstChunk := true
+	streamStart := time.Now()
+
 	for scanner.Scan() {
 		line := scanner.Text()
 
@@ -491,6 +607,10 @@ func (s *LLMService) streamOpenRouter(ch chan<- StreamEvent, cfg *config.Config,
 		for _, choice := range chunk.Choices {
 			content := choice.Delta.Content
 			if content != "" {
+				if firstChunk {
+					log.Printf("[llm-timing] TTFB (time to first token): %dms", time.Since(streamStart).Milliseconds())
+					firstChunk = false
+				}
 				fullResponse.WriteString(content)
 				ch <- StreamEvent{
 					Type: "assistant",
@@ -589,7 +709,10 @@ func (s *LLMService) buildIntelligentSystemPrompt(containerID, userMessage strin
 	return result
 }
 
+const MaxFileTreeChars = 4000
+
 // buildFileTreeString generates a flat text representation of the project's file tree.
+// Capped at MaxFileTreeChars to avoid bloating the system prompt.
 func (s *LLMService) buildFileTreeString(containerID string) string {
 	tree, err := GetFileTree(containerID)
 	if err != nil {
@@ -598,21 +721,36 @@ func (s *LLMService) buildFileTreeString(containerID string) string {
 	}
 
 	var b strings.Builder
+	truncated := false
 	var walk func(items []*FileItem, indent string)
 	walk = func(items []*FileItem, indent string) {
+		if truncated {
+			return
+		}
 		for _, item := range items {
+			if truncated {
+				return
+			}
 			if isForbidden(item.Path) {
 				continue
 			}
 			if item.Type == "directory" {
-				b.WriteString(indent)
-				b.WriteString(item.Name)
-				b.WriteString("/\n")
+				line := indent + item.Name + "/\n"
+				if b.Len()+len(line) > MaxFileTreeChars {
+					b.WriteString("... (truncated)\n")
+					truncated = true
+					return
+				}
+				b.WriteString(line)
 				walk(item.Children, indent+"  ")
 			} else {
-				b.WriteString(indent)
-				b.WriteString(item.Name)
-				b.WriteString("\n")
+				line := indent + item.Name + "\n"
+				if b.Len()+len(line) > MaxFileTreeChars {
+					b.WriteString("... (truncated)\n")
+					truncated = true
+					return
+				}
+				b.WriteString(line)
 			}
 		}
 	}
@@ -700,16 +838,19 @@ func (s *LLMService) getBackendStatus(containerID string) string {
 	backendDir := filepath.Join(basePath, "backend")
 
 	if _, err := os.Stat(backendDir); os.IsNotExist(err) {
-		return "No backend directory found."
+		return "No backend directory found. User can request a Go (Gin) backend."
 	}
 
-	// Check for package.json in backend.
-	pkgJSON := filepath.Join(backendDir, "package.json")
-	if _, err := os.Stat(pkgJSON); err == nil {
-		return "Backend directory exists with package.json."
+	// Check for main.go (Go backend).
+	mainGo := filepath.Join(backendDir, "main.go")
+	if _, err := os.Stat(mainGo); err == nil {
+		pm := PM()
+		info := pm.GetBackendProcessInfo(containerID)
+		status, _ := info["status"].(string)
+		return fmt.Sprintf("Go (Gin) backend exists. Status: %s.", status)
 	}
 
-	return "Backend directory exists."
+	return "Backend directory exists but no main.go found."
 }
 
 // isForbidden returns true if the path matches any forbidden pattern.

@@ -75,7 +75,7 @@ func Load() *Config {
 
 		OpenRouterAPIKey:  apiKey,
 		OpenRouterBaseURL: envString("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
-		OpenRouterModel:   envString("OPENROUTER_MODEL", "google/gemini-3.1-flash-lite-preview"),
+		OpenRouterModel:   envString("OPENROUTER_MODEL", "minimax/minimax-m2.5"),
 		AITemperature:     envFloat64("AI_TEMPERATURE", 1.0),
 
 		SandboxImage:      envString("SANDBOX_IMAGE", "guru-sandbox:latest"),
