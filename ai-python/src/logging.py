@@ -29,6 +29,7 @@ def setup_logging(json_logs: bool = True, log_level: str = "info") -> None:
     )
 
     formatter = structlog.stdlib.ProcessorFormatter(
+        foreign_pre_chain=shared_processors,
         processors=[
             structlog.stdlib.ProcessorFormatter.remove_processors_meta,
             renderer,
