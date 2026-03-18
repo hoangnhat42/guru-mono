@@ -75,6 +75,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - JSON_LOGS=true
       - BACKEND_GO_URL=http://guru-ai-be:9933
+      - DATABASE_URL=postgresql://guru:guru@guru-ai-db:5432/guru_db
       - DEBUG=false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -85,7 +86,10 @@ services:
     volumes:
       - ./backend-go/instructions:/app/instructions:ro
     depends_on:
-      - backend
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
 
 volumes:
   guru_pgdata:

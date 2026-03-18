@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     openrouter_model: str = "minimax/minimax-m2.5"
     ai_temperature: float = 1.0
 
+    # Database
+    database_url: str = "postgresql://guru:guru@guru-ai-db:5432/guru_db"
+
+    # Session memory
+    condensation_model: str = "openai/gpt-4o-mini"
+    max_sessions: int = 15
+
     # Timeouts
     llm_timeout: int = 600  # seconds -- matches Go's LLMTimeout
     llm_connect_timeout: int = 30
