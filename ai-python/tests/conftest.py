@@ -1,5 +1,6 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from starlette.testclient import TestClient
 from unittest.mock import AsyncMock
 
 from src.main import create_app
@@ -21,6 +22,12 @@ async def client(app):
 @pytest.fixture
 def event_bus():
     return ConversationEventBus()
+
+
+@pytest.fixture
+def sync_client(app):
+    """Synchronous test client for WebSocket testing (httpx AsyncClient doesn't support WS)."""
+    return TestClient(app)
 
 
 @pytest.fixture
