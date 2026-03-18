@@ -5,7 +5,7 @@ milestone_name: milestone
 status: completed
 stopped_at: Completed 09-04-PLAN.md
 last_updated: "2026-03-18T12:21:37.290Z"
-last_activity: 2026-03-18 -- Completed 09-04 Agent Memory Persistence
+last_activity: 2026-03-18 - Completed quick task 260318-u28: Migrate chat/LLM flow to forward 100% to AI-Python
 progress:
   total_phases: 9
   completed_phases: 9
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-18 -- Completed 09-04 Agent Memory Persistence
+Last activity: 2026-03-18 - Completed quick task 260318-u28: Migrate chat/LLM flow to forward 100% to AI-Python
 
 Progress: [██████████] 100%
 
@@ -152,6 +152,12 @@ None yet.
 - [Phase 3]: Exact Go SSE event schema field names need archaeology from backend-go source before implementation
 - [Phase 4]: Backend-go internal API surface (which endpoints exist vs. need creation) must be validated
 - [Phase 8]: OpenRouter model availability per agent role should be confirmed before planning
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 260318-u28 | Migrate chat/LLM flow to forward 100% to AI-Python | 2026-03-18 | 028b24f | Verified | [260318-u28-migrate-chat-llm-flow-to-forward-100-to-](./quick/260318-u28-migrate-chat-llm-flow-to-forward-100-to-/) |
 
 ## Session Continuity
 
