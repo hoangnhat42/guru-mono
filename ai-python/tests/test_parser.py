@@ -206,3 +206,101 @@ def test_no_tags():
     assert result.has_commands is False
     assert len(result.commands) == 0
     assert result.cleaned_content == response
+
+
+# --- guru-plan (phase pipeline) ---
+
+
+def test_parse_guru_plan():
+    response = (
+        'Here is the plan:\n'
+        '<guru-plan>\n'
+        '  <phase key="ba" label="Business Analysis" auto_advance="true"/>\n'
+        '  <phase key="testing" label="Testing" auto_advance="false"/>\n'
+        '</guru-plan>\n'
+        'Let me start!'
+    )
+    result = parse_guru_tags(response)
+    assert result.has_phase_plan is True
+    assert len(result.phase_plan) == 2
+    assert result.phase_plan[0].key == "ba"
+    assert result.phase_plan[0].label == "Business Analysis"
+    assert result.phase_plan[0].auto_advance is True
+    assert result.phase_plan[1].key == "testing"
+    assert result.phase_plan[1].label == "Testing"
+    assert result.phase_plan[1].auto_advance is False
+
+
+def test_parse_phase_complete():
+    response = '<guru-phase-complete key="backend" summary="Done"/>'
+    result = parse_guru_tags(response)
+    assert len(result.phase_transitions) == 1
+    t = result.phase_transitions[0]
+    assert t.type == "complete"
+    assert t.key == "backend"
+    assert t.summary == "Done"
+
+
+def test_parse_phase_complete_no_summary():
+    response = '<guru-phase-complete key="backend"/>'
+    result = parse_guru_tags(response)
+    assert len(result.phase_transitions) == 1
+    t = result.phase_transitions[0]
+    assert t.type == "complete"
+    assert t.key == "backend"
+    assert t.summary == ""
+
+
+def test_parse_phase_start():
+    response = '<guru-phase-start key="testing"/>'
+    result = parse_guru_tags(response)
+    assert len(result.phase_transitions) == 1
+    t = result.phase_transitions[0]
+    assert t.type == "start"
+    assert t.key == "testing"
+
+
+def test_phase_tags_stripped_from_cleaned_content():
+    response = (
+        'Before\n'
+        '<guru-plan>\n'
+        '  <phase key="ba" label="BA" auto_advance="true"/>\n'
+        '</guru-plan>\n'
+        'Middle\n'
+        '<guru-phase-complete key="ba" summary="done"/>\n'
+        '<guru-phase-start key="testing"/>\n'
+        'After'
+    )
+    result = parse_guru_tags(response)
+    assert '<guru-plan>' not in result.cleaned_content
+    assert '<guru-phase-complete' not in result.cleaned_content
+    assert '<guru-phase-start' not in result.cleaned_content
+    assert 'Before' in result.cleaned_content
+    assert 'Middle' in result.cleaned_content
+    assert 'After' in result.cleaned_content
+
+
+def test_has_phase_plan_true_when_present():
+    response = (
+        '<guru-plan>\n'
+        '  <phase key="init" label="Init" auto_advance="true"/>\n'
+        '</guru-plan>'
+    )
+    result = parse_guru_tags(response)
+    assert result.has_phase_plan is True
+
+
+def test_mixed_write_and_plan():
+    response = (
+        '<guru-write file_path="src/App.tsx">code</guru-write>\n'
+        '<guru-plan>\n'
+        '  <phase key="ba" label="BA" auto_advance="true"/>\n'
+        '</guru-plan>'
+    )
+    result = parse_guru_tags(response)
+    assert result.has_commands is True
+    assert len(result.commands) == 1
+    assert result.commands[0].type == "write"
+    assert result.has_phase_plan is True
+    assert len(result.phase_plan) == 1
+    assert result.phase_plan[0].key == "ba"
