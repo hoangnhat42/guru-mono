@@ -1,0 +1,127 @@
+# Requirements: GURU AI Service (ai-python)
+
+**Defined:** 2026-03-18
+**Core Value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development — all streamed in real-time.
+
+## v1 Requirements
+
+### Streaming & Communication
+
+- [ ] **STRM-01**: AI service streams LLM responses token-by-token via SSE to backend-go
+- [ ] **STRM-02**: AI service emits status events during processing ("analyzing", "planning", "generating_frontend", "building", "fixing_errors", "ready")
+- [ ] **STRM-03**: AI service exposes HTTP API for backend-go to forward chat requests
+- [ ] **STRM-04**: AI service supports WebSocket for bidirectional real-time updates
+- [ ] **STRM-05**: SSE event contract matches existing Go implementation exactly (frontend zero changes)
+
+### LLM & Prompt Engine
+
+- [ ] **LLM-01**: AI service builds context-aware system prompts with file tree, project contents, backend status, and phase context
+- [ ] **LLM-02**: AI service caches context with 30-second TTL and invalidates on file changes
+- [ ] **LLM-03**: AI service condenses old conversation messages via summarization instead of hard-truncating
+- [ ] **LLM-04**: AI service routes different agent roles to different LLM models via OpenRouter
+- [ ] **LLM-05**: AI service calls OpenRouter API via httpx with automatic retry on rate limits and connection errors
+- [ ] **LLM-06**: AI service loads keyword-triggered instruction files to enrich context
+
+### Tool Execution
+
+- [ ] **TOOL-01**: AI service parses guru-tags from LLM responses (`guru-write`, `guru-exec`, `guru-rename`, `guru-delete`, `guru-add-dependency`, `guru-db-push`)
+- [ ] **TOOL-02**: AI service executes parsed guru-tag commands via backend-go API (file write, command exec, etc.)
+- [ ] **TOOL-03**: AI service detects build/compile failures and retries with error context (max 2 retries)
+- [ ] **TOOL-04**: AI service executes multiple independent guru-write commands in parallel
+- [ ] **TOOL-05**: AI service runs code in Docker sandbox for safe isolated execution
+- [ ] **TOOL-06**: AI service processes `load_examples` tool calls to fetch and inject example code
+
+### Agent & Pipeline
+
+- [ ] **AGNT-01**: AI service processes phase pipeline tags (`guru-plan`, `guru-phase-complete`, `guru-phase-start`) for multi-phase development
+- [ ] **AGNT-02**: AI service manages chat sessions in-memory with LRU eviction (max 15 concurrent) and DB persistence
+- [ ] **AGNT-03**: AI service orchestrates multi-agent pipeline (PM → Architect → Engineer) for structured code generation
+- [ ] **AGNT-04**: AI service provides extensible plugin/tool system for agent capabilities (filesystem, git, MCP)
+
+### Knowledge & Memory
+
+- [ ] **KNOW-01**: AI service loads keyword-triggered context and examples from instruction files
+- [ ] **KNOW-02**: AI service retrieves relevant knowledge via embedding-based RAG search
+- [ ] **KNOW-03**: AI service persists agent decisions and patterns across sessions for continuity
+
+### Infrastructure
+
+- [ ] **INFR-01**: AI service runs as Docker container alongside frontend and backend-go via docker-compose
+- [ ] **INFR-02**: AI service uses FastAPI with async/await throughout
+- [ ] **INFR-03**: AI service uses Pydantic v2 for request/response validation
+- [ ] **INFR-04**: AI service includes health check endpoint for container orchestration
+- [ ] **INFR-05**: AI service logs structured JSON for observability
+
+## v2 Requirements
+
+### Advanced Agent Capabilities
+
+- **AGNT-05**: AI service supports agent-to-agent delegation (subtask assignment)
+- **AGNT-06**: AI service provides visual agent execution trace for debugging
+- **AGNT-07**: AI service supports custom microagent definitions via markdown config
+
+### Production Features
+
+- **PROD-01**: AI service integrates Langfuse for LLM observability and cost tracking
+- **PROD-02**: AI service supports horizontal scaling with shared session state (Redis)
+- **PROD-03**: AI service provides token budget management per request with circuit breakers
+
+### Enhanced Capabilities
+
+- **ENHC-01**: AI service supports native LLM function calling alongside XML tag parsing
+- **ENHC-02**: AI service provides file diff preview before applying guru-write changes
+
+## Out of Scope
+
+| Feature | Reason |
+|---------|--------|
+| Direct frontend communication | ai-python talks only to backend-go; backend-go proxies to frontend |
+| Container management | Stays in backend-go — ai-python calls backend-go APIs for all container ops |
+| Authentication/authorization | Handled by backend-go; ai-python trusts internal requests |
+| Local model inference | OpenRouter handles all LLM access; no local GPU infra |
+| Full event sourcing with replay | Over-engineering — OpenHands moved away from this pattern |
+| Generic agent framework (LangChain/CrewAI) | GURU has domain-specific patterns; custom code is cleaner |
+| Direct filesystem access to containers | Security risk; all file ops go through backend-go APIs |
+
+## Traceability
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| STRM-01 | — | Pending |
+| STRM-02 | — | Pending |
+| STRM-03 | — | Pending |
+| STRM-04 | — | Pending |
+| STRM-05 | — | Pending |
+| LLM-01 | — | Pending |
+| LLM-02 | — | Pending |
+| LLM-03 | — | Pending |
+| LLM-04 | — | Pending |
+| LLM-05 | — | Pending |
+| LLM-06 | — | Pending |
+| TOOL-01 | — | Pending |
+| TOOL-02 | — | Pending |
+| TOOL-03 | — | Pending |
+| TOOL-04 | — | Pending |
+| TOOL-05 | — | Pending |
+| TOOL-06 | — | Pending |
+| AGNT-01 | — | Pending |
+| AGNT-02 | — | Pending |
+| AGNT-03 | — | Pending |
+| AGNT-04 | — | Pending |
+| KNOW-01 | — | Pending |
+| KNOW-02 | — | Pending |
+| KNOW-03 | — | Pending |
+| INFR-01 | — | Pending |
+| INFR-02 | — | Pending |
+| INFR-03 | — | Pending |
+| INFR-04 | — | Pending |
+| INFR-05 | — | Pending |
+
+**Coverage:**
+- v1 requirements: 29 total
+- Mapped to phases: 0
+- Unmapped: 29 ⚠️
+
+---
+*Requirements defined: 2026-03-18*
+*Last updated: 2026-03-18 after initial definition*
