@@ -11,9 +11,9 @@ The React app lives inside `frontend-react/`. All source code is under `frontend
 All commands run from the `frontend-react/` directory:
 
 ```bash
-npm run dev      # Start dev server on port 3399
-npm run build    # Production build
-npm run lint     # Run ESLint
+bun run dev      # Start dev server on port 3399
+bun run build    # Production build
+bun run lint     # Run ESLint
 ```
 
 There are no tests configured.

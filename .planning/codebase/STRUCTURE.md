@@ -195,13 +195,13 @@ frontend/
 ## Special Directories
 
 **node_modules/**
-- Purpose: Installed npm dependencies
-- Generated: Yes (by `npm install`)
+- Purpose: Installed dependencies
+- Generated: Yes (by `bun install`)
 - Committed: No (in `.gitignore`)
 
 **dist/**
 - Purpose: Production build output
-- Generated: Yes (by `npm run build`)
+- Generated: Yes (by `bun run build`)
 - Committed: No (in `.gitignore`)
 
 **src/app/globals.css**

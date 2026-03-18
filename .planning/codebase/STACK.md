@@ -18,8 +18,8 @@
 - Browser runtime (React 19 client-side)
 
 **Package Manager:**
-- npm v11.6.0+
-- Lockfile: `frontend/package-lock.json` (present)
+- bun v1.x
+- Lockfile: `frontend-react/bun.lock` (present)
 
 ## Frameworks
 
@@ -78,7 +78,7 @@
 
 **Development:**
 - Node.js 23+
-- npm 11.6.0+
+- bun 1.x
 - VITE_BACKEND_API_URL environment variable (for custom backend URL)
 - VITE_TENANT_ID environment variable (optional, has default)
 
