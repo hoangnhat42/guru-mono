@@ -65,6 +65,26 @@ services:
       postgres:
         condition: service_healthy
 
+  ai-python:
+    image: guru-ai-py:${TAG:-latest}
+    container_name: guru-ai-py
+    restart: always
+    ports:
+      - "8100:8000"
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - JSON_LOGS=true
+      - BACKEND_GO_URL=http://guru-ai-be:9933
+      - DEBUG=false
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - backend
+
 volumes:
   guru_pgdata:
   guru_process_apps:
