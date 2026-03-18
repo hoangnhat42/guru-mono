@@ -42,7 +42,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     from src.api.routes import router
+    from src.api.websocket import router as ws_router
     app.include_router(router)
+    app.include_router(ws_router)
     return app
 
 
