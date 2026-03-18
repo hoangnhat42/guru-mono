@@ -22,3 +22,5 @@ class ChatRequest(BaseModel):
     message: str
     attachments: list[Attachment] = []
     session_id: str | None = None
+
+    model_config = {"populate_by_name": True}
