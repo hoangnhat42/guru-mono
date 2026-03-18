@@ -40,8 +40,8 @@
 
 ### Knowledge & Memory
 
-- [ ] **KNOW-01**: AI service loads keyword-triggered context and examples from instruction files
-- [ ] **KNOW-02**: AI service retrieves relevant knowledge via embedding-based RAG search
+- [x] **KNOW-01**: AI service loads keyword-triggered context and examples from instruction files
+- [x] **KNOW-02**: AI service retrieves relevant knowledge via embedding-based RAG search
 - [ ] **KNOW-03**: AI service persists agent decisions and patterns across sessions for continuity
 
 ### Infrastructure
@@ -108,8 +108,8 @@
 | AGNT-02 | Phase 6 | Complete |
 | AGNT-03 | Phase 8 | Complete |
 | AGNT-04 | Phase 8 | Complete |
-| KNOW-01 | Phase 9 | Pending |
-| KNOW-02 | Phase 9 | Pending |
+| KNOW-01 | Phase 9 | Complete |
+| KNOW-02 | Phase 9 | Complete |
 | KNOW-03 | Phase 9 | Pending |
 | INFR-01 | Phase 1 | Complete |
 | INFR-02 | Phase 1 | Complete |
