@@ -28,7 +28,7 @@
 - [x] **TOOL-02**: AI service executes parsed guru-tag commands via backend-go API (file write, command exec, etc.)
 - [x] **TOOL-03**: AI service detects build/compile failures and retries with error context (max 2 retries)
 - [x] **TOOL-04**: AI service executes multiple independent guru-write commands in parallel
-- [ ] **TOOL-05**: AI service runs code in Docker sandbox for safe isolated execution
+- [x] **TOOL-05**: AI service runs code in Docker sandbox for safe isolated execution
 - [x] **TOOL-06**: AI service processes `load_examples` tool calls to fetch and inject example code
 
 ### Agent & Pipeline
@@ -102,7 +102,7 @@
 | TOOL-02 | Phase 5 | Complete |
 | TOOL-03 | Phase 7 | Complete |
 | TOOL-04 | Phase 5 | Complete |
-| TOOL-05 | Phase 9 | Pending |
+| TOOL-05 | Phase 9 | Complete |
 | TOOL-06 | Phase 5 | Complete |
 | AGNT-01 | Phase 7 | Complete |
 | AGNT-02 | Phase 6 | Complete |
