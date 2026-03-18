@@ -212,7 +212,7 @@ class BackendGoClient:
         try:
             resp = await self._client.post(
                 f"{self._base_url}/containers/{container_id}/phases",
-                json={"phases": phases},
+                json=phases,
                 headers=self._headers(auth_token),
             )
             resp.raise_for_status()
@@ -228,10 +228,10 @@ class BackendGoClient:
         summary: str = "",
         auth_token: str = "",
     ) -> dict:
-        """POST /containers/{container_id}/phases/{phase_key}/complete"""
+        """PATCH /containers/{container_id}/phases/{phase_key}"""
         try:
-            resp = await self._client.post(
-                f"{self._base_url}/containers/{container_id}/phases/{phase_key}/complete",
+            resp = await self._client.patch(
+                f"{self._base_url}/containers/{container_id}/phases/{phase_key}",
                 json={"summary": summary},
                 headers=self._headers(auth_token),
             )
