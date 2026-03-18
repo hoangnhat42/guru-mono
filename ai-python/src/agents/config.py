@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from src.agents.prompts.architect import ARCHITECT_SYSTEM_PROMPT
+from src.agents.prompts.engineer import ENGINEER_SYSTEM_PROMPT
+from src.agents.prompts.pm import PM_SYSTEM_PROMPT
 from src.config import Settings
 
 
@@ -34,7 +37,7 @@ def build_agent_configs(settings: Settings) -> dict[str, AgentConfig]:
         "pm": AgentConfig(
             name="pm",
             display_name="Product Manager",
-            system_prompt="",
+            system_prompt=PM_SYSTEM_PROMPT,
             model=settings.pm_model or settings.openrouter_model,
             temperature=0.7,
             tools=(),
@@ -43,7 +46,7 @@ def build_agent_configs(settings: Settings) -> dict[str, AgentConfig]:
         "architect": AgentConfig(
             name="architect",
             display_name="System Architect",
-            system_prompt="",
+            system_prompt=ARCHITECT_SYSTEM_PROMPT,
             model=settings.architect_model or settings.openrouter_model,
             temperature=0.7,
             tools=(),
@@ -52,7 +55,7 @@ def build_agent_configs(settings: Settings) -> dict[str, AgentConfig]:
         "engineer": AgentConfig(
             name="engineer",
             display_name="Software Engineer",
-            system_prompt="",
+            system_prompt=ENGINEER_SYSTEM_PROMPT,
             model=settings.engineer_model or settings.openrouter_model,
             temperature=0.7,
             tools=("write_file", "exec_command", "add_dependency"),
