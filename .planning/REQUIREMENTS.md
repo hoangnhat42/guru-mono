@@ -24,7 +24,7 @@
 
 ### Tool Execution
 
-- [ ] **TOOL-01**: AI service parses guru-tags from LLM responses (`guru-write`, `guru-exec`, `guru-rename`, `guru-delete`, `guru-add-dependency`, `guru-db-push`)
+- [x] **TOOL-01**: AI service parses guru-tags from LLM responses (`guru-write`, `guru-exec`, `guru-rename`, `guru-delete`, `guru-add-dependency`, `guru-db-push`)
 - [ ] **TOOL-02**: AI service executes parsed guru-tag commands via backend-go API (file write, command exec, etc.)
 - [ ] **TOOL-03**: AI service detects build/compile failures and retries with error context (max 2 retries)
 - [ ] **TOOL-04**: AI service executes multiple independent guru-write commands in parallel
@@ -98,7 +98,7 @@
 | LLM-04 | Phase 8 | Pending |
 | LLM-05 | Phase 2 | Complete |
 | LLM-06 | Phase 4 | Complete |
-| TOOL-01 | Phase 5 | Pending |
+| TOOL-01 | Phase 5 | Complete |
 | TOOL-02 | Phase 5 | Pending |
 | TOOL-03 | Phase 7 | Pending |
 | TOOL-04 | Phase 5 | Pending |
