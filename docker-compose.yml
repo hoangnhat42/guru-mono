@@ -85,7 +85,7 @@ services:
       retries: 3
       start_period: 10s
     volumes:
-      - ./backend-go/instructions:/app/instructions:ro
+      - ./ai-python/instructions:/app/instructions:ro
     depends_on:
       postgres:
         condition: service_healthy

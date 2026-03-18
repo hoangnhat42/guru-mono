@@ -9,7 +9,7 @@ This directory contains the modular instruction architecture for Guru, implement
 ### Core Components
 
 ```
-backend-go/instructions/
+ai-python/instructions/
 ├── guru_core.txt              # Core instructions with intelligent decision-making
 ├── examples/                  # Dynamic example files
 │   ├── refactoring_examples.md
