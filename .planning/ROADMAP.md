@@ -127,14 +127,12 @@ Plans:
   2. Phase pipeline tags (guru-plan, guru-phase-complete, guru-phase-start) are parsed and trigger phase state transitions
   3. Phase advancement emits phase_update SSE events visible to the frontend
   4. After 2 failed retries, the error is reported to the user with context instead of silently failing
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 07-01: TBD
-- [ ] 07-02: TBD
-- [ ] 07-03: TBD
-- [ ] 07-04: TBD
-- [ ] 07-05: TBD
+- [ ] 07-01-PLAN.md — Phase tag models, parser extension, and BackendGoClient phase API methods
+- [ ] 07-02-PLAN.md — BuildRecoveryService with retry loop and PhaseManager with state transitions
+- [ ] 07-03-PLAN.md — Pipeline integration with build recovery and phase management wiring
 
 ### Phase 8: Multi-Agent Orchestration
 **Goal**: Complex requests are decomposed by a PM agent, designed by an Architect agent, and implemented by an Engineer agent with role-specific models
@@ -185,6 +183,6 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 4. Context & Prompt Engine | 2/2 | Complete   | 2026-03-18 |
 | 5. Guru-Tag Parsing & Tool Execution | 0/3 | Not started | - |
 | 6. Session & Memory Management | 1/3 | In Progress|  |
-| 7. Build Recovery & Phase Pipeline | 0/5 | Not started | - |
+| 7. Build Recovery & Phase Pipeline | 0/3 | Not started | - |
 | 8. Multi-Agent Orchestration | 0/5 | Not started | - |
 | 9. Sandbox & Knowledge Base | 0/5 | Not started | - |
