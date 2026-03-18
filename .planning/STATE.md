@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: "Completed quick task 260319-89r: Fix all Next.js contamination in instruction files"
-last_updated: "2026-03-18T23:23:30.182Z"
-last_activity: "2026-03-19 - Completed quick task 260319-8i5: Remove frontend dead code and rename to frontend-react"
+stopped_at: "Completed quick task 260319-8uy: Switch npm to bun for local dev and docs"
+last_updated: "2026-03-18T23:29:43.618Z"
+last_activity: "2026-03-19 - Completed quick task 260319-89r: Fix all Next.js contamination + align instructions with templates"
 progress:
   total_phases: 0
   completed_phases: 0
@@ -174,6 +174,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T23:23:30.178Z
-Stopped at: Completed quick task 260319-89r: Fix all Next.js contamination in instruction files
+Last session: 2026-03-18T23:29:43.614Z
+Stopped at: Completed quick task 260319-8uy: Switch npm to bun for local dev and docs
 Resume file: None
