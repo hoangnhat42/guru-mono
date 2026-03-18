@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: in_progress
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-03-18T05:09:02Z"
-last_activity: 2026-03-18 -- Completed 02-01 Models, Config & Event Bus
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-03-18T05:13:07Z"
+last_activity: 2026-03-18 -- Completed 02-02 OpenRouterClient Streaming & Retry
 progress:
   total_phases: 9
   completed_phases: 1
   total_plans: 5
-  completed_plans: 3
-  percent: 60
+  completed_plans: 4
+  percent: 80
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 ## Current Position
 
 Phase: 2 of 9 (LLM Client & Streaming)
-Plan: 1 of 3 in current phase
+Plan: 2 of 3 in current phase
 Status: In Progress
-Last activity: 2026-03-18 -- Completed 02-01 Models, Config & Event Bus
+Last activity: 2026-03-18 -- Completed 02-02 OpenRouterClient Streaming & Retry
 
-Progress: [██████░░░░] 60%
+Progress: [████████░░] 80%
 
 ## Performance Metrics
 
@@ -53,6 +53,7 @@ Progress: [██████░░░░] 60%
 | Phase 01 P01 | 2min | 2 tasks | 11 files |
 | Phase 01 P02 | 2min | 2 tasks | 4 files |
 | Phase 02 P01 | 2min | 2 tasks | 9 files |
+| Phase 02 P02 | 2min | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -68,6 +69,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Port 8100:8000 for ai-python; BACKEND_GO_URL uses container_name guru-ai-be
 - [Phase 02]: httpx moved from dev to main deps (runtime requirement for LLM client)
 - [Phase 02]: EventBus uses asyncio.Queue with None sentinel for clean stream termination
+- [Phase 02]: Used tenacity AsyncRetrying context manager (not decorator) to correctly retry async generators
+- [Phase 02]: Non-retryable status codes (400, 401, 403, 404) raise immediately; 502/503 are retryable like 429
 
 ### Pending Todos
 
@@ -81,6 +84,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T05:09:02Z
-Stopped at: Completed 02-01-PLAN.md
+Last session: 2026-03-18T05:13:07Z
+Stopped at: Completed 02-02-PLAN.md
 Resume file: None

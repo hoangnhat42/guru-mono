@@ -190,7 +190,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Project Scaffold & Infrastructure | 2/2 | Complete   | 2026-03-18 |
-| 2. LLM Client & Streaming | 0/3 | Not started | - |
+| 2. LLM Client & Streaming | 2/3 | In Progress|  |
 | 3. SSE Contract & API Gateway | 0/5 | Not started | - |
 | 4. Context & Prompt Engine | 0/5 | Not started | - |
 | 5. Guru-Tag Parsing & Tool Execution | 0/5 | Not started | - |
