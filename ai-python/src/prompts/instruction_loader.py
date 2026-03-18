@@ -3,13 +3,20 @@
 Mirrors Go's context_loader.go exactly: loads guru_core.txt and all
 example/context files from disk at init, then matches keywords in user
 messages to return relevant filenames and assembled content.
+
+Optionally integrates with KnowledgeStore for DB-backed dynamic triggers
+that supplement the static EXAMPLE_TRIGGERS and CONTEXT_TRIGGERS maps.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import structlog
+
+if TYPE_CHECKING:
+    from src.knowledge.store import KnowledgeStore
 
 logger = structlog.get_logger()
 
@@ -117,8 +124,13 @@ class InstructionLoader:
     case-insensitive substring matching against the trigger maps.
     """
 
-    def __init__(self, instructions_path: str) -> None:
+    def __init__(
+        self,
+        instructions_path: str,
+        knowledge_store: KnowledgeStore | None = None,
+    ) -> None:
         self._base = Path(instructions_path)
+        self._knowledge_store = knowledge_store
         self._core: str = ""
         self._examples: dict[str, str] = {}
         self._context: dict[str, str] = {}
@@ -198,6 +210,45 @@ class InstructionLoader:
             for kw in keywords:
                 if kw in lower:
                     context.append(filename)
+                    break
+
+        return examples, context
+
+    async def analyze_user_request_with_db(
+        self, message: str
+    ) -> tuple[list[str], list[str]]:
+        """Like analyze_user_request but also checks DB-backed triggers.
+
+        Static triggers (EXAMPLE_TRIGGERS, CONTEXT_TRIGGERS) are checked first.
+        DB triggers are checked second, with max 3 keyword-matched docs total.
+        """
+        examples, context = self.analyze_user_request(message)
+
+        if self._knowledge_store is None:
+            return examples, context
+
+        try:
+            db_triggers = await self._knowledge_store.load_keyword_triggers()
+        except Exception:
+            logger.warning("db_trigger_load_failed", exc_info=True)
+            return examples, context
+
+        lower = message.lower()
+        total_matched = len(examples) + len(context)
+
+        for trigger in db_triggers:
+            if total_matched >= 3:  # MAX_KEYWORD_DOCS
+                break
+            for kw in trigger.keywords:
+                if kw.lower() in lower:
+                    # Store content in appropriate cache for load_examples/load_context
+                    if trigger.trigger_type == "example":
+                        self._examples[trigger.filename] = trigger.content
+                        examples.append(trigger.filename)
+                    else:
+                        self._context[trigger.filename] = trigger.content
+                        context.append(trigger.filename)
+                    total_matched += 1
                     break
 
         return examples, context
