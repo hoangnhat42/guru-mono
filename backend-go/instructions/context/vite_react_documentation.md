@@ -50,19 +50,17 @@ The preview iframe always loads `/` → `index.html` → `App.tsx`.
 ## React Router v7 Patterns
 
 ```tsx
-// App.tsx — basic setup
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+// App.tsx — basic setup (BrowserRouter is in main.tsx with basename already set)
+import { Routes, Route, Navigate } from 'react-router-dom'
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/items/:id" element={<ItemDetail />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/items/:id" element={<ItemDetail />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   )
 }
 

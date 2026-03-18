@@ -126,15 +126,14 @@ Users often describe what they want, not how to build it:
 - For simple apps: put everything in `App.tsx`
 - For multi-page apps: use `react-router-dom` v7
   ```tsx
-  import { BrowserRouter, Routes, Route } from 'react-router-dom'
-  // In App.tsx:
-  <BrowserRouter>
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/dashboard" element={<Dashboard />} />
-    </Routes>
-  </BrowserRouter>
+  import { Routes, Route } from 'react-router-dom'
+  // In App.tsx (BrowserRouter with basename is already in main.tsx):
+  <Routes>
+    <Route path="/" element={<Home />} />
+    <Route path="/dashboard" element={<Dashboard />} />
+  </Routes>
   ```
+  IMPORTANT: Do NOT add BrowserRouter in App.tsx — it is already in main.tsx with the correct basename for the preview proxy. Adding a second BrowserRouter causes routing errors.
 
 ### Environment Variables
 - Frontend env vars: `import.meta.env.VITE_*` (NEVER `process.env.*` in frontend)
