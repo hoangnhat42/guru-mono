@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-7aw: Fix 404 on preview after project creation
+Last activity: 2026-03-19 - Completed quick task 260319-7mc: Move instructions/ from backend-go to ai-python
 
 Progress: [██████████] 100%
 
@@ -163,9 +163,10 @@ None yet.
 | 260318-vr3 | Fix document knowledge retrieval - AI-Python client response format mismatch | 2026-03-18 | 2886acb | Verified | [260318-vr3-fix-document-knowledge-retrieval-ai-pyth](./quick/260318-vr3-fix-document-knowledge-retrieval-ai-pyth/) |
 | 260319-70g | Fix project creation to only create, not auto-generate | 2026-03-19 | 08f9c14 | Verified | [260319-70g-fix-project-creation-to-only-create-not-](./quick/260319-70g-fix-project-creation-to-only-create-not-/) |
 | 260319-7aw | Fix 404 on preview after project creation | 2026-03-19 | c5bb34e | Verified | [260319-7aw-investigate-404-on-preview-after-project](./quick/260319-7aw-investigate-404-on-preview-after-project/) |
+| 260319-7mc | Move instructions/ from backend-go to ai-python | 2026-03-19 | bf0de76 | Verified | [260319-7mc-move-backend-go-instructions-to-ai-pytho](./quick/260319-7mc-move-backend-go-instructions-to-ai-pytho/) |
 
 ## Session Continuity
 
-Last session: 2026-03-18T22:20:40.294Z
-Stopped at: Completed quick task 260319-7aw: Fix 404 on preview after project creation
+Last session: 2026-03-18T22:32:00Z
+Stopped at: Completed quick task 260319-7mc: Move instructions/ from backend-go to ai-python
 Resume file: None
