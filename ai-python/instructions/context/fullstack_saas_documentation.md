@@ -1,11 +1,11 @@
 # Full-Stack SaaS Application Architecture Guide
 
 ## Overview
-This document provides architectural patterns for generating production-ready SaaS applications using Go (Gin + GORM) backend and React 19 (Vite + shadcn/ui) frontend with PostgreSQL 16.
+This document provides architectural patterns for generating production-ready SaaS applications using Go (Gin + pgx) backend and React 19 (Vite + shadcn/ui) frontend with PostgreSQL 16.
 
 ---
 
-## 1. Backend Architecture (Go / Gin / GORM)
+## 1. Backend Architecture (Go / Gin / pgx)
 
 ### Single-File Pattern (`main.go`)
 All backend code lives in a single `main.go` file for simplicity and hot-reload compatibility with Air.
@@ -14,56 +14,54 @@ All backend code lives in a single `main.go` file for simplicity and hot-reload 
 main.go structure:
 ├── package main
 ├── import block
-├── GORM Models (structs with gorm tags)
-├── ensureSchema() — creates project-specific DB schema
+├── Model structs (plain Go structs with json tags)
+├── ensureSchema() — CREATE TABLE IF NOT EXISTS using pgx
 ├── main() — entry point
-│   ├── DB connection (GORM + PostgreSQL)
-│   ├── AutoMigrate all models
+│   ├── DB connection (pgxpool + PostgreSQL)
+│   ├── ensureSchema() call
 │   ├── Gin router setup
 │   ├── CORS middleware
 │   ├── Route registration
-│   └── r.Run(":4000")
+│   └── r.Run(":PORT")
 ├── Handler functions (CRUD for each entity)
 └── Helper functions (pagination, error response)
 ```
 
-### GORM Model Patterns
+### Model Patterns (plain Go structs)
 
 **Basic Entity:**
 ```go
 type Product struct {
-    ID          uint           `json:"id" gorm:"primaryKey"`
-    Name        string         `json:"name" gorm:"not null" binding:"required"`
-    Description string         `json:"description"`
-    Price       float64        `json:"price" gorm:"not null" binding:"required,gt=0"`
-    Stock       int            `json:"stock" gorm:"default:0"`
-    CategoryID  *uint          `json:"category_id"`
-    Category    *Category      `json:"category,omitempty" gorm:"foreignKey:CategoryID"`
-    CreatedAt   time.Time      `json:"created_at"`
-    UpdatedAt   time.Time      `json:"updated_at"`
-    DeletedAt   gorm.DeletedAt `json:"-" gorm:"index"`
+    ID          string    `json:"id"`
+    Name        string    `json:"name"`
+    Description string    `json:"description"`
+    Price       float64   `json:"price"`
+    Stock       int       `json:"stock"`
+    CategoryID  *string   `json:"category_id"`
+    CreatedAt   time.Time `json:"created_at"`
+    UpdatedAt   time.Time `json:"updated_at"`
 }
 ```
 
 **Relationships:**
-- One-to-Many: Parent has `[]Child`, Child has `ParentID uint`
-- Many-to-Many: Use `gorm:"many2many:join_table_name"`
-- Always use pointer for optional foreign keys: `*uint`
-- Use `gorm:"foreignKey:FieldName"` to specify FK explicitly
+- One-to-Many: Parent table referenced by child's foreign key column
+- Many-to-Many: Use a junction table (e.g., `product_tags`)
+- Always use pointer for optional foreign keys: `*string`
+- Relationships are loaded via JOIN queries, not ORM magic
 
 ### API Response Format
 ```go
-type APIResponse struct {
-    Data    interface{} `json:"data"`
-    Error   string      `json:"error,omitempty"`
-    Meta    *Meta       `json:"meta,omitempty"`
-}
+// List — return items in a named array
+c.JSON(http.StatusOK, gin.H{"items": items})
 
-type Meta struct {
-    Total int64 `json:"total"`
-    Page  int   `json:"page"`
-    Limit int   `json:"limit"`
-}
+// Single item — return struct directly
+c.JSON(http.StatusOK, item)
+
+// With pagination metadata
+c.JSON(http.StatusOK, gin.H{"items": items, "meta": gin.H{"total": total, "page": page, "limit": limit}})
+
+// Error
+c.JSON(http.StatusBadRequest, gin.H{"error": "Validation failed"})
 ```
 
 ### Pagination Pattern
@@ -75,23 +73,21 @@ func paginate(c *gin.Context) (int, int) {
     if limit < 1 || limit > 100 { limit = 20 }
     return page, limit
 }
-// Usage: db.Offset((page-1)*limit).Limit(limit).Find(&items)
+// Usage: pool.Query(ctx, "SELECT ... ORDER BY created_at DESC LIMIT $1 OFFSET $2", limit, (page-1)*limit)
 ```
 
 ### CRUD Handler Pattern
 Each entity needs 5 handlers:
 1. `GET /api/{entities}` — List with pagination + optional filters
-2. `GET /api/{entities}/:id` — Get by ID with preloaded relations
+2. `GET /api/{entities}/:id` — Get by ID (with JOINs for relations)
 3. `POST /api/{entities}` — Create with validation
-4. `PUT /api/{entities}/:id` — Update (partial)
-5. `DELETE /api/{entities}/:id` — Soft delete
+4. `PUT /api/{entities}/:id` — Update (partial, using COALESCE)
+5. `DELETE /api/{entities}/:id` — Delete
 
 ### Error Handling
 ```go
-func errorResponse(c *gin.Context, status int, msg string) {
-    c.JSON(status, gin.H{"error": msg, "data": nil})
-}
 // 400 for validation, 404 for not found, 500 for server errors
+c.JSON(status, gin.H{"error": msg})
 ```
 
 ### CORS Configuration
@@ -115,14 +111,15 @@ r.Use(func(c *gin.Context) {
 ### Project Structure
 ```
 src/
-├── main.tsx              # Entry point with RouterProvider
-├── App.tsx               # Route definitions
+├── main.tsx              # Entry point with providers
+├── App.tsx               # RouterProvider
+├── router.tsx            # createBrowserRouter route definitions
 ├── index.css             # Tailwind directives
 ├── lib/
 │   ├── utils.ts          # cn() helper
-│   └── api.ts            # Axios/fetch wrapper
+│   └── api.ts            # Axios instance with VITE_API_BASE baseURL
 ├── components/
-│   ├── ui/               # shadcn/ui components
+│   ├── ui/               # shadcn/ui components (READ-ONLY)
 │   ├── layout/           # Header, Sidebar, Footer
 │   └── shared/           # DataTable, FormField, etc.
 ├── pages/
@@ -135,22 +132,20 @@ src/
 
 ### API Layer Pattern
 ```typescript
-const API_BASE = '/api';
+// src/lib/api.ts — pre-configured axios instance
+import axios from 'axios'
 
-async function apiRequest<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${url}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.error || 'Request failed');
-  }
-  return res.json();
-}
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE ?? '',
+  headers: { 'Content-Type': 'application/json' },
+})
 
-// Usage:
-// const { data, meta } = await apiRequest<{data: Product[], meta: Meta}>('/products?page=1');
+export default api
+
+// Usage in components:
+import api from '@/lib/api'
+const { data } = await api.get('/api/products?page=1')
+const items = data.items
 ```
 
 ### Page Patterns
@@ -170,48 +165,54 @@ Required components for SaaS:
 
 ### Routing Pattern (React Router v7)
 ```tsx
-<Routes>
-  <Route path="/" element={<Layout />}>
-    <Route index element={<Dashboard />} />
-    <Route path="products" element={<ProductList />} />
-    <Route path="products/new" element={<ProductForm />} />
-    <Route path="products/:id" element={<ProductForm />} />
-    <Route path="orders" element={<OrderList />} />
-    <Route path="orders/:id" element={<OrderDetail />} />
-  </Route>
-</Routes>
+// src/router.tsx
+import { createBrowserRouter } from 'react-router-dom'
+
+export const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Dashboard /> },
+      { path: 'products', element: <ProductList /> },
+      { path: 'products/new', element: <ProductForm /> },
+      { path: 'products/:id', element: <ProductForm /> },
+      { path: 'orders', element: <OrderList /> },
+      { path: 'orders/:id', element: <OrderDetail /> },
+    ],
+  },
+])
 ```
 
 ---
 
-## 3. Database Patterns (PostgreSQL + GORM)
+## 3. Database Patterns (PostgreSQL + pgx)
 
 ### Schema Isolation
 Each project uses a separate PostgreSQL schema:
 ```go
-func ensureSchema(db *gorm.DB, schemaName string) {
-    db.Exec("CREATE SCHEMA IF NOT EXISTS " + schemaName)
-    db.Exec("SET search_path TO " + schemaName)
+func ensureSchema() {
+    if db == nil { return }
+    ctx := context.Background()
+    schema := os.Getenv("DATABASE_SCHEMA")
+    if schema == "" { schema = "public" }
+    db.Exec(ctx, fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s", schema))
+    db.Exec(ctx, fmt.Sprintf("SET search_path TO %s", schema))
+    // CREATE TABLE IF NOT EXISTS for all tables...
 }
 ```
 
 ### Migration Strategy
-GORM AutoMigrate handles schema changes:
-```go
-db.AutoMigrate(&Product{}, &Category{}, &Order{}, &OrderItem{})
-```
+Use `CREATE TABLE IF NOT EXISTS` in `ensureSchema()`. For adding columns to existing tables, use `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`.
 
 ### Seed Data Pattern
 ```go
-func seedData(db *gorm.DB) {
-    var count int64
-    db.Model(&Category{}).Count(&count)
+func seedData() {
+    if db == nil { return }
+    ctx := context.Background()
+    var count int
+    db.QueryRow(ctx, "SELECT COUNT(*) FROM categories").Scan(&count)
     if count == 0 {
-        categories := []Category{
-            {Name: "Electronics"},
-            {Name: "Clothing"},
-        }
-        db.Create(&categories)
+        db.Exec(ctx, "INSERT INTO categories (name) VALUES ('Electronics'), ('Clothing')")
     }
 }
 ```
@@ -220,25 +221,25 @@ func seedData(db *gorm.DB) {
 
 ## 4. Multi-Entity Relationship Patterns
 
-### One-to-Many: Category → Products
+### One-to-Many: Category -> Products
 ```go
-// Backend
-type Category struct { ID uint; Name string; Products []Product }
-type Product struct { ID uint; Name string; CategoryID uint; Category Category }
+// Backend: foreign key in products table
+// CREATE TABLE products (... category_id UUID REFERENCES categories(id) ...)
+// Load via JOIN: SELECT p.*, c.name as category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id
 
 // Frontend: dropdown select for CategoryID
 ```
 
-### One-to-Many: Order → OrderItems
+### One-to-Many: Order -> OrderItems
 ```go
-type Order struct { ID uint; CustomerName string; Total float64; Items []OrderItem }
-type OrderItem struct { ID uint; OrderID uint; ProductID uint; Quantity int; Price float64 }
+// order_items table has order_id FK
+// Load items: SELECT * FROM order_items WHERE order_id = $1
 ```
 
-### Many-to-Many: Product ↔ Tags
+### Many-to-Many: Product <-> Tags
 ```go
-type Product struct { Tags []Tag `gorm:"many2many:product_tags"` }
-type Tag struct { Products []Product `gorm:"many2many:product_tags"` }
+// Junction table: product_tags (product_id, tag_id)
+// Load via JOIN: SELECT t.* FROM tags t INNER JOIN product_tags pt ON pt.tag_id = t.id WHERE pt.product_id = $1
 ```
 
 ---
@@ -246,7 +247,7 @@ type Tag struct { Products []Product `gorm:"many2many:product_tags"` }
 ## 5. Full-Stack Consistency Rules
 
 1. **Type Sync:** TypeScript interfaces MUST match Go structs (field names, types)
-2. **API Contract:** Frontend fetch URLs MUST match backend route definitions
+2. **API Contract:** Frontend API URLs MUST match backend route definitions
 3. **Validation:** Use both Gin binding tags (server) AND form validation (client)
-4. **Error Format:** Always `{"data": ..., "error": "..."}` — frontend expects this shape
-5. **Pagination:** Backend returns `{data: [], meta: {total, page, limit}}` — frontend renders page controls from meta
+4. **Error Format:** Always `{"error": "..."}` for errors — frontend expects this shape
+5. **Pagination:** Backend returns `{items: [], meta: {total, page, limit}}` — frontend renders page controls from meta

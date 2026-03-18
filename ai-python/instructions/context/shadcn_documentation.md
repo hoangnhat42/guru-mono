@@ -259,12 +259,12 @@ export function AppSidebar() {
 ## Important Notes
 
 1. **Import Paths**: Always use `@/components/ui/[component-name]` for imports
-2. **Customization**: Components can be customized by modifying the source files in `src/components/ui/`
+2. **READ-ONLY**: The `src/components/ui/` directory is managed by shadcn and must NOT be modified. Place custom components in `src/components/` instead
 3. **Variants**: Most components support multiple variants (e.g., Button has default, destructive, outline, etc.)
 4. **Accessibility**: All components are built with accessibility in mind using Radix UI primitives
 5. **TypeScript**: Full TypeScript support with proper type definitions
 6. **Responsive**: Components work well across all screen sizes
-7. **Dark Mode**: Components support dark mode when using next-themes
+7. **Dark Mode**: Components support dark mode via CSS variables and Tailwind dark: prefix
 
 ## Best Practices
 

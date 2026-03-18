@@ -29,10 +29,24 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 ```
 
+### HTTP Client
+- `axios` ^1 — HTTP client for API calls
+```tsx
+import api from '@/lib/api'  // pre-configured axios instance with baseURL from VITE_API_BASE
+api.get('/api/items')
+api.post('/api/items', { name: 'New Item' })
+```
+
+### Error Handling
+- `react-error-boundary` ^4 — declarative error boundaries
+```tsx
+import { ErrorBoundary } from 'react-error-boundary'
+```
+
 ### Routing
 - `react-router-dom` ^7 — client-side routing
 ```tsx
-import { BrowserRouter, Routes, Route, Link, useNavigate, useParams } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider, Link, useNavigate, useParams } from 'react-router-dom'
 ```
 
 ### Server State / Data Fetching
@@ -79,15 +93,14 @@ toast.success('Saved!') | toast.error('Failed!') | toast.promise(promise, { load
 import { LineChart, BarChart, PieChart, AreaChart, Line, Bar, Pie, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 ```
 
-### Theme
-- `next-themes` ^0.4 — dark/light/system theme switching
-```tsx
-import { ThemeProvider } from 'next-themes'
-import { useTheme } from 'next-themes'
-```
+### Fonts
+- `@fontsource/geist` — Geist font family
+- `@fontsource/geist-mono` — Geist Mono font family
 
 ### Other
-- `xlsx` — Excel/CSV import-export
+- `vaul` ^1 — drawer component primitive
+- `react-resizable-panels` ^2 — resizable panel layouts
+- `input-otp` ^1 — OTP input component
 - `cmdk` ^1 — command palette (`<Command />` from shadcn)
 - `embla-carousel-react` ^8 — carousel component
 

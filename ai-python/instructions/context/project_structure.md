@@ -122,7 +122,8 @@ src/
 ### Multi-page app (dashboard, admin panel)
 ```
 src/
-├── App.tsx          ← BrowserRouter + Routes
+├── App.tsx          ← RouterProvider
+│   router.tsx       ← createBrowserRouter route definitions
 ├── pages/
 │   ├── Home.tsx
 │   ├── Dashboard.tsx

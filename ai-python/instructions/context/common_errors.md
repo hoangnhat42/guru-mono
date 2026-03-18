@@ -281,26 +281,6 @@ import Component from './Component';
 import Component from './component';
 ```
 
-### Error: Hydration mismatch
-**Solution**: Ensure server and client render the same content:
-```tsx
-// ❌ Wrong - different content on server/client
-function Component() {
-  return <div>{Date.now()}</div>;
-}
-
-// ✅ Correct - use useEffect for client-only content
-function Component() {
-  const [timestamp, setTimestamp] = useState<number | null>(null);
-  
-  useEffect(() => {
-    setTimestamp(Date.now());
-  }, []);
-  
-  return <div>{timestamp || 'Loading...'}</div>;
-}
-```
-
 ## Performance Issues
 
 ### Error: Too many re-renders

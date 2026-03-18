@@ -66,28 +66,31 @@ func ensureSchema() {
 
 ### URL Structure
 ```
-GET    /api/v1/items          → list all
-GET    /api/v1/items/:id      → get one
-POST   /api/v1/items          → create
-PUT    /api/v1/items/:id      → update
-DELETE /api/v1/items/:id      → delete
+GET    /api/items          → list all
+GET    /api/items/:id      → get one
+POST   /api/items          → create
+PUT    /api/items/:id      → update
+DELETE /api/items/:id      → delete
 ```
 
 ### Response Format (always use this)
 ```go
-// Success with data
-c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
-c.JSON(http.StatusCreated, gin.H{"success": true, "data": created})
+// List — return items array directly
+c.JSON(http.StatusOK, gin.H{"items": items})
 
-// Success no data
-c.JSON(http.StatusOK, gin.H{"success": true, "message": "Deleted successfully"})
+// Single item — return struct directly
+c.JSON(http.StatusOK, item)
+c.JSON(http.StatusCreated, item)
+
+// Success message (delete, etc.)
+c.JSON(http.StatusOK, gin.H{"message": "Deleted successfully"})
 
 // Client error
-c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "Validation failed"})
-c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Not found"})
+c.JSON(http.StatusBadRequest, gin.H{"error": "Validation failed"})
+c.JSON(http.StatusNotFound, gin.H{"error": "Not found"})
 
 // Server error
-c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 ```
 
 ---

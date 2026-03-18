@@ -50,18 +50,22 @@ The preview iframe always loads `/` → `index.html` → `App.tsx`.
 ## React Router v7 Patterns
 
 ```tsx
-// App.tsx — basic setup (BrowserRouter is in main.tsx with basename already set)
-import { Routes, Route, Navigate } from 'react-router-dom'
+// src/router.tsx — route definitions using createBrowserRouter
+import { createBrowserRouter, Navigate } from 'react-router-dom'
+
+export const router = createBrowserRouter([
+  { path: '/', element: <HomePage /> },
+  { path: '/dashboard', element: <Dashboard /> },
+  { path: '/items/:id', element: <ItemDetail /> },
+  { path: '*', element: <Navigate to="/" replace /> },
+])
+
+// src/App.tsx — just renders the RouterProvider
+import { RouterProvider } from 'react-router-dom'
+import { router } from '@/router'
 
 export default function App() {
-  return (
-    <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/items/:id" element={<ItemDetail />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  )
+  return <RouterProvider router={router} />
 }
 
 // Navigation
@@ -75,22 +79,30 @@ const { pathname, search } = useLocation()   // current URL
 
 ---
 
-## API Calls — CRITICAL: Always Use `VITE_API_BASE`
+## API Calls — Use the axios instance from `src/lib/api.ts`
 
-The platform runs each project behind a proxy at `/containers/{id}/preview/`. A bare `fetch('/api/v1/...')` resolves to the **platform origin** and returns 404.
+The platform runs each project behind a proxy at `/containers/{id}/preview/`. The platform injects `VITE_API_BASE=/containers/{id}/preview` into `.env.local` automatically.
 
-The platform injects `VITE_API_BASE=/containers/{id}/preview` into `.env.local` automatically.
+The pre-configured axios instance in `src/lib/api.ts` reads `VITE_API_BASE` as its `baseURL`, so you never need to manually prefix API calls.
 
-**Always prefix API calls:**
+**Use the axios instance:**
 ```typescript
-const API_BASE = import.meta.env.VITE_API_BASE ?? ''
+import api from '@/lib/api'
 
-fetch(`${API_BASE}/api/v1/items`)    // ✅ /containers/{id}/preview/api/v1/items
-fetch('/api/v1/items')               // ❌ resolves to platform origin → 404
+api.get('/api/items')     // ✅ axios handles the VITE_API_BASE prefix automatically
+api.post('/api/items', { name: 'New' })  // ✅ no manual prefix needed
+
+// ❌ WRONG — do not use raw fetch without the base URL
+fetch('/api/items')       // resolves to platform origin → 404
 ```
 
-The full proxy chain: Browser → Next.js proxy → Platform Go Backend → Vite proxy → Go (Gin) Backend.
+**For SSE streaming (axios does not support streaming):**
+```typescript
+const API_BASE = import.meta.env.VITE_API_BASE ?? ''
+const response = await fetch(`${API_BASE}/api/stream`, { signal: controller.signal })
+```
 
+**How the proxy works:**
 The platform patches `vite.config.ts` with:
 ```typescript
 proxy: process.env.BACKEND_PORT ? {
@@ -142,9 +154,8 @@ const mutation = useMutation({
 ### useEffect cleanup
 ```tsx
 useEffect(() => {
-  const API_BASE = import.meta.env.VITE_API_BASE ?? ''
   const controller = new AbortController()
-  fetch(`${API_BASE}/api/v1/data`, { signal: controller.signal }).then(...)
+  api.get('/api/data', { signal: controller.signal }).then(...)
   return () => controller.abort()
 }, [])
 ```
