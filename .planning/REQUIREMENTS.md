@@ -18,7 +18,7 @@
 - [x] **LLM-01**: AI service builds context-aware system prompts with file tree, project contents, backend status, and phase context
 - [x] **LLM-02**: AI service caches context with 30-second TTL and invalidates on file changes
 - [x] **LLM-03**: AI service condenses old conversation messages via summarization instead of hard-truncating
-- [ ] **LLM-04**: AI service routes different agent roles to different LLM models via OpenRouter
+- [x] **LLM-04**: AI service routes different agent roles to different LLM models via OpenRouter
 - [x] **LLM-05**: AI service calls OpenRouter API via httpx with automatic retry on rate limits and connection errors
 - [x] **LLM-06**: AI service loads keyword-triggered instruction files to enrich context
 
@@ -36,7 +36,7 @@
 - [x] **AGNT-01**: AI service processes phase pipeline tags (`guru-plan`, `guru-phase-complete`, `guru-phase-start`) for multi-phase development
 - [x] **AGNT-02**: AI service manages chat sessions in-memory with LRU eviction (max 15 concurrent) and DB persistence
 - [ ] **AGNT-03**: AI service orchestrates multi-agent pipeline (PM -> Architect -> Engineer) for structured code generation
-- [ ] **AGNT-04**: AI service provides extensible plugin/tool system for agent capabilities (filesystem, git, MCP)
+- [x] **AGNT-04**: AI service provides extensible plugin/tool system for agent capabilities (filesystem, git, MCP)
 
 ### Knowledge & Memory
 
@@ -95,7 +95,7 @@
 | LLM-01 | Phase 4 | Complete |
 | LLM-02 | Phase 4 | Complete |
 | LLM-03 | Phase 6 | Complete |
-| LLM-04 | Phase 8 | Pending |
+| LLM-04 | Phase 8 | Complete |
 | LLM-05 | Phase 2 | Complete |
 | LLM-06 | Phase 4 | Complete |
 | TOOL-01 | Phase 5 | Complete |
@@ -107,7 +107,7 @@
 | AGNT-01 | Phase 7 | Complete |
 | AGNT-02 | Phase 6 | Complete |
 | AGNT-03 | Phase 8 | Pending |
-| AGNT-04 | Phase 8 | Pending |
+| AGNT-04 | Phase 8 | Complete |
 | KNOW-01 | Phase 9 | Pending |
 | KNOW-02 | Phase 9 | Pending |
 | KNOW-03 | Phase 9 | Pending |
