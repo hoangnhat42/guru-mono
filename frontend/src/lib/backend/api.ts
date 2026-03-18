@@ -419,3 +419,82 @@ export async function getChatHistory(
   );
   return response;
 }
+
+// --- Phase Pipeline ---
+
+export interface ProjectPhase {
+  id: string;
+  projectId: string;
+  phaseKey: string;
+  phaseLabel: string;
+  phaseOrder: number;
+  status: "locked" | "in_progress" | "completed";
+  autoAdvance: boolean;
+  summary: string;
+  createdAt: string;
+  completedAt?: string;
+}
+
+export interface ProjectDocument {
+  id: string;
+  projectId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+}
+
+export async function getPhases(containerId: string): Promise<ProjectPhase[]> {
+  const response = await fetchApi<{ success: boolean; phases: ProjectPhase[] }>(
+    `/containers/${containerId}/phases`
+  );
+  return response.phases || [];
+}
+
+export async function completePhase(
+  containerId: string,
+  phaseKey: string
+): Promise<ProjectPhase[]> {
+  const response = await fetchApi<{ success: boolean; phases: ProjectPhase[] }>(
+    `/containers/${containerId}/phases/${phaseKey}`,
+    { method: "PATCH" }
+  );
+  return response.phases || [];
+}
+
+export async function getDocuments(containerId: string): Promise<ProjectDocument[]> {
+  const response = await fetchApi<{ success: boolean; documents: ProjectDocument[] }>(
+    `/containers/${containerId}/documents`
+  );
+  return response.documents || [];
+}
+
+export async function uploadDocument(
+  containerId: string,
+  file: File
+): Promise<ProjectDocument> {
+  const token = tokenStorage.getAccessToken();
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_BASE_URL}/containers/${containerId}/documents`, {
+    method: "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  });
+
+  if (!response.ok) throw new Error("Upload failed");
+  const data = await response.json();
+  return data.document;
+}
+
+export async function deleteDocument(
+  containerId: string,
+  docId: string
+): Promise<void> {
+  await fetchApi(`/containers/${containerId}/documents/${docId}`, {
+    method: "DELETE",
+  });
+}

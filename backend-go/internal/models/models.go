@@ -99,3 +99,29 @@ type Artifact struct {
 	SizeBytes     *int64          `json:"sizeBytes"     db:"size_bytes"`
 	CreatedAt     time.Time       `json:"createdAt"     db:"created_at"`
 }
+
+// ProjectPhase represents a phase in the AI generation pipeline.
+type ProjectPhase struct {
+	ID          string     `json:"id"`
+	ProjectID   string     `json:"projectId"`
+	PhaseKey    string     `json:"phaseKey"`
+	PhaseLabel  string     `json:"phaseLabel"`
+	PhaseOrder  int        `json:"phaseOrder"`
+	Status      string     `json:"status"` // locked, in_progress, completed
+	AutoAdvance bool       `json:"autoAdvance"`
+	Summary     string     `json:"summary"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	CompletedAt *time.Time `json:"completedAt,omitempty"`
+}
+
+// ProjectDocument represents a knowledge base document.
+type ProjectDocument struct {
+	ID          string    `json:"id"`
+	ProjectID   string    `json:"projectId"`
+	Name        string    `json:"name"`
+	MimeType    string    `json:"mimeType"`
+	Size        int       `json:"size"`
+	ContentText string    `json:"contentText,omitempty"`
+	StoragePath string    `json:"storagePath,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+}

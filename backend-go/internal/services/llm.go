@@ -18,6 +18,7 @@ import (
 
 	"guru-backend/internal/config"
 	"guru-backend/internal/db"
+	"guru-backend/internal/models"
 	"guru-backend/internal/repositories"
 
 	"github.com/google/uuid"
@@ -432,6 +433,61 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 			}}
 		}
 
+		// Handle phase plan creation
+		if processed.HasPhasePlan {
+			go func() {
+				pCtx, pCancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer pCancel()
+				projectID, err := repositories.GetProjectIDByContainerID(pCtx, db.Pool, containerID)
+				if err != nil {
+					log.Printf("[llm] could not get project ID for %s: %v", containerID, err)
+					return
+				}
+				var inputs []repositories.PhaseInput
+				for i, p := range processed.PhasePlan {
+					inputs = append(inputs, repositories.PhaseInput{
+						PhaseKey:    p.Key,
+						PhaseLabel:  p.Label,
+						PhaseOrder:  i + 1,
+						AutoAdvance: p.AutoAdvance,
+					})
+				}
+				if err := repositories.CreatePhases(pCtx, db.Pool, projectID, inputs); err != nil {
+					log.Printf("[llm] failed to create phases for %s: %v", containerID, err)
+					return
+				}
+				log.Printf("[llm] created %d phases for %s", len(inputs), containerID)
+				ch <- StreamEvent{Type: "phase_update", Data: map[string]string{"action": "plan_created"}}
+			}()
+		}
+
+		// Handle phase transitions
+		for _, pt := range processed.PhaseTransitions {
+			if pt.Type == "complete" {
+				go func(key, summary string) {
+					pCtx, pCancel := context.WithTimeout(context.Background(), 10*time.Second)
+					defer pCancel()
+					projectID, err := repositories.GetProjectIDByContainerID(pCtx, db.Pool, containerID)
+					if err != nil {
+						return
+					}
+					// Check if auto_advance - if so, complete immediately
+					phase, _ := repositories.GetCurrentPhase(pCtx, db.Pool, projectID)
+					if phase != nil && phase.PhaseKey == key && phase.AutoAdvance {
+						if err := repositories.CompletePhase(pCtx, db.Pool, projectID, key, summary); err != nil {
+							log.Printf("[llm] failed to complete phase %s: %v", key, err)
+						} else {
+							log.Printf("[llm] auto-completed phase %s for %s", key, containerID)
+							ch <- StreamEvent{Type: "phase_update", Data: map[string]string{"action": "phase_completed", "key": key}}
+						}
+					} else {
+						// Not auto_advance - just update summary, user must click Mark as Done
+						ch <- StreamEvent{Type: "phase_update", Data: map[string]string{"action": "phase_ready", "key": key, "summary": summary}}
+					}
+				}(pt.Key, pt.Summary)
+			}
+		}
+
 		// Invalidate context cache since files changed.
 		s.InvalidateContextCache(containerID)
 
@@ -723,6 +779,22 @@ func (s *LLMService) buildIntelligentSystemPrompt(containerID, userMessage strin
 		prompt.WriteString("\n")
 	}
 
+	// Phase pipeline context
+	phaseCtx := s.buildPhaseContext(containerID)
+	if phaseCtx != "" {
+		prompt.WriteString("\n--- CURRENT PHASE ---\n")
+		prompt.WriteString(phaseCtx)
+		prompt.WriteString("\n")
+	}
+
+	// Knowledge base documents
+	kbCtx := s.buildKnowledgeBaseContext(containerID)
+	if kbCtx != "" {
+		prompt.WriteString("\n--- KNOWLEDGE BASE ---\n")
+		prompt.WriteString(kbCtx)
+		prompt.WriteString("\n")
+	}
+
 	result := prompt.String()
 
 	// Cache the prompt.
@@ -1010,6 +1082,87 @@ func (s *LLMService) InvalidateContextCache(containerID string) {
 	delete(s.contextCache, containerID)
 	s.mu.Unlock()
 	log.Printf("[llm] invalidated context cache for %s", containerID)
+}
+
+// buildPhaseContext returns the current phase status for the system prompt.
+func (s *LLMService) buildPhaseContext(containerID string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	projectID, err := repositories.GetProjectIDByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		return ""
+	}
+
+	hasPhases, _ := repositories.HasPhases(ctx, db.Pool, projectID)
+	if !hasPhases {
+		return "No phases defined yet. You MUST start with Business Analysis:\n1. Analyze the user's request\n2. Output a <guru-plan> with appropriate phases\n3. Output your BA analysis\n4. Emit <guru-phase-complete key=\"ba\" summary=\"...\"/>"
+	}
+
+	phases, err := repositories.GetPhasesByProject(ctx, db.Pool, projectID)
+	if err != nil || len(phases) == 0 {
+		return ""
+	}
+
+	var current *models.ProjectPhase
+	var completed, remaining []string
+	for i := range phases {
+		switch phases[i].Status {
+		case "completed":
+			completed = append(completed, phases[i].PhaseKey)
+		case "in_progress":
+			current = &phases[i]
+		case "locked":
+			remaining = append(remaining, phases[i].PhaseKey)
+		}
+	}
+
+	if current == nil {
+		return "All phases completed. Respond to user requests normally."
+	}
+
+	result := fmt.Sprintf("Active phase: %s — \"%s\" (Phase %d of %d)\n", current.PhaseKey, current.PhaseLabel, current.PhaseOrder, len(phases))
+	if len(completed) > 0 {
+		result += fmt.Sprintf("Completed: %s\n", strings.Join(completed, ", "))
+	}
+	if len(remaining) > 0 {
+		result += fmt.Sprintf("Remaining: %s\n", strings.Join(remaining, ", "))
+	}
+
+	// Phase-specific instructions
+	switch current.PhaseKey {
+	case "ba":
+		result += "\nFOCUS: Analyze requirements. Identify entities, API endpoints, pages. Output a structured plan.\nWhen done, emit <guru-phase-complete key=\"ba\" summary=\"...\"/>"
+	case "design_frontend":
+		result += "\nFOCUS: Generate ONLY React/TypeScript frontend code. Do NOT write backend/Go code.\nWhen done, emit <guru-phase-complete key=\"design_frontend\" summary=\"...\"/>"
+	case "backend":
+		result += "\nFOCUS: Generate ONLY Go backend code (backend/main.go). Do NOT rewrite frontend.\nWhen done, emit <guru-phase-complete key=\"backend\" summary=\"...\"/>"
+	case "testing":
+		result += "\nFOCUS: Verify integration. Check API endpoints match frontend calls. Fix any mismatches.\nWhen done, emit <guru-phase-complete key=\"testing\" summary=\"...\"/>"
+	case "deploy":
+		result += "\nFOCUS: Ensure app is ready for production. Final checks and optimizations.\nWhen done, emit <guru-phase-complete key=\"deploy\" summary=\"...\"/>"
+	default:
+		result += fmt.Sprintf("\nFOCUS: Complete the \"%s\" phase. When done, emit <guru-phase-complete key=\"%s\" summary=\"...\"/>\n", current.PhaseLabel, current.PhaseKey)
+	}
+
+	if !current.AutoAdvance {
+		result += "\nNOTE: This phase requires user approval. After you generate code, wait for user to click 'Mark as Done' before proceeding to next phase."
+	}
+
+	return result
+}
+
+// buildKnowledgeBaseContext returns KB document text for the system prompt.
+func (s *LLMService) buildKnowledgeBaseContext(containerID string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	projectID, err := repositories.GetProjectIDByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		return ""
+	}
+
+	return repositories.GetDocumentsText(ctx, db.Pool, projectID)
 }
 
 // cleanupLoop runs periodically to remove expired context cache entries and

@@ -253,11 +253,17 @@ const ThinkingBlock = ({ content }: { content: string }) => {
 };
 
 const parseSpecialTags = (
-  content: string,
+  rawContent: string,
   containerId?: string,
   messageId?: string,
   executeOperations: boolean = true
 ) => {
+  // Strip phase pipeline tags before parsing
+  const content = rawContent
+    .replace(/<guru-plan>[\s\S]*?<\/guru-plan>/g, "")
+    .replace(/<guru-phase-complete[^/]*\/>/g, "")
+    .replace(/<guru-phase-start[^/]*\/>/g, "")
+    .replace(/<phase[^/]*\/>/g, "");
   const components: React.ReactNode[] = [];
   let currentIndex = 0;
 
@@ -930,13 +936,15 @@ const splitIntoChunks = (content: string): string[] => {
 const GURU_TAG_COMPLETE = /<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*?)<\/guru-write>|<guru-code>([\s\S]*?)<\/guru-code>|<guru-rename\s+from="([^"]+)"\s+to="([^"]+)"\s*\/>|<guru-delete\s+(?:path|file_path)="([^"]+)"\s*\/>|<guru-add-dependency(?:\s+name="([^"]+)"(?:\s+version="([^"]+)")?)?>(.*?)<\/guru-add-dependency>|<guru-thinking>([\s\S]*?)<\/guru-thinking>|<guru-error>([\s\S]*?)<\/guru-error>|<guru-success>([\s\S]*?)<\/guru-success>|<console-logs>([\s\S]*?)<\/console-logs>/g;
 
 // Tags that should be hidden (system context leaked into response)
-const HIDDEN_TAG = /<(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff)>[\s\S]*?<\/(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff)>/g;
+const HIDDEN_TAG = /<(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff|guru-plan)>[\s\S]*?<\/(?:response_format|user_message|ai_message|examples|guidelines|useful-context|current-route|instructions-reminder|last-diff|guru-plan)>/g;
+
+const PHASE_TAG = /<guru-phase-complete[^/]*\/>|<guru-phase-start[^/]*\/>|<phase[^/]*\/>/g;
 
 const StreamingContent = ({ content }: { content: string }) => {
   const endRef = useRef<HTMLDivElement>(null);
 
-  // Strip hidden system tags first
-  const cleaned = content.replace(HIDDEN_TAG, "");
+  // Strip hidden system tags and phase tags first
+  const cleaned = content.replace(HIDDEN_TAG, "").replace(PHASE_TAG, "");
 
   // Split into segments: completed guru-tags vs prose
   const segments: React.ReactNode[] = [];
@@ -964,10 +972,23 @@ const StreamingContent = ({ content }: { content: string }) => {
         <CollapsibleCodeBlock key={`w-${segKey++}`} code={m[2].trim()} filename={m[1]} type="write" />
       );
     } else if (m[3] !== undefined) {
-      // guru-code
-      segments.push(
-        <CollapsibleCodeBlock key={`c-${segKey++}`} code={m[3].trim()} type="code" />
-      );
+      // guru-code — skip if it only wraps guru-write/guru-rename/guru-delete tags (they render separately)
+      const codeContent = m[3].trim();
+      const stripped = codeContent
+        .replace(/<guru-write\s+[^>]*>[\s\S]*?<\/guru-write>/g, "")
+        .replace(/<guru-rename[^/]*\/>/g, "")
+        .replace(/<guru-delete[^/]*\/>/g, "")
+        .replace(/<guru-add-dependency[^/]*\/>/g, "")
+        .replace(/<guru-exec[^/]*\/>/g, "")
+        .replace(/<guru-phase-complete[^/]*\/>/g, "")
+        .replace(/<guru-phase-start[^/]*\/>/g, "")
+        .replace(/<guru-plan>[\s\S]*?<\/guru-plan>/g, "")
+        .trim();
+      if (stripped.length > 0) {
+        segments.push(
+          <CollapsibleCodeBlock key={`c-${segKey++}`} code={codeContent} type="code" />
+        );
+      }
     } else if (m[4] !== undefined) {
       // guru-rename
       segments.push(
@@ -1113,6 +1134,10 @@ const StreamingProse = ({ text }: { text: string }) => {
     .replace(/<guru-code>/g, "")
     .replace(/<guru-thinking>[\s\S]*?(<\/guru-thinking>|$)/g, "")
     .replace(/<\/console-logs>/g, "")
+    .replace(/<guru-plan>[\s\S]*?<\/guru-plan>/g, "")
+    .replace(/<guru-phase-complete[^/]*\/>/g, "")
+    .replace(/<guru-phase-start[^/]*\/>/g, "")
+    .replace(/<phase[^/]*\/>/g, "")
     .trim();
 
   if (!clean) return null;

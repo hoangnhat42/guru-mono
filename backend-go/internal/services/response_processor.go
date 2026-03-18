@@ -29,11 +29,28 @@ type ExecResult struct {
 	Success  bool
 }
 
+// PhasePlanEntry represents a single phase from a guru-plan tag.
+type PhasePlanEntry struct {
+	Key         string
+	Label       string
+	AutoAdvance bool
+}
+
+// PhaseTransition represents a phase-complete or phase-start event.
+type PhaseTransition struct {
+	Type    string // "complete" or "start"
+	Key     string
+	Summary string
+}
+
 // ProcessedResponse holds the result of parsing guru tags from an LLM response.
 type ProcessedResponse struct {
-	CleanedContent string
-	Commands       []GuruCommand
-	HasCommands    bool
+	CleanedContent   string
+	Commands         []GuruCommand
+	HasCommands      bool
+	PhasePlan        []PhasePlanEntry
+	PhaseTransitions []PhaseTransition
+	HasPhasePlan     bool
 }
 
 // Precompiled regex patterns for guru tags.
@@ -43,10 +60,14 @@ var (
 	guruDeleteRe    = regexp.MustCompile(`<guru-delete\s+file_path="([^"]+)"\s*/?>`)
 	guruAddDepRe    = regexp.MustCompile(`<guru-add-dependency\s+package="([^"]+)"(?:\s+scope="([^"]*)")?\s*/?>`)
 	guruDbPushRe    = regexp.MustCompile(`<guru-db-push\s*/?>`)
-	guruExecRe      = regexp.MustCompile(`<guru-exec\s+command="([^"]+)"(?:\s+scope="([^"]*)")?\s*/?>`)
-	guruThinkingRe  = regexp.MustCompile(`(?s)<guru-thinking>.*?</guru-thinking>`)
-	guruCodeRe      = regexp.MustCompile(`(?s)<guru-code>(.*?)</guru-code>`)
-	guruAllTagsRe   = regexp.MustCompile(`(?s)<guru-(?:write|rename|delete|add-dependency|db-push|exec|thinking)[^>]*(?:>.*?</guru-(?:write|rename|delete|add-dependency|thinking)>|/>)`)
+	guruExecRe          = regexp.MustCompile(`<guru-exec\s+command="([^"]+)"(?:\s+scope="([^"]*)")?\s*/?>`)
+	guruPlanRe          = regexp.MustCompile(`(?s)<guru-plan>(.*?)</guru-plan>`)
+	guruPhaseEntryRe    = regexp.MustCompile(`<phase\s+key="([^"]+)"\s+label="([^"]+)"\s+auto_advance="([^"]+)"\s*/>`)
+	guruPhaseCompleteRe = regexp.MustCompile(`<guru-phase-complete\s+key="([^"]+)"(?:\s+summary="([^"]*)")?\s*/>`)
+	guruPhaseStartRe    = regexp.MustCompile(`<guru-phase-start\s+key="([^"]+)"\s*/>`)
+	guruThinkingRe      = regexp.MustCompile(`(?s)<guru-thinking>.*?</guru-thinking>`)
+	guruCodeRe          = regexp.MustCompile(`(?s)<guru-code>(.*?)</guru-code>`)
+	guruAllTagsRe       = regexp.MustCompile(`(?s)<guru-(?:write|rename|delete|add-dependency|db-push|exec|thinking|plan|phase-complete|phase-start)[^>]*(?:>.*?</guru-(?:write|rename|delete|add-dependency|thinking|plan)>|/>)`)
 )
 
 // ParseGuruTags extracts all guru commands from the LLM response and returns
@@ -114,12 +135,47 @@ func ParseGuruTags(response string) ProcessedResponse {
 		})
 	}
 
+	// Parse guru-plan
+	var phasePlan []PhasePlanEntry
+	if planMatch := guruPlanRe.FindStringSubmatch(response); len(planMatch) > 1 {
+		for _, entry := range guruPhaseEntryRe.FindAllStringSubmatch(planMatch[1], -1) {
+			phasePlan = append(phasePlan, PhasePlanEntry{
+				Key:         entry[1],
+				Label:       entry[2],
+				AutoAdvance: entry[3] == "true",
+			})
+		}
+	}
+
+	// Parse phase transitions
+	var phaseTransitions []PhaseTransition
+	for _, match := range guruPhaseCompleteRe.FindAllStringSubmatch(response, -1) {
+		summary := ""
+		if len(match) > 2 {
+			summary = match[2]
+		}
+		phaseTransitions = append(phaseTransitions, PhaseTransition{
+			Type:    "complete",
+			Key:     match[1],
+			Summary: summary,
+		})
+	}
+	for _, match := range guruPhaseStartRe.FindAllStringSubmatch(response, -1) {
+		phaseTransitions = append(phaseTransitions, PhaseTransition{
+			Type: "start",
+			Key:  match[1],
+		})
+	}
+
 	cleaned := cleanGuruTags(response)
 
 	return ProcessedResponse{
-		CleanedContent: cleaned,
-		Commands:       commands,
-		HasCommands:    len(commands) > 0,
+		CleanedContent:   cleaned,
+		Commands:         commands,
+		HasCommands:      len(commands) > 0,
+		PhasePlan:        phasePlan,
+		PhaseTransitions: phaseTransitions,
+		HasPhasePlan:     len(phasePlan) > 0,
 	}
 }
 
@@ -138,6 +194,11 @@ func cleanGuruTags(response string) string {
 	// Remove standalone db-push and exec tags.
 	result = guruDbPushRe.ReplaceAllString(result, "")
 	result = guruExecRe.ReplaceAllString(result, "")
+
+	// Remove phase-related tags.
+	result = guruPlanRe.ReplaceAllString(result, "")
+	result = guruPhaseCompleteRe.ReplaceAllString(result, "")
+	result = guruPhaseStartRe.ReplaceAllString(result, "")
 
 	// Clean up excessive whitespace left behind.
 	multiNewline := regexp.MustCompile(`\n{3,}`)

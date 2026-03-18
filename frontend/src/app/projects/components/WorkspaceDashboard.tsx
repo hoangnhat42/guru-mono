@@ -46,6 +46,13 @@ import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
 import { EditProjectModal } from "./EditProjectModal";
 import { ConsolePanel } from "./ConsolePanel";
+import { PhasePanel } from "./PhasePanel";
+import {
+  getPhases,
+  getDocuments,
+  ProjectPhase,
+  ProjectDocument,
+} from "../../../lib/backend/api";
 
 
 const categoryIcons: Record<string, LucideIcon> = {
@@ -131,6 +138,10 @@ export const WorkspaceDashboard = ({
   // Console panel state
   const [consoleLogs, setConsoleLogs] = useState<Array<{type: string; message: string; timestamp: string}>>([]);
   const [consoleOpen, setConsoleOpen] = useState(false);
+  // Phase pipeline state
+  const [phases, setPhases] = useState<ProjectPhase[]>([]);
+  const [documents, setDocuments] = useState<ProjectDocument[]>([]);
+  const [phasePanelOpen, setPhasePanelOpen] = useState(true);
   // Workspace mode state
   const [workspaceMode, setWorkspaceMode] = useState<"generation" | "workspace">("generation");
 
@@ -404,6 +415,9 @@ export const WorkspaceDashboard = ({
                         timestamp: new Date().toISOString(),
                       }]);
                       setConsoleOpen(true);
+                    } else if (data.type === "phase_update") {
+                      // Refresh phases from server
+                      getPhases(containerId).then(setPhases).catch(() => {});
                     } else if (data.type === "error") {
                       setStreamingMessageId(null);
                       setIsLoading(false);
@@ -488,6 +502,13 @@ export const WorkspaceDashboard = ({
     if (containerId) {
       loadChatHistory();
     }
+  }, [containerId]);
+
+  // Load phases and documents
+  useEffect(() => {
+    if (!containerId) return;
+    getPhases(containerId).then(setPhases).catch(() => {});
+    getDocuments(containerId).then(setDocuments).catch(() => {});
   }, [containerId]);
 
   const fileToBase64 = (file: File): Promise<string> => {
@@ -702,6 +723,9 @@ export const WorkspaceDashboard = ({
               timestamp: new Date().toISOString(),
             }]);
             setConsoleOpen(true);
+          } else if (data.type === "phase_update") {
+            // Refresh phases from server
+            getPhases(containerId).then(setPhases).catch(() => {});
           } else if (data.type === "error") {
             setStreamingMessageId(null);
             setIsLoading(false);
@@ -1165,6 +1189,18 @@ export const WorkspaceDashboard = ({
             <div className="h-4 w-px bg-gray-700/40 mx-1" />
 
             <button
+              onClick={() => setPhasePanelOpen(!phasePanelOpen)}
+              className={`p-1.5 rounded-md transition-all backdrop-blur-sm ${
+                phasePanelOpen
+                  ? "text-[var(--guru-accent)] bg-[var(--guru-accent)]/10"
+                  : "text-gray-500 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5"
+              }`}
+              title={phasePanelOpen ? "Hide phases panel" : "Show phases panel"}
+            >
+              <Layers className="w-3.5 h-3.5" />
+            </button>
+
+            <button
               onClick={handleRefresh}
               className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
               disabled={!containerUrl}
@@ -1232,11 +1268,11 @@ export const WorkspaceDashboard = ({
 
         {/* Main Content Area */}
         {workspaceMode === "generation" ? (
-          /* Generation Mode: 30/70 split, no editor, show progress */
+          /* Generation Mode: chat + phase panel + preview */
           <div className="flex min-h-0 flex-1">
-            {/* Chat Panel - 30% */}
+            {/* Chat Panel - 28% */}
             <div
-              className="w-[30%] min-w-[300px] bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative shrink-0"
+              className="w-[28%] min-w-[280px] bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative shrink-0"
               ref={sidebarRef}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
@@ -1323,7 +1359,20 @@ export const WorkspaceDashboard = ({
               </div>
             </div>
 
-            {/* Preview Panel - 70% */}
+            {/* Phase Pipeline Panel */}
+            {phasePanelOpen && (
+              <PhasePanel
+                containerId={containerId}
+                phases={phases}
+                documents={documents}
+                onPhasesUpdate={setPhases}
+                onDocumentsUpdate={setDocuments}
+                projectName={projectInfo?.name}
+                projectCreatedAt={undefined}
+              />
+            )}
+
+            {/* Preview Panel */}
             <div className="flex-1 bg-background relative flex flex-col">
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.15)_1px,transparent_0)] bg-size-[32px_32px] opacity-[0.12] dark:opacity-5" />
               <div className="flex-1 min-h-0">
@@ -1481,6 +1530,17 @@ export const WorkspaceDashboard = ({
                   </div>
                 </div>
               </>
+            )}
+
+            {phasePanelOpen && (
+              <PhasePanel
+                containerId={containerId}
+                phases={phases}
+                documents={documents}
+                onPhasesUpdate={setPhases}
+                onDocumentsUpdate={setDocuments}
+                projectName={projectInfo?.name}
+              />
             )}
 
             <div className="flex-1 bg-background relative flex flex-col">

@@ -45,8 +45,13 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 		if entry.IsDir() {
 			continue
 		}
-		if strings.HasSuffix(entry.Name(), ".sql") {
-			files = append(files, entry.Name())
+		name := entry.Name()
+		// Skip macOS resource fork files and hidden files
+		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "._") {
+			continue
+		}
+		if strings.HasSuffix(name, ".sql") {
+			files = append(files, name)
 		}
 	}
 	sort.Strings(files)

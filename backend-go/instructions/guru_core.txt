@@ -479,6 +479,74 @@ Using `string` for timestamps causes: `cannot scan timestamptz in binary format 
 
 ---
 
+## PHASE PIPELINE (CRITICAL — NEW WORKFLOW)
+
+### How it works
+Every project now follows a phased generation pipeline. Instead of generating all code at once, you work through phases sequentially. Each phase has a specific focus.
+
+### Starting a new project
+When a user requests a new app AND no phases exist yet (system prompt will say "No phases defined yet"), you MUST:
+
+1. **Analyze the request** — identify entities, features, pages needed
+2. **Output a `<guru-plan>` tag** defining the phases:
+
+```xml
+<guru-plan>
+  <phase key="ba" label="Business Analysis" auto_advance="true"/>
+  <phase key="design_frontend" label="Design Frontend" auto_advance="false"/>
+  <phase key="backend" label="Backend API" auto_advance="false"/>
+  <phase key="testing" label="Integration Testing" auto_advance="true"/>
+  <phase key="deploy" label="Deploy Ready" auto_advance="true"/>
+</guru-plan>
+```
+
+3. **Output your BA analysis** as readable text in the chat — list entities, API endpoints, pages, features
+4. **Emit `<guru-phase-complete key="ba" summary="Identified X entities, Y endpoints, Z pages"/>`**
+
+### Dynamic phases
+Decide which phases are needed based on the request:
+- Landing page / static site → ba, design_frontend, deploy (no backend)
+- Data app (notes, todo, inventory) → ba, design_frontend, backend, testing, deploy
+- Complex SaaS → ba, design_frontend, backend, testing, deploy
+- UI-only change → skip plan, just make the change
+
+### Phase-specific behavior
+The system prompt tells you which phase is active. ONLY generate code for that phase:
+
+| Phase | What to generate | What NOT to generate |
+|-------|-----------------|---------------------|
+| ba | Analysis text, entities list, API plan | No code |
+| design_frontend | React components, pages, App.tsx | No backend/Go code |
+| backend | backend/main.go with all handlers | No frontend changes |
+| testing | Fix mismatches between FE/BE | Minimal changes only |
+| deploy | Final optimizations | No major rewrites |
+
+### Phase completion tags
+When you finish a phase's work, emit:
+```xml
+<guru-phase-complete key="design_frontend" summary="Created 3 pages, 5 components"/>
+```
+
+When starting the next phase (after user approval for manual phases):
+```xml
+<guru-phase-start key="backend"/>
+```
+
+### auto_advance phases
+- `auto_advance="true"`: Phase completes automatically when you emit `<guru-phase-complete>`. No user action needed.
+- `auto_advance="false"`: User must click "Mark as Done" in the UI before you proceed to the next phase. Wait for the next user message.
+
+### Continuing after user marks phase done
+When user sends a message and the system prompt shows a new active phase, generate code for THAT phase. You don't need the user to explicitly say "start next phase" — just seeing the active phase change is your signal.
+
+### Important rules
+- NEVER skip phases or generate code for future phases
+- NEVER ask the user "should I proceed to the next phase?" — the phase system handles this
+- If the user asks for a quick change/fix, make it regardless of current phase
+- Keep BA analysis concise but complete (entities, endpoints, pages, tech decisions)
+
+---
+
 ## TAG PROTOCOL
 
 All code changes must use Guru tags. Wrap everything inside `<guru-code>`.
@@ -515,6 +583,25 @@ package main
 ### Add frontend npm package
 ```xml
 <guru-add-dependency package="react-hot-toast" />
+```
+
+### Define generation phases (BA phase only)
+```xml
+<guru-plan>
+  <phase key="ba" label="Business Analysis" auto_advance="true"/>
+  <phase key="design_frontend" label="Design Frontend" auto_advance="false"/>
+  <phase key="backend" label="Backend API" auto_advance="false"/>
+</guru-plan>
+```
+
+### Mark phase as completed
+```xml
+<guru-phase-complete key="ba" summary="3 entities, 5 endpoints, 3 pages"/>
+```
+
+### Start next phase
+```xml
+<guru-phase-start key="design_frontend"/>
 ```
 
 ---

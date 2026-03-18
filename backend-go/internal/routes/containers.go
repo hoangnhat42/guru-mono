@@ -4,14 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"guru-backend/internal/config"
 	"guru-backend/internal/db"
 	"guru-backend/internal/middleware"
+	"guru-backend/internal/models"
 	"guru-backend/internal/repositories"
 	"guru-backend/internal/services"
 
@@ -46,6 +50,16 @@ func RegisterContainerRoutes(rg *gin.RouterGroup) {
 		g.POST("/:containerId/backend/start", handleStartBackend)
 		g.POST("/:containerId/backend/stop", handleStopBackend)
 		g.GET("/:containerId/backend/status", handleBackendStatus)
+
+		// Phase pipeline
+		g.GET("/:containerId/phases", handleGetPhases)
+		g.PATCH("/:containerId/phases/:phaseKey", handleCompletePhase)
+
+		// Knowledge base documents
+		g.POST("/:containerId/documents", handleUploadDocument)
+		g.GET("/:containerId/documents", handleListDocuments)
+		g.GET("/:containerId/documents/:docId/download", handleDownloadDocument)
+		g.DELETE("/:containerId/documents/:docId", handleDeleteDocument)
 	}
 }
 
@@ -744,4 +758,204 @@ func handleBackendStatus(c *gin.Context) {
 		"ready":       info["ready"],
 		"backendType": info["backendType"],
 	})
+}
+
+// ---------------------------------------------------------------------------
+// Phase Pipeline
+// ---------------------------------------------------------------------------
+
+func handleGetPhases(c *gin.Context) {
+	containerID := c.Param("containerId")
+	ctx := c.Request.Context()
+
+	projectID, err := repositories.GetProjectIDByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Project not found"})
+		return
+	}
+
+	phases, err := repositories.GetPhasesByProject(ctx, db.Pool, projectID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	if phases == nil {
+		phases = []models.ProjectPhase{}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true, "phases": phases})
+}
+
+func handleCompletePhase(c *gin.Context) {
+	containerID := c.Param("containerId")
+	phaseKey := c.Param("phaseKey")
+	ctx := c.Request.Context()
+
+	projectID, err := repositories.GetProjectIDByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Project not found"})
+		return
+	}
+
+	if err := repositories.CompletePhase(ctx, db.Pool, projectID, phaseKey, "Completed by user"); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+
+	// Return updated phases
+	phases, _ := repositories.GetPhasesByProject(ctx, db.Pool, projectID)
+	c.JSON(http.StatusOK, gin.H{"success": true, "phases": phases})
+}
+
+// ---------------------------------------------------------------------------
+// Knowledge Base Documents
+// ---------------------------------------------------------------------------
+
+func handleUploadDocument(c *gin.Context) {
+	containerID := c.Param("containerId")
+	ctx := c.Request.Context()
+
+	projectID, err := repositories.GetProjectIDByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Project not found"})
+		return
+	}
+
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "File required"})
+		return
+	}
+	defer file.Close()
+
+	// Read entire file content
+	if header.Size > 10*1024*1024 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "File too large (max 10MB)"})
+		return
+	}
+	content, err := io.ReadAll(file)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Failed to read file"})
+		return
+	}
+
+	// Save file to disk
+	docDir := fmt.Sprintf("/tmp/process-apps/%s/documents", containerID)
+	if err := os.MkdirAll(docDir, 0755); err != nil {
+		log.Printf("[documents] failed to create dir %s: %v", docDir, err)
+	}
+	docID := uuid.New().String()
+	storagePath := fmt.Sprintf("%s/%s_%s", docDir, docID[:8], header.Filename)
+	if err := os.WriteFile(storagePath, content, 0644); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Failed to save file"})
+		return
+	}
+
+	// Extract text content for AI context — only store valid UTF-8 text
+	contentText := ""
+	mimeType := header.Header.Get("Content-Type")
+	isTextFile := strings.HasPrefix(mimeType, "text/") ||
+		mimeType == "application/json" ||
+		mimeType == "application/xml" ||
+		strings.HasSuffix(header.Filename, ".md") ||
+		strings.HasSuffix(header.Filename, ".txt") ||
+		strings.HasSuffix(header.Filename, ".csv") ||
+		strings.HasSuffix(header.Filename, ".json") ||
+		strings.HasSuffix(header.Filename, ".xml") ||
+		strings.HasSuffix(header.Filename, ".yaml") ||
+		strings.HasSuffix(header.Filename, ".yml")
+
+	if isTextFile {
+		raw := strings.ReplaceAll(string(content), "\x00", "")
+		contentText = strings.ToValidUTF8(raw, "")
+		// Strip control characters (except newline, tab, carriage return)
+		contentText = strings.Map(func(r rune) rune {
+			if r < 32 && r != '\n' && r != '\r' && r != '\t' {
+				return -1
+			}
+			return r
+		}, contentText)
+	} else {
+		contentText = fmt.Sprintf("[Binary file: %s (%s, %d bytes)]", header.Filename, mimeType, header.Size)
+	}
+
+	if len(contentText) > 50000 {
+		contentText = contentText[:50000]
+	}
+
+	doc, err := repositories.CreateDocument(ctx, db.Pool, projectID, header.Filename, header.Header.Get("Content-Type"), int(header.Size), contentText, storagePath)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+
+	// Strip contentText from response (internal for AI context only)
+	doc.ContentText = ""
+	doc.StoragePath = ""
+	c.JSON(http.StatusCreated, gin.H{"success": true, "document": doc})
+}
+
+func handleListDocuments(c *gin.Context) {
+	containerID := c.Param("containerId")
+	ctx := c.Request.Context()
+
+	projectID, err := repositories.GetProjectIDByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Project not found"})
+		return
+	}
+
+	docs, err := repositories.GetDocumentsByProject(ctx, db.Pool, projectID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+	if docs == nil {
+		docs = []models.ProjectDocument{}
+	}
+
+	// Strip internal fields from response
+	for i := range docs {
+		docs[i].ContentText = ""
+		docs[i].StoragePath = ""
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true, "documents": docs})
+}
+
+func handleDownloadDocument(c *gin.Context) {
+	docID := c.Param("docId")
+	ctx := c.Request.Context()
+
+	doc, err := repositories.GetDocumentByID(ctx, db.Pool, docID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Document not found"})
+		return
+	}
+
+	// Serve from disk if storage path exists
+	if doc.StoragePath != "" {
+		if _, err := os.Stat(doc.StoragePath); err == nil {
+			c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", doc.Name))
+			c.File(doc.StoragePath)
+			return
+		}
+	}
+
+	// Fallback: serve text content from DB
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", doc.Name))
+	c.Header("Content-Type", doc.MimeType)
+	c.String(http.StatusOK, doc.ContentText)
+}
+
+func handleDeleteDocument(c *gin.Context) {
+	docID := c.Param("docId")
+	ctx := c.Request.Context()
+
+	if err := repositories.DeleteDocument(ctx, db.Pool, docID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"success": true})
 }

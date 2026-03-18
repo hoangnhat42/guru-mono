@@ -12,7 +12,7 @@ import {
 interface QuickTemplate {
   id: string;
   name: string;
-  nameVi: string;
+  subtitle: string;
   description: string;
   icon: LucideIcon;
   gradient: string;
@@ -22,7 +22,7 @@ const quickTemplates: QuickTemplate[] = [
   {
     id: "order-management",
     name: "Order Management",
-    nameVi: "Quản lý Đơn hàng",
+    subtitle: "Order Management System",
     description: "Products, customers, orders with dashboard stats",
     icon: ShoppingCart,
     gradient: "from-blue-500 to-indigo-600",
@@ -30,7 +30,7 @@ const quickTemplates: QuickTemplate[] = [
   {
     id: "ecommerce-mini",
     name: "E-commerce Mini",
-    nameVi: "Sàn TMĐT Mini",
+    subtitle: "Mini E-commerce Platform",
     description: "Product catalog, shopping cart, checkout flow",
     icon: Package,
     gradient: "from-emerald-500 to-teal-600",
@@ -38,7 +38,7 @@ const quickTemplates: QuickTemplate[] = [
   {
     id: "inventory",
     name: "Inventory System",
-    nameVi: "Quản lý Kho",
+    subtitle: "Inventory Management System",
     description: "Warehouse, stock tracking, import/export logs",
     icon: Warehouse,
     gradient: "from-amber-500 to-orange-600",
@@ -46,7 +46,7 @@ const quickTemplates: QuickTemplate[] = [
   {
     id: "custom",
     name: "Custom App",
-    nameVi: "Tự mô tả",
+    subtitle: "Describe Your Own",
     description: "Describe your own app idea from scratch",
     icon: Pencil,
     gradient: "from-purple-500 to-pink-600",
@@ -107,7 +107,7 @@ export const ProjectTemplateSelection = ({
                   {template.name}
                 </h3>
                 <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">
-                  {template.nameVi}
+                  {template.subtitle}
                 </p>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                   {template.description}

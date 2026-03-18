@@ -21,6 +21,7 @@ import {
   Languages,
   Bell,
   Pencil,
+  Layers,
 } from "lucide-react";
 import { API_BASE_URL, getAuthHeaders } from "@/lib/backend/api";
 
@@ -35,7 +36,7 @@ interface CreateProjectModalProps {
 interface AppTemplate {
   id: string;
   name: string;
-  nameVi: string;
+  subtitle: string;
   description: string;
   icon: LucideIcon;
   category: string;
@@ -46,11 +47,11 @@ const appTemplates: AppTemplate[] = [
   {
     id: "order-management",
     name: "Order Management",
-    nameVi: "Quản lý Đơn hàng",
+    subtitle: "Order Management System",
     description: "Products, customers, orders with dashboard stats",
     icon: ShoppingCart,
     category: "orders",
-    prompt: `Tạo ứng dụng Quản lý Đơn hàng (Order Management) full-stack với các tính năng:
+    prompt: `Build a full-stack Order Management application with the following features:
 
 **Entities:**
 - Product (name, sku, price, stock, category, description, image_url)
@@ -59,29 +60,29 @@ const appTemplates: AppTemplate[] = [
 - OrderItem (order_id, product_id, quantity, unit_price, subtotal)
 
 **Backend API endpoints:**
-- CRUD cho tất cả entities
-- GET /api/orders với filter theo status, customer, date range
-- GET /api/dashboard/stats (tổng đơn hàng, doanh thu, sản phẩm bán chạy)
+- CRUD for all entities
+- GET /api/orders with filters by status, customer, date range
+- GET /api/dashboard/stats (total orders, revenue, best-selling products)
 - Auto-generate order_number (ORD-YYYYMMDD-XXX)
-- Tự động tính total_amount từ OrderItems
+- Automatically calculate total_amount from OrderItems
 
 **Frontend pages:**
-- Dashboard: thống kê tổng quan (cards + charts)
-- Products: danh sách + form thêm/sửa
-- Customers: danh sách + form thêm/sửa
-- Orders: danh sách + tạo đơn mới (chọn customer, thêm products, auto-calc total)
-- Order Detail: xem chi tiết đơn + danh sách items
+- Dashboard: overview statistics (cards + charts)
+- Products: list + add/edit form
+- Customers: list + add/edit form
+- Orders: list + create new order (select customer, add products, auto-calc total)
+- Order Detail: view order details + item list
 
 **UI:** shadcn/ui components, Tailwind CSS, responsive layout, sidebar navigation`,
   },
   {
     id: "ecommerce-mini",
     name: "E-commerce Mini",
-    nameVi: "Sàn TMĐT Mini",
+    subtitle: "Mini E-commerce Platform",
     description: "Product catalog, shopping cart, checkout flow",
     icon: Package,
     category: "orders",
-    prompt: `Tạo ứng dụng E-commerce Mini full-stack với các tính năng:
+    prompt: `Build a full-stack Mini E-commerce application with the following features:
 
 **Entities:**
 - Category (name, slug, description, image_url)
@@ -93,31 +94,31 @@ const appTemplates: AppTemplate[] = [
 - OrderItem (order_id, product_id, quantity, price)
 
 **Backend API endpoints:**
-- CRUD cho tất cả entities
-- GET /api/products với filter theo category, price range, search, sort
-- GET /api/products/featured — sản phẩm nổi bật
+- CRUD for all entities
+- GET /api/products with filters by category, price range, search, sort
+- GET /api/products/featured — featured products
 - POST /api/cart/add, DELETE /api/cart/remove, GET /api/cart
-- POST /api/checkout — tạo order từ cart
-- GET /api/orders/my — đơn hàng của user
+- POST /api/checkout — create order from cart
+- GET /api/orders/my — user's orders
 
 **Frontend pages:**
 - Home: banner + featured products + categories
-- Catalog: grid sản phẩm + sidebar filter (category, price range, search)
-- Product Detail: hình ảnh, mô tả, giá, nút Add to Cart
-- Cart: danh sách items, quantity +/-, tổng tiền, nút Checkout
-- Checkout: form nhập địa chỉ + chọn payment method
-- My Orders: lịch sử đơn hàng
+- Catalog: product grid + sidebar filter (category, price range, search)
+- Product Detail: images, description, price, Add to Cart button
+- Cart: item list, quantity +/-, total amount, Checkout button
+- Checkout: address form + payment method selection
+- My Orders: order history
 
 **UI:** shadcn/ui, Tailwind CSS, responsive, modern e-commerce layout`,
   },
   {
     id: "inventory",
     name: "Inventory System",
-    nameVi: "Quản lý Kho",
+    subtitle: "Inventory Management System",
     description: "Warehouse, stock tracking, import/export logs",
     icon: Warehouse,
     category: "warehouse",
-    prompt: `Tạo ứng dụng Quản lý Kho (Inventory Management) full-stack với các tính năng:
+    prompt: `Build a full-stack Inventory Management application with the following features:
 
 **Entities:**
 - Warehouse (name, location, capacity, manager)
@@ -127,27 +128,27 @@ const appTemplates: AppTemplate[] = [
 - Supplier (name, email, phone, address, contact_person)
 
 **Backend API endpoints:**
-- CRUD cho tất cả entities
-- GET /api/stock/current — tồn kho hiện tại (group by product + warehouse)
-- GET /api/stock/low — sản phẩm dưới mức tồn kho tối thiểu
-- POST /api/stock/import — nhập kho (tạo StockEntry type=import)
-- POST /api/stock/export — xuất kho (tạo StockEntry type=export, check số lượng)
-- GET /api/dashboard/stats — tổng sản phẩm, tổng giá trị kho, cảnh báo tồn kho thấp
+- CRUD for all entities
+- GET /api/stock/current — current stock levels (group by product + warehouse)
+- GET /api/stock/low — products below minimum stock level
+- POST /api/stock/import — stock import (create StockEntry type=import)
+- POST /api/stock/export — stock export (create StockEntry type=export, validate quantity)
+- GET /api/dashboard/stats — total products, total warehouse value, low stock alerts
 
 **Frontend pages:**
-- Dashboard: thống kê tổng quan + cảnh báo tồn kho thấp
-- Products: danh sách sản phẩm + tồn kho hiện tại
-- Stock In/Out: form nhập/xuất kho
-- Stock History: lịch sử nhập/xuất + filter theo ngày, sản phẩm
-- Warehouses: quản lý kho
-- Suppliers: quản lý nhà cung cấp
+- Dashboard: overview statistics + low stock alerts
+- Products: product list + current stock levels
+- Stock In/Out: stock import/export form
+- Stock History: import/export history + filter by date, product
+- Warehouses: warehouse management
+- Suppliers: supplier management
 
 **UI:** shadcn/ui, Tailwind CSS, responsive, sidebar navigation`,
   },
   {
     id: "custom",
     name: "Custom App",
-    nameVi: "Tự mô tả",
+    subtitle: "Describe Your Own",
     description: "Describe your own app idea",
     icon: Pencil,
     category: "",
@@ -159,7 +160,6 @@ const appTemplates: AppTemplate[] = [
 interface AdvancedOption {
   id: string;
   label: string;
-  labelVi: string;
   icon: LucideIcon;
   promptAddition: string;
 }
@@ -168,30 +168,26 @@ const advancedOptions: AdvancedOption[] = [
   {
     id: "auth",
     label: "Authentication (JWT)",
-    labelVi: "Xác thực JWT",
     icon: Shield,
-    promptAddition: "\n\n**Authentication:** Thêm JWT authentication với login/register, middleware bảo vệ API, role-based access (admin/user).",
+    promptAddition: "\n\n**Authentication:** Add JWT authentication with login/register, API protection middleware, and role-based access control (admin/user).",
   },
   {
     id: "dashboard",
     label: "Dashboard Stats",
-    labelVi: "Dashboard thống kê",
     icon: LayoutDashboard,
-    promptAddition: "\n\n**Dashboard:** Thêm trang Dashboard với charts (bar chart, line chart, pie chart) sử dụng Recharts, thống kê KPI cards.",
+    promptAddition: "\n\n**Dashboard:** Add a Dashboard page with charts (bar chart, line chart, pie chart) using Recharts, and KPI stat cards.",
   },
   {
     id: "i18n",
     label: "Multi-language (i18n)",
-    labelVi: "Đa ngôn ngữ",
     icon: Languages,
-    promptAddition: "\n\n**i18n:** Hỗ trợ đa ngôn ngữ (Tiếng Việt + English) với language switcher trên header.",
+    promptAddition: "\n\n**i18n:** Support multiple languages (Vietnamese + English) with a language switcher in the header.",
   },
   {
     id: "notifications",
     label: "Real-time Notifications",
-    labelVi: "Thông báo real-time",
     icon: Bell,
-    promptAddition: "\n\n**Notifications:** Thêm hệ thống thông báo real-time với notification bell icon, toast notifications cho các actions quan trọng.",
+    promptAddition: "\n\n**Notifications:** Add a real-time notification system with a notification bell icon and toast notifications for important actions.",
   },
 ];
 
@@ -207,6 +203,7 @@ const categories: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "analytics", name: "Analytics", icon: TrendingUp },
   { id: "warehouse", name: "Warehouse Management", icon: Warehouse },
   { id: "invoice", name: "Invoice Management", icon: Receipt },
+  { id: "other", name: "Other", icon: Layers },
 ];
 
 export const CreateProjectModal = ({
@@ -489,7 +486,7 @@ export const CreateProjectModal = ({
                           {template.name}
                         </h3>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
-                          {template.nameVi}
+                          {template.subtitle}
                         </p>
                         <p className="text-sm text-gray-600 dark:text-gray-400">
                           {template.description}
@@ -561,7 +558,7 @@ export const CreateProjectModal = ({
                     <textarea
                       value={customPrompt}
                       onChange={(e) => setCustomPrompt(e.target.value)}
-                      placeholder="Mô tả ứng dụng bạn muốn tạo... Ví dụ: Tạo app quản lý đơn hàng cho cửa hàng bán lẻ với dashboard thống kê, quản lý sản phẩm, khách hàng..."
+                      placeholder="Describe the app you want to build... e.g. Build an order management app for a retail store with dashboard, product management, customers..."
                       rows={6}
                       className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500 dark:focus:ring-gray-400 resize-none"
                       disabled={isCreating}
