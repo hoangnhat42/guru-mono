@@ -9,8 +9,8 @@
 
 - [x] **STRM-01**: AI service streams LLM responses token-by-token via SSE to backend-go
 - [x] **STRM-02**: AI service emits status events during processing ("analyzing", "planning", "generating_frontend", "building", "fixing_errors", "ready")
-- [ ] **STRM-03**: AI service exposes HTTP API for backend-go to forward chat requests
-- [ ] **STRM-04**: AI service supports WebSocket for bidirectional real-time updates
+- [x] **STRM-03**: AI service exposes HTTP API for backend-go to forward chat requests
+- [x] **STRM-04**: AI service supports WebSocket for bidirectional real-time updates
 - [x] **STRM-05**: SSE event contract matches existing Go implementation exactly (frontend zero changes)
 
 ### LLM & Prompt Engine
@@ -89,8 +89,8 @@
 |-------------|-------|--------|
 | STRM-01 | Phase 2 | Complete |
 | STRM-02 | Phase 2 | Complete |
-| STRM-03 | Phase 3 | Pending |
-| STRM-04 | Phase 3 | Pending |
+| STRM-03 | Phase 3 | Complete |
+| STRM-04 | Phase 3 | Complete |
 | STRM-05 | Phase 3 | Complete |
 | LLM-01 | Phase 4 | Pending |
 | LLM-02 | Phase 4 | Pending |

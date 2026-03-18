@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-03-18T07:08:53.771Z"
-last_activity: 2026-03-18 -- Completed 02-03 SSE Streaming Endpoint & Chat Pipeline
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-03-18T07:15:01Z"
+last_activity: 2026-03-18 -- Completed 03-02 WebSocket Endpoint & API Contract Tests
 progress:
   total_phases: 9
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 7
-  completed_plans: 6
+  completed_plans: 7
   percent: 100
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-18)
 
 **Core value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development -- all streamed in real-time.
-**Current focus:** Phase 3: SSE Contract & API Gateway
+**Current focus:** Phase 3: SSE Contract & API Gateway (Complete)
 
 ## Current Position
 
-Phase: 3 of 9 (SSE Contract & API Gateway)
-Plan: 1 of 2 in current phase
-Status: In Progress
-Last activity: 2026-03-18 -- Completed 03-01 SSE Event Contract Models
+Phase: 3 of 9 (SSE Contract & API Gateway) -- Complete
+Plan: 2 of 2 in current phase
+Status: Phase Complete
+Last activity: 2026-03-18 -- Completed 03-02 WebSocket Endpoint & API Contract Tests
 
-Progress: [█████████░] 86%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -56,6 +56,7 @@ Progress: [█████████░] 86%
 | Phase 02 P02 | 2min | 2 tasks | 5 files |
 | Phase 02 P03 | 4min | 1 task  | 3 files |
 | Phase 03 P01 | 5min | 3 tasks | 7 files |
+| Phase 03 P02 | 5min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,9 @@ Recent decisions affecting current work:
 - [Phase 03]: serialization_alias (not alias) for camelCase output fields preserves snake_case Python attribute names
 - [Phase 03]: model_dump(by_alias=True, exclude_none=True) as standard SSE event serialization pattern
 - [Phase 03]: [DONE] signal is raw string not JSON-wrapped, matching Go backend behavior
+- [Phase 03]: WebSocket handler uses simple dict-based message routing (not class hierarchy) for ping/cancel/invalidate
+- [Phase 03]: Header middleware is a plain function (not ASGI middleware) -- route handlers call it explicitly
+- [Phase 03]: API contract tests use dedicated fixture pattern (contract_app/mock_llm) matching existing test approach
 
 ### Pending Todos
 
@@ -92,6 +96,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T07:08:53.768Z
-Stopped at: Completed 03-01-PLAN.md
+Last session: 2026-03-18T07:15:01Z
+Stopped at: Completed 03-02-PLAN.md
 Resume file: None
