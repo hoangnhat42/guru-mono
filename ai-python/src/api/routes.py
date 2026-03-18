@@ -1,7 +1,13 @@
-from fastapi import APIRouter
+import asyncio
+import json
 
-from src.api.models import HealthResponse
+from fastapi import APIRouter, Request
+from sse_starlette.sse import EventSourceResponse
+
+from src.api.models import ChatRequest, HealthResponse
 from src.config import get_settings
+from src.events.bus import ConversationEventBus
+from src.llm.pipeline import run_chat_pipeline
 
 router = APIRouter()
 
@@ -14,3 +20,32 @@ async def health_check() -> HealthResponse:
         service=settings.service_name,
         version=settings.version,
     )
+
+
+@router.post("/api/chat/stream")
+async def chat_stream(request: Request, body: ChatRequest):
+    llm_client = request.app.state.llm_client
+
+    async def event_generator():
+        bus = ConversationEventBus()
+        task = asyncio.create_task(
+            run_chat_pipeline(body, bus, llm_client)
+        )
+
+        try:
+            async for event in bus.stream():
+                if await request.is_disconnected():
+                    task.cancel()
+                    break
+                yield {"data": json.dumps(event)}
+        except asyncio.CancelledError:
+            task.cancel()
+        finally:
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+
+    return EventSourceResponse(event_generator(), ping=10)
