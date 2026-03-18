@@ -123,7 +123,7 @@ export const ProjectCard = ({
           <div className="flex items-center gap-2 mb-3">
             <div className="w-1.5 h-1.5 bg-[var(--guru-glow)] rounded-full"></div>
             <p className="text-sm text-[var(--muted-foreground)] font-medium">
-              Next.js Application
+              React Application
             </p>
           </div>
           <p className="text-xs text-[var(--muted-foreground)]">

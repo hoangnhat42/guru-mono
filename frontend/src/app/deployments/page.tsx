@@ -272,7 +272,7 @@ export default function DeploymentsPage() {
                               {deployment.name}
                             </h3>
                             <p className="text-xs text-[var(--muted-foreground)] line-clamp-2">
-                              {deployment.category || "Next.js"} application
+                              {deployment.category || "React"} application
                             </p>
                           </div>
                         </div>

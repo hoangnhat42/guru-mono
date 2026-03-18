@@ -11,7 +11,7 @@ interface LivePreviewProps {
 /**
  * Build the preview URL.
  * Uses a relative path so the iframe loads through the frontend origin
- * (Next.js rewrite forwards /containers/:path* to the backend).
+ * (React rewrite forwards /containers/:path* to the backend).
  */
 const buildPreviewUrl = (containerId: string): string => {
   return `/containers/${containerId}/preview`;

@@ -210,7 +210,7 @@ export const ProjectsGrid = () => {
                 {container.assignedPort && (
                   <span>Port :{container.assignedPort}</span>
                 )}
-                <span>Next.js</span>
+                <span>React</span>
               </div>
             </div>
 
