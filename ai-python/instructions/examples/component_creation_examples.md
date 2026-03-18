@@ -25,7 +25,6 @@ Let's create the ProductCard component with proper TypeScript types and responsi
 
 <guru-write file_path="src/components/ProductCard.tsx">
 import React from 'react';
-import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card';
 
@@ -65,12 +64,10 @@ const ProductCard: React.FC<ProductCardProps> = ({
     <Card className={`w-full max-w-sm mx-auto hover:shadow-lg transition-shadow ${className}`}>
       <CardHeader className="p-0">
         <div className="relative w-full h-48 overflow-hidden rounded-t-lg">
-          <Image
+          <img
             src={product.image}
             alt={product.title}
-            fill
-            className="object-cover"
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+            className="w-full h-full object-cover"
           />
         </div>
       </CardHeader>
@@ -121,7 +118,6 @@ export default ProductCard;
 Now let's create a usage example that lets users add products via a form — no hardcoded sample data:
 
 <guru-write file_path="src/components/ProductGrid.tsx">
-'use client';
 import React, { useState } from 'react';
 import ProductCard from './ProductCard';
 import { Button } from '@/components/ui/button';
@@ -228,7 +224,6 @@ I'll create an interactive SearchBar component with autocomplete functionality a
 Let's create a SearchBar component with autocomplete and search suggestions:
 
 <guru-write file_path="src/components/SearchBar.tsx">
-'use client';
 import React, { useState, useRef, useEffect } from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -435,7 +430,6 @@ export default SearchBar;
 Now let's create a usage example where suggestions are passed as props — no hardcoded data:
 
 <guru-write file_path="src/components/SearchExample.tsx">
-'use client';
 import React, { useState } from 'react';
 import SearchBar from './SearchBar';
 
@@ -504,7 +498,6 @@ I'll create a flexible Modal component using React Portal for proper rendering o
 Let's create a reusable Modal component with portal rendering:
 
 <guru-write file_path="src/components/Modal.tsx">
-'use client';
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -684,7 +677,6 @@ export const useModal = (initialState = false): UseModalReturn => {
 Let's create a usage example:
 
 <guru-write file_path="src/components/ModalExample.tsx">
-'use client';
 import React from 'react';
 import Modal from './Modal';
 import { useModal } from '@/hooks/useModal';

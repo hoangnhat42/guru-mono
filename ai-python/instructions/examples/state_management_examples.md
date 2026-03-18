@@ -24,7 +24,7 @@ I'll create a user management interface using local state. Users can add and man
 Let's create a user management component with proper state management:
 
 <guru-write file_path="src/components/UserManager.tsx">
-'use client';
+
 import React, { useState, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -167,7 +167,7 @@ I'll create a shopping cart context with comprehensive state management for cart
 Let's create a shopping cart context:
 
 <guru-write file_path="src/contexts/CartContext.tsx">
-'use client';
+
 import React, { createContext, useContext, useReducer, useEffect } from 'react';
 import { toast } from 'sonner';
 

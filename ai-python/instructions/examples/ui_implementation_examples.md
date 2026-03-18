@@ -16,7 +16,7 @@ Create a responsive dashboard layout with sidebar navigation and main content ar
 I'll create a responsive dashboard layout with a collapsible sidebar and main content area using Tailwind CSS.
 
 <guru-write file_path="src/components/Dashboard.tsx">
-'use client';
+
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -229,7 +229,7 @@ Create beautiful animated card components with hover effects and smooth transiti
 I'll create animated card components with smooth hover effects and engaging transitions.
 
 <guru-write file_path="src/components/AnimatedCards.tsx">
-'use client';
+
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -524,7 +524,7 @@ Create a contact form with validation and smooth animations.
 I'll create a beautiful contact form with validation, error states, and smooth animations.
 
 <guru-write file_path="src/components/ContactForm.tsx">
-'use client';
+
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

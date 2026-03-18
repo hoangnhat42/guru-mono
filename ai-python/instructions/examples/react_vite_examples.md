@@ -106,28 +106,32 @@ export default function App() {
 **User:** "Build a dashboard with a home page and a settings page"
 
 ```
-I'll create a multi-page app with React Router v7.
+I'll create a multi-page app with React Router v7 using createBrowserRouter.
 
 <guru-code>
-<guru-write file_path="src/App.tsx">
-import { Routes, Route, Navigate } from 'react-router-dom'
-import { Navbar } from '@/components/layout/Navbar'
+<guru-write file_path="src/router.tsx">
+import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { RootLayout } from '@/components/layout/RootLayout'
 import { Home } from '@/pages/Home'
 import { Settings } from '@/pages/Settings'
 
+export const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      { path: '/', element: <Home /> },
+      { path: '/settings', element: <Settings /> },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+])
+</guru-write>
+<guru-write file_path="src/App.tsx">
+import { RouterProvider } from 'react-router-dom'
+import { router } from '@/router'
+
 export default function App() {
-  return (
-    <div className="min-h-screen bg-background">
-      <Navbar />
-      <main className="container mx-auto px-4 py-8">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-    </div>
-  )
+  return <RouterProvider router={router} />
 }
 </guru-write>
 <guru-write file_path="src/components/layout/Navbar.tsx">
@@ -279,12 +283,13 @@ export function ContactForm() {
 **User:** "Fetch and display items from the API"
 
 ```
-I'll use TanStack Query to fetch items from /api/v1/items with loading and error states.
+I'll use TanStack Query to fetch items from /api/items with loading and error states.
 
 <guru-code>
 <guru-write file_path="src/pages/ItemsPage.tsx">
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import api from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'sonner'
@@ -296,24 +301,14 @@ interface Item {
   createdAt: string
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE ?? ''
-
 async function fetchItems(): Promise<Item[]> {
-  const res = await fetch(`${API_BASE}/api/v1/items`)
-  if (!res.ok) throw new Error('Failed to fetch items')
-  const json = await res.json()
-  return json.data
+  const res = await api.get('/api/items')
+  return res.data.items
 }
 
 async function createItem(name: string): Promise<Item> {
-  const res = await fetch(`${API_BASE}/api/v1/items`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  })
-  if (!res.ok) throw new Error('Failed to create item')
-  const json = await res.json()
-  return json.data
+  const res = await api.post('/api/items', { name })
+  return res.data
 }
 
 export function ItemsPage() {

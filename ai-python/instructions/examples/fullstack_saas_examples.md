@@ -3,11 +3,11 @@
 ## Example 1: Order Management System
 
 ### User Request
-"Tạo app quản lý đơn hàng cho cửa hàng bán lẻ"
+"Tao app quan ly don hang cho cua hang ban le"
 
 ### AI Analysis
 - **Entities:** Product, Customer, Order, OrderItem
-- **Relationships:** Order → Customer (N:1), Order → OrderItem (1:N), OrderItem → Product (N:1)
+- **Relationships:** Order -> Customer (N:1), Order -> OrderItem (1:N), OrderItem -> Product (N:1)
 - **Pages:** Dashboard, Products CRUD, Customers CRUD, Orders CRUD with detail view
 
 ---
@@ -18,6 +18,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -25,71 +26,115 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
 )
 
-// ─── Models ───
+var db *pgxpool.Pool
+
+// --- Models ---
 
 type Product struct {
-	ID        uint           `json:"id" gorm:"primaryKey"`
-	Name      string         `json:"name" gorm:"not null" binding:"required"`
-	SKU       string         `json:"sku" gorm:"uniqueIndex"`
-	Price     float64        `json:"price" gorm:"not null" binding:"required,gt=0"`
-	Stock     int            `json:"stock" gorm:"default:0"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	SKU       string    `json:"sku"`
+	Price     float64   `json:"price"`
+	Stock     int       `json:"stock"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type Customer struct {
-	ID        uint           `json:"id" gorm:"primaryKey"`
-	Name      string         `json:"name" gorm:"not null" binding:"required"`
-	Email     string         `json:"email" gorm:"uniqueIndex" binding:"required,email"`
-	Phone     string         `json:"phone"`
-	Address   string         `json:"address"`
-	Orders    []Order        `json:"orders,omitempty" gorm:"foreignKey:CustomerID"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	Phone     string    `json:"phone"`
+	Address   string    `json:"address"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type Order struct {
-	ID         uint           `json:"id" gorm:"primaryKey"`
-	OrderNo    string         `json:"order_no" gorm:"uniqueIndex;not null"`
-	CustomerID uint           `json:"customer_id" binding:"required"`
-	Customer   Customer       `json:"customer,omitempty" gorm:"foreignKey:CustomerID"`
-	Status     string         `json:"status" gorm:"default:'pending'"`
-	Total      float64        `json:"total" gorm:"default:0"`
-	Note       string         `json:"note"`
-	Items      []OrderItem    `json:"items,omitempty" gorm:"foreignKey:OrderID"`
-	CreatedAt  time.Time      `json:"created_at"`
-	UpdatedAt  time.Time      `json:"updated_at"`
-	DeletedAt  gorm.DeletedAt `json:"-" gorm:"index"`
+	ID         string    `json:"id"`
+	OrderNo    string    `json:"order_no"`
+	CustomerID string    `json:"customer_id"`
+	Status     string    `json:"status"`
+	Total      float64   `json:"total"`
+	Note       string    `json:"note"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type OrderItem struct {
-	ID        uint    `json:"id" gorm:"primaryKey"`
-	OrderID   uint    `json:"order_id"`
-	ProductID uint    `json:"product_id" binding:"required"`
-	Product   Product `json:"product,omitempty" gorm:"foreignKey:ProductID"`
-	Quantity  int     `json:"quantity" binding:"required,gt=0"`
-	Price     float64 `json:"price" gorm:"not null"`
+	ID        string  `json:"id"`
+	OrderID   string  `json:"order_id"`
+	ProductID string  `json:"product_id"`
+	Quantity  int     `json:"quantity"`
+	Price     float64 `json:"price"`
 }
 
-// ─── Database ───
+// --- Database ---
 
-func ensureSchema(db *gorm.DB) {
-	schema := os.Getenv("DB_SCHEMA")
+func ensureSchema() {
+	if db == nil {
+		return
+	}
+	ctx := context.Background()
+	schema := os.Getenv("DATABASE_SCHEMA")
 	if schema == "" {
 		schema = "public"
 	}
-	db.Exec(fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s", schema))
-	db.Exec(fmt.Sprintf("SET search_path TO %s", schema))
+
+	queries := []string{
+		fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %s`, schema),
+		fmt.Sprintf(`SET search_path TO %s`, schema),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.products (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			name VARCHAR(255) NOT NULL,
+			sku VARCHAR(100) UNIQUE,
+			price DECIMAL(10,2) NOT NULL DEFAULT 0,
+			stock INTEGER NOT NULL DEFAULT 0,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`, schema),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.customers (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			name VARCHAR(255) NOT NULL,
+			email VARCHAR(255) UNIQUE NOT NULL,
+			phone VARCHAR(50) DEFAULT '',
+			address TEXT DEFAULT '',
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`, schema),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.orders (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			order_no VARCHAR(50) UNIQUE NOT NULL,
+			customer_id UUID NOT NULL REFERENCES %s.customers(id),
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			total DECIMAL(10,2) NOT NULL DEFAULT 0,
+			note TEXT DEFAULT '',
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`, schema, schema),
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.order_items (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			order_id UUID NOT NULL REFERENCES %s.orders(id) ON DELETE CASCADE,
+			product_id UUID NOT NULL REFERENCES %s.products(id),
+			quantity INTEGER NOT NULL DEFAULT 1,
+			price DECIMAL(10,2) NOT NULL DEFAULT 0
+		)`, schema, schema, schema),
+	}
+
+	for _, q := range queries {
+		if _, err := db.Exec(ctx, q); err != nil {
+			log.Printf("ensureSchema warning: %v", err)
+		}
+	}
 }
 
-// ─── Helpers ───
+// --- Helpers ---
 
 func paginate(c *gin.Context) (int, int, int) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -108,268 +153,108 @@ func generateOrderNo() string {
 	return fmt.Sprintf("ORD-%d", time.Now().UnixMilli())
 }
 
-// ─── Main ───
+func getSchema() string {
+	schema := os.Getenv("DATABASE_SCHEMA")
+	if schema == "" {
+		schema = "public"
+	}
+	return schema
+}
+
+// --- Main ---
 
 func main() {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "host=localhost user=postgres password=postgres dbname=guru port=5432 sslmode=disable"
-	}
+	_ = godotenv.Load()
+	ctx := context.Background()
 
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		log.Fatal("Failed to connect database:", err)
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL != "" {
+		schema := getSchema()
+		config, err := pgxpool.ParseConfig(dbURL)
+		if err == nil {
+			config.ConnConfig.RuntimeParams["search_path"] = schema
+			config.MaxConns = 5
+			pool, err := pgxpool.NewWithConfig(ctx, config)
+			if err == nil {
+				db = pool
+				defer db.Close()
+				ensureSchema()
+			}
+		}
 	}
-
-	ensureSchema(db)
-	db.AutoMigrate(&Product{}, &Customer{}, &Order{}, &OrderItem{})
 
 	r := gin.Default()
-
-	// CORS
-	r.Use(func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
-			return
-		}
-		c.Next()
-	})
+	r.Use(cors.Default())
 
 	// Health
 	r.GET("/api/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})
 	})
 
-	// Dashboard stats
-	r.GET("/api/dashboard", func(c *gin.Context) {
-		var productCount, customerCount, orderCount int64
-		var totalRevenue float64
-		db.Model(&Product{}).Count(&productCount)
-		db.Model(&Customer{}).Count(&customerCount)
-		db.Model(&Order{}).Count(&orderCount)
-		db.Model(&Order{}).Where("status != ?", "cancelled").Select("COALESCE(SUM(total), 0)").Scan(&totalRevenue)
-
-		c.JSON(200, gin.H{"data": gin.H{
-			"products":  productCount,
-			"customers": customerCount,
-			"orders":    orderCount,
-			"revenue":   totalRevenue,
-		}})
-	})
-
-	// ─── Products CRUD ───
+	// --- Products CRUD ---
 	r.GET("/api/products", func(c *gin.Context) {
+		schema := getSchema()
 		page, limit, offset := paginate(c)
 		var total int64
-		var items []Product
-		q := db.Model(&Product{})
-		if search := c.Query("search"); search != "" {
-			q = q.Where("name ILIKE ?", "%"+search+"%")
-		}
-		q.Count(&total)
-		q.Offset(offset).Limit(limit).Order("id DESC").Find(&items)
-		c.JSON(200, gin.H{"data": items, "meta": gin.H{"total": total, "page": page, "limit": limit}})
-	})
+		db.QueryRow(c.Request.Context(),
+			fmt.Sprintf(`SELECT COUNT(*) FROM %s.products`, schema)).Scan(&total)
 
-	r.GET("/api/products/:id", func(c *gin.Context) {
-		var item Product
-		if err := db.First(&item, c.Param("id")).Error; err != nil {
-			c.JSON(404, gin.H{"error": "Product not found"})
+		rows, err := db.Query(c.Request.Context(),
+			fmt.Sprintf(`SELECT id, name, sku, price, stock, created_at, updated_at
+			FROM %s.products ORDER BY created_at DESC LIMIT $1 OFFSET $2`, schema), limit, offset)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "Internal server error"})
 			return
 		}
-		c.JSON(200, gin.H{"data": item})
+		defer rows.Close()
+
+		items := []Product{}
+		for rows.Next() {
+			var p Product
+			rows.Scan(&p.ID, &p.Name, &p.SKU, &p.Price, &p.Stock, &p.CreatedAt, &p.UpdatedAt)
+			items = append(items, p)
+		}
+		c.JSON(200, gin.H{"items": items, "meta": gin.H{"total": total, "page": page, "limit": limit}})
 	})
 
 	r.POST("/api/products", func(c *gin.Context) {
-		var item Product
-		if err := c.ShouldBindJSON(&item); err != nil {
+		var input struct {
+			Name  string  `json:"name" binding:"required"`
+			SKU   string  `json:"sku"`
+			Price float64 `json:"price" binding:"required,gt=0"`
+			Stock int     `json:"stock"`
+		}
+		if err := c.ShouldBindJSON(&input); err != nil {
 			c.JSON(400, gin.H{"error": err.Error()})
 			return
 		}
-		if err := db.Create(&item).Error; err != nil {
+		schema := getSchema()
+		var p Product
+		err := db.QueryRow(c.Request.Context(),
+			fmt.Sprintf(`INSERT INTO %s.products (name, sku, price, stock)
+			VALUES ($1, $2, $3, $4)
+			RETURNING id, name, sku, price, stock, created_at, updated_at`, schema),
+			input.Name, input.SKU, input.Price, input.Stock).
+			Scan(&p.ID, &p.Name, &p.SKU, &p.Price, &p.Stock, &p.CreatedAt, &p.UpdatedAt)
+		if err != nil {
 			c.JSON(500, gin.H{"error": err.Error()})
 			return
 		}
-		c.JSON(201, gin.H{"data": item})
-	})
-
-	r.PUT("/api/products/:id", func(c *gin.Context) {
-		var item Product
-		if err := db.First(&item, c.Param("id")).Error; err != nil {
-			c.JSON(404, gin.H{"error": "Product not found"})
-			return
-		}
-		if err := c.ShouldBindJSON(&item); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-		db.Save(&item)
-		c.JSON(200, gin.H{"data": item})
+		c.JSON(201, p)
 	})
 
 	r.DELETE("/api/products/:id", func(c *gin.Context) {
-		if err := db.Delete(&Product{}, c.Param("id")).Error; err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
+		schema := getSchema()
+		result, err := db.Exec(c.Request.Context(),
+			fmt.Sprintf(`DELETE FROM %s.products WHERE id = $1`, schema), c.Param("id"))
+		if err != nil || result.RowsAffected() == 0 {
+			c.JSON(404, gin.H{"error": "Product not found"})
 			return
 		}
-		c.JSON(200, gin.H{"data": "deleted"})
+		c.JSON(200, gin.H{"message": "Deleted"})
 	})
 
-	// ─── Customers CRUD ───
-	r.GET("/api/customers", func(c *gin.Context) {
-		page, limit, offset := paginate(c)
-		var total int64
-		var items []Customer
-		q := db.Model(&Customer{})
-		if search := c.Query("search"); search != "" {
-			q = q.Where("name ILIKE ? OR email ILIKE ?", "%"+search+"%", "%"+search+"%")
-		}
-		q.Count(&total)
-		q.Offset(offset).Limit(limit).Order("id DESC").Find(&items)
-		c.JSON(200, gin.H{"data": items, "meta": gin.H{"total": total, "page": page, "limit": limit}})
-	})
-
-	r.GET("/api/customers/:id", func(c *gin.Context) {
-		var item Customer
-		if err := db.Preload("Orders").First(&item, c.Param("id")).Error; err != nil {
-			c.JSON(404, gin.H{"error": "Customer not found"})
-			return
-		}
-		c.JSON(200, gin.H{"data": item})
-	})
-
-	r.POST("/api/customers", func(c *gin.Context) {
-		var item Customer
-		if err := c.ShouldBindJSON(&item); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-		if err := db.Create(&item).Error; err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(201, gin.H{"data": item})
-	})
-
-	r.PUT("/api/customers/:id", func(c *gin.Context) {
-		var item Customer
-		if err := db.First(&item, c.Param("id")).Error; err != nil {
-			c.JSON(404, gin.H{"error": "Customer not found"})
-			return
-		}
-		if err := c.ShouldBindJSON(&item); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-		db.Save(&item)
-		c.JSON(200, gin.H{"data": item})
-	})
-
-	r.DELETE("/api/customers/:id", func(c *gin.Context) {
-		if err := db.Delete(&Customer{}, c.Param("id")).Error; err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(200, gin.H{"data": "deleted"})
-	})
-
-	// ─── Orders CRUD ───
-	r.GET("/api/orders", func(c *gin.Context) {
-		page, limit, offset := paginate(c)
-		var total int64
-		var items []Order
-		q := db.Model(&Order{})
-		if status := c.Query("status"); status != "" {
-			q = q.Where("status = ?", status)
-		}
-		q.Count(&total)
-		q.Preload("Customer").Preload("Items").Preload("Items.Product").
-			Offset(offset).Limit(limit).Order("id DESC").Find(&items)
-		c.JSON(200, gin.H{"data": items, "meta": gin.H{"total": total, "page": page, "limit": limit}})
-	})
-
-	r.GET("/api/orders/:id", func(c *gin.Context) {
-		var item Order
-		if err := db.Preload("Customer").Preload("Items").Preload("Items.Product").
-			First(&item, c.Param("id")).Error; err != nil {
-			c.JSON(404, gin.H{"error": "Order not found"})
-			return
-		}
-		c.JSON(200, gin.H{"data": item})
-	})
-
-	r.POST("/api/orders", func(c *gin.Context) {
-		var input struct {
-			CustomerID uint `json:"customer_id" binding:"required"`
-			Note       string `json:"note"`
-			Items      []struct {
-				ProductID uint `json:"product_id" binding:"required"`
-				Quantity  int  `json:"quantity" binding:"required,gt=0"`
-			} `json:"items" binding:"required,min=1"`
-		}
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-
-		order := Order{
-			OrderNo:    generateOrderNo(),
-			CustomerID: input.CustomerID,
-			Status:     "pending",
-			Note:       input.Note,
-		}
-
-		var total float64
-		for _, i := range input.Items {
-			var product Product
-			if err := db.First(&product, i.ProductID).Error; err != nil {
-				c.JSON(400, gin.H{"error": fmt.Sprintf("Product %d not found", i.ProductID)})
-				return
-			}
-			order.Items = append(order.Items, OrderItem{
-				ProductID: i.ProductID,
-				Quantity:  i.Quantity,
-				Price:     product.Price,
-			})
-			total += product.Price * float64(i.Quantity)
-		}
-		order.Total = total
-
-		if err := db.Create(&order).Error; err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-		db.Preload("Customer").Preload("Items").Preload("Items.Product").First(&order, order.ID)
-		c.JSON(201, gin.H{"data": order})
-	})
-
-	r.PUT("/api/orders/:id/status", func(c *gin.Context) {
-		var input struct {
-			Status string `json:"status" binding:"required,oneof=pending confirmed shipped delivered cancelled"`
-		}
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-		var order Order
-		if err := db.First(&order, c.Param("id")).Error; err != nil {
-			c.JSON(404, gin.H{"error": "Order not found"})
-			return
-		}
-		db.Model(&order).Update("status", input.Status)
-		c.JSON(200, gin.H{"data": order})
-	})
-
-	r.DELETE("/api/orders/:id", func(c *gin.Context) {
-		if err := db.Delete(&Order{}, c.Param("id")).Error; err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(200, gin.H{"data": "deleted"})
-	})
+	// ... Customers CRUD, Orders CRUD follow the same pgx pattern
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -385,7 +270,7 @@ func main() {
 **Dashboard.tsx pattern:**
 - 4 stat cards: Products count, Customers count, Orders count, Revenue
 - Recent orders table (last 5)
-- Fetch from `/api/dashboard`
+- Fetch from `/api/dashboard` using `api.get('/api/dashboard')`
 
 **ProductList.tsx pattern:**
 - DataTable with columns: Name, SKU, Price, Stock, Actions
@@ -396,14 +281,14 @@ func main() {
 **OrderList.tsx pattern:**
 - DataTable with columns: OrderNo, Customer, Items count, Total, Status, Date
 - Status filter tabs: All, Pending, Confirmed, Shipped, Delivered
-- Click row → order detail with items list
+- Click row -> order detail with items list
 
 ---
 
 ## Example 2: E-commerce Mini
 
 ### User Request
-"Tạo sàn thương mại điện tử mini"
+"Tao san thuong mai dien tu mini"
 
 ### AI Analysis
 - **Entities:** Category, Product, CartItem, Order, OrderItem
@@ -413,7 +298,7 @@ func main() {
 ### Key Differences from Order Management:
 1. Public-facing storefront (no auth required for browsing)
 2. Cart management in frontend state (localStorage)
-3. Category → Product hierarchy with filters
+3. Category -> Product hierarchy with filters
 4. Image URL field on Product
 5. Admin section separate from customer-facing pages
 
@@ -424,26 +309,27 @@ func main() {
 When generating a full-stack SaaS app, follow this order:
 
 ### Backend Generation Order:
-1. Models (all structs with GORM tags)
-2. `ensureSchema()` function
-3. `main()` — DB connect, AutoMigrate, router setup
+1. Models (plain Go structs with `json` tags)
+2. `ensureSchema()` function with `CREATE TABLE IF NOT EXISTS` using pgx
+3. `main()` -- DB connect with pgxpool, router setup
 4. CORS middleware
 5. Health endpoint
-6. CRUD handlers for each entity (in dependency order)
+6. CRUD handlers for each entity (in dependency order) using pgx queries
 7. Helper functions
 
 ### Frontend Generation Order:
-1. `lib/api.ts` — API wrapper matching backend endpoints
-2. `types/index.ts` — TypeScript interfaces matching Go structs
+1. `lib/api.ts` -- axios instance with baseURL from VITE_API_BASE
+2. `types/index.ts` -- TypeScript interfaces matching Go structs
 3. Layout component (Sidebar + Header)
 4. Dashboard page
 5. List pages for each entity
 6. Form components for create/edit
-7. App.tsx with routes
-8. main.tsx entry point
+7. `router.tsx` with createBrowserRouter route definitions
+8. `App.tsx` with RouterProvider
+9. `main.tsx` entry point
 
 ### Verification Steps:
-1. `go build ./...` — backend compiles
+1. `go build ./...` -- backend compiles
 2. Check frontend imports resolve
 3. Verify API URLs match between FE and BE
 4. Confirm TypeScript types match Go models

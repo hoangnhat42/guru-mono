@@ -19,7 +19,7 @@ I'll create error boundaries to catch React errors and provide fallback UI for b
 Let's create a comprehensive error boundary system:
 
 <guru-write file_path="src/components/ErrorBoundary.tsx">
-'use client';
+
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -70,7 +70,7 @@ class ErrorBoundary extends Component<Props, State> {
     }
 
     // Log to external service in production
-    if (process.env.NODE_ENV === 'production') {
+    if (import.meta.env.MODE === 'production') {
       // Example: logErrorToService(error, errorInfo);
     }
   }
@@ -105,7 +105,7 @@ class ErrorBoundary extends Component<Props, State> {
               We encountered an unexpected error. Please try refreshing the page or contact support if the problem persists.
             </p>
             
-            {process.env.NODE_ENV === 'development' && this.state.error && (
+            {import.meta.env.MODE === 'development' && this.state.error && (
               <details className="bg-gray-50 p-4 rounded-md">
                 <summary className="cursor-pointer font-medium text-sm">
                   Error Details (Development Only)
@@ -193,7 +193,7 @@ export const useErrorHandler = (): UseErrorHandlerReturn => {
 Let's create an example component that demonstrates error handling:
 
 <guru-write file_path="src/components/ErrorHandlingExample.tsx">
-'use client';
+
 import React, { useState } from 'react';
 import ErrorBoundary from './ErrorBoundary';
 import { useErrorHandler } from '@/hooks/useErrorHandler';
@@ -362,7 +362,7 @@ I'll create a registration form with comprehensive validation and error handling
 Let's create a form with validation and error handling:
 
 <guru-write file_path="src/components/RegistrationForm.tsx">
-'use client';
+
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
