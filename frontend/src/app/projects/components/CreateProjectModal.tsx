@@ -338,16 +338,10 @@ export const CreateProjectModal = ({
               } else if (parsed.type === "complete") {
                 setProgress(100);
 
-                // Build prompt and navigate with it
-                const finalPrompt = buildFinalPrompt();
-                const promptParam = finalPrompt
-                  ? `?prompt=${encodeURIComponent(finalPrompt)}`
-                  : "";
-
                 setTimeout(() => {
                   onProjectCreated?.(parsed.containerId, parsed.projectId);
                   handleClose();
-                  navigate(`/projects/${parsed.containerId}${promptParam}`);
+                  navigate(`/projects/${parsed.containerId}`);
                 }, 1000);
               } else if (parsed.type === "error") {
                 throw new Error(parsed.error);
@@ -669,7 +663,7 @@ export const CreateProjectModal = ({
                 className="px-6 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-lg hover:bg-gray-800 dark:hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium flex items-center gap-2"
               >
                 <Sparkles className="w-4 h-4" />
-                {isCreating ? "Creating..." : "Create & Generate"}
+                {isCreating ? "Creating..." : "Create"}
               </button>
             </div>
           </>
