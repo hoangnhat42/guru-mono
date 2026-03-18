@@ -76,6 +76,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# npm lockfile (project uses bun)
+package-lock.json
+
 # Python
 __pycache__/
 *.py[cod]
