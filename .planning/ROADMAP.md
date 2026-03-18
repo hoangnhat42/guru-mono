@@ -143,14 +143,11 @@ Plans:
   2. Different agent roles route to different OpenRouter models (e.g., reasoning model for architecture, coding model for implementation)
   3. Plugin/tool system allows adding new agent capabilities (filesystem, git, MCP) without modifying core orchestration code
   4. Agent handoffs preserve conversation context and decisions from prior agents in the pipeline
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 08-01: TBD
-- [ ] 08-02: TBD
-- [ ] 08-03: TBD
-- [ ] 08-04: TBD
-- [ ] 08-05: TBD
+- [ ] 08-01-PLAN.md — Agent config types, tool plugin registry, model override in OpenRouterClient, per-agent Settings
+- [ ] 08-02-PLAN.md — AgentOrchestrator, agent prompts, route wiring, lifespan setup, and pipeline integration
 
 ### Phase 9: Sandbox & Knowledge Base
 **Goal**: Agent code runs in isolated Docker sandboxes, and domain knowledge enhances AI responses via keyword matching and embedding search
@@ -184,5 +181,5 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 5. Guru-Tag Parsing & Tool Execution | 0/3 | Not started | - |
 | 6. Session & Memory Management | 1/3 | In Progress|  |
 | 7. Build Recovery & Phase Pipeline | 3/3 | Complete   | 2026-03-18 |
-| 8. Multi-Agent Orchestration | 0/5 | Not started | - |
+| 8. Multi-Agent Orchestration | 0/2 | Not started | - |
 | 9. Sandbox & Knowledge Base | 0/5 | Not started | - |
