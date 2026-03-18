@@ -49,14 +49,12 @@ Plans:
   2. Status events ("analyzing", "generating", "ready") appear in the SSE stream at appropriate processing stages
   3. Rate limit errors and connection failures from OpenRouter trigger automatic retry with backoff
   4. SSE connections are properly closed on client disconnect or error (no resource leaks)
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 02-01: TBD
-- [ ] 02-02: TBD
-- [ ] 02-03: TBD
-- [ ] 02-04: TBD
-- [ ] 02-05: TBD
+- [ ] 02-01-PLAN.md — Dependencies, Pydantic models, config, event bus, and test fixtures
+- [ ] 02-02-PLAN.md — OpenRouter httpx client with tenacity retry and unit tests
+- [ ] 02-03-PLAN.md — SSE streaming endpoint, chat pipeline, and integration tests
 
 ### Phase 3: SSE Contract & API Gateway
 **Goal**: Backend-go can forward chat requests to ai-python and relay SSE streams to frontend with zero frontend changes
@@ -192,7 +190,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Project Scaffold & Infrastructure | 2/2 | Complete   | 2026-03-18 |
-| 2. LLM Client & Streaming | 0/5 | Not started | - |
+| 2. LLM Client & Streaming | 0/3 | Not started | - |
 | 3. SSE Contract & API Gateway | 0/5 | Not started | - |
 | 4. Context & Prompt Engine | 0/5 | Not started | - |
 | 5. Guru-Tag Parsing & Tool Execution | 0/5 | Not started | - |
