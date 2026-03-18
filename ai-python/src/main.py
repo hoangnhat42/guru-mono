@@ -52,8 +52,9 @@ async def lifespan(app: FastAPI):
     db_pool = await create_pool(settings.database_url)
     app.state.db_pool = db_pool
 
-    # Create embedding client and knowledge store
+    # Create embedding client, knowledge store, and agent memory
     from src.knowledge.embedding import EmbeddingClient
+    from src.knowledge.memory import AgentMemoryStore
     from src.knowledge.store import KnowledgeStore
 
     embedding_client = EmbeddingClient(
@@ -66,14 +67,22 @@ async def lifespan(app: FastAPI):
     app.state.embedding_client = embedding_client
     logger.info("knowledge_store_ready")
 
+    # Create agent memory store
+    memory_store = AgentMemoryStore(db_pool)
+    await memory_store.ensure_table()
+    app.state.memory_store = memory_store
+    logger.info("agent_memory_store_ready")
+
     # Load instructions from mounted volume (with DB-backed triggers)
     instruction_loader = InstructionLoader(
         settings.instructions_path, knowledge_store=knowledge_store
     )
 
-    # Create context builder (with RAG knowledge injection)
+    # Create context builder (with RAG knowledge injection and agent memory)
     context_builder = ContextBuilder(
-        backend_client, instruction_loader, knowledge_store=knowledge_store
+        backend_client, instruction_loader,
+        knowledge_store=knowledge_store,
+        memory_store=memory_store,
     )
 
     # Create tool executor

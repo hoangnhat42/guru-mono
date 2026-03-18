@@ -12,9 +12,14 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import TYPE_CHECKING
 
 from cachetools import TTLCache
 import structlog
+
+if TYPE_CHECKING:
+    from src.knowledge.memory import AgentMemoryStore
+    from src.knowledge.store import KnowledgeStore
 
 from src.clients.backend_go import BackendGoClient
 from src.prompts.constants import (
@@ -43,9 +48,17 @@ _NO_PHASES_DEFAULT = (
 class ContextBuilder:
     """Orchestrates parallel backend-go fetches, caching, and prompt assembly."""
 
-    def __init__(self, backend: BackendGoClient, loader: InstructionLoader) -> None:
+    def __init__(
+        self,
+        backend: BackendGoClient,
+        loader: InstructionLoader,
+        knowledge_store: KnowledgeStore | None = None,
+        memory_store: AgentMemoryStore | None = None,
+    ) -> None:
         self._backend = backend
         self._loader = loader
+        self._knowledge_store = knowledge_store
+        self._memory_store = memory_store
         self._cache: TTLCache = TTLCache(
             maxsize=MAX_CONTEXT_CACHE_ITEMS, ttl=CONTEXT_CACHE_TTL
         )
@@ -69,11 +82,24 @@ class ContextBuilder:
         """
         t0 = time.monotonic()
 
-        # Per-request: keyword matching
+        # Per-request: keyword matching (async when KnowledgeStore available)
         core = self._loader.load_core_instructions()
-        examples, ctx_files = self._loader.analyze_user_request(user_message)
+        if self._knowledge_store is not None:
+            examples, ctx_files = await self._loader.analyze_user_request_with_db(user_message)
+        else:
+            examples, ctx_files = self._loader.analyze_user_request(user_message)
         example_text = self._loader.load_examples(examples)
         context_text = self._loader.load_context(ctx_files)
+
+        # Per-request: agent memory
+        memory_text = ""
+        if self._memory_store is not None:
+            memory_text = await self._build_agent_memory(container_id)
+
+        # Per-request: RAG knowledge retrieval
+        rag_text = ""
+        if self._knowledge_store is not None:
+            rag_text = await self._build_rag_context(user_message)
 
         # Cached: project context
         project_ctx_was_cached = True
@@ -90,15 +116,59 @@ class ContextBuilder:
             cached=project_ctx_was_cached,
             examples=len(examples),
             context_files=len(ctx_files),
+            has_rag=bool(rag_text),
+            has_memory=bool(memory_text),
             elapsed_ms=elapsed_ms,
         )
 
-        # Assemble in Go order: core + examples + context + project_ctx
-        return core + example_text + context_text + project_ctx
+        # Assemble: core + memory + examples + context + project_ctx + rag
+        return core + memory_text + example_text + context_text + project_ctx + rag_text
 
     def invalidate(self, container_id: str) -> None:
         """Remove cached project context for a container."""
         self._cache.pop(container_id, None)
+
+    # ------------------------------------------------------------------
+    # Agent memory
+    # ------------------------------------------------------------------
+
+    async def _build_agent_memory(self, container_id: str) -> str:
+        """Load persisted agent memory for the container."""
+        try:
+            entries = await self._memory_store.load(container_id)
+            if not entries:
+                return ""
+            parts = ["\n--- AGENT MEMORY ---\n"]
+            current_category = ""
+            for entry in entries:
+                if entry.category != current_category:
+                    current_category = entry.category
+                    parts.append(f"\n## {current_category.replace('_', ' ').title()}\n")
+                parts.append(f"- **{entry.key}**: {entry.content}\n")
+            return "".join(parts)
+        except Exception:
+            logger.warning("agent_memory_load_failed", container_id=container_id, exc_info=True)
+            return ""
+
+    # ------------------------------------------------------------------
+    # RAG knowledge retrieval
+    # ------------------------------------------------------------------
+
+    async def _build_rag_context(self, query: str) -> str:
+        """Retrieve relevant knowledge chunks via embedding similarity search."""
+        try:
+            results = await self._knowledge_store.search_similar(query)
+            if not results:
+                return ""
+            parts = ["\n--- RAG KNOWLEDGE ---\n"]
+            for result in results:
+                parts.append(
+                    f"\n[similarity: {result.similarity:.2f}]\n{result.chunk.content}\n"
+                )
+            return "".join(parts)
+        except Exception:
+            logger.warning("rag_search_failed", exc_info=True)
+            return ""
 
     # ------------------------------------------------------------------
     # Project context (cached as a single string)
