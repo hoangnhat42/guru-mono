@@ -2,7 +2,7 @@
 
 import re
 
-from src.tools.models import GuruCommand, ProcessedResponse
+from src.tools.models import GuruCommand, PhasePlanEntry, PhaseTransition, ProcessedResponse
 
 # ---------------------------------------------------------------------------
 # Regex patterns -- exact ports from backend-go/internal/services/response_processor.go
@@ -28,6 +28,18 @@ GURU_EXEC_RE = re.compile(
 # Cleaning patterns
 GURU_THINKING_RE = re.compile(r'<guru-thinking>.*?</guru-thinking>', re.DOTALL)
 GURU_CODE_RE = re.compile(r'<guru-code>(.*?)</guru-code>', re.DOTALL)
+
+# Phase pipeline patterns (from Go response_processor.go lines 64-68)
+GURU_PLAN_RE = re.compile(r'<guru-plan>(.*?)</guru-plan>', re.DOTALL)
+GURU_PHASE_ENTRY_RE = re.compile(
+    r'<phase\s+key="([^"]+)"\s+label="([^"]+)"\s+auto_advance="([^"]+)"\s*/>'
+)
+GURU_PHASE_COMPLETE_RE = re.compile(
+    r'<guru-phase-complete\s+key="([^"]+)"(?:\s+summary="([^"]*)")?\s*/>'
+)
+GURU_PHASE_START_RE = re.compile(
+    r'<guru-phase-start\s+key="([^"]+)"\s*/>'
+)
 
 # Tool call pattern (from tool_processor.go)
 LOAD_EXAMPLES_RE = re.compile(r'<load_examples>(.*?)</load_examples>', re.DOTALL)
@@ -121,6 +133,37 @@ def parse_guru_tags(response: str) -> ProcessedResponse:
         scope = match.group(2) or "backend"
         commands.append(GuruCommand(type="exec", command=command, scope=scope))
 
+    # --- Extract phase pipeline tags ---
+
+    phase_plan: list[PhasePlanEntry] = []
+    phase_transitions: list[PhaseTransition] = []
+
+    # guru-plan (contains <phase .../> entries)
+    plan_match = GURU_PLAN_RE.search(response)
+    if plan_match:
+        plan_content = plan_match.group(1)
+        for entry in GURU_PHASE_ENTRY_RE.finditer(plan_content):
+            phase_plan.append(PhasePlanEntry(
+                key=entry.group(1),
+                label=entry.group(2),
+                auto_advance=entry.group(3).lower() == "true",
+            ))
+
+    # guru-phase-complete
+    for match in GURU_PHASE_COMPLETE_RE.finditer(response):
+        phase_transitions.append(PhaseTransition(
+            type="complete",
+            key=match.group(1),
+            summary=match.group(2) or "",
+        ))
+
+    # guru-phase-start
+    for match in GURU_PHASE_START_RE.finditer(response):
+        phase_transitions.append(PhaseTransition(
+            type="start",
+            key=match.group(1),
+        ))
+
     # --- Clean response text ---
 
     cleaned = response
@@ -139,6 +182,11 @@ def parse_guru_tags(response: str) -> ProcessedResponse:
     cleaned = GURU_DB_PUSH_RE.sub("", cleaned)
     cleaned = GURU_EXEC_RE.sub("", cleaned)
 
+    # Remove phase pipeline tags
+    cleaned = GURU_PLAN_RE.sub("", cleaned)
+    cleaned = GURU_PHASE_COMPLETE_RE.sub("", cleaned)
+    cleaned = GURU_PHASE_START_RE.sub("", cleaned)
+
     # Remove load_examples tags
     cleaned = LOAD_EXAMPLES_RE.sub("", cleaned)
 
@@ -149,6 +197,9 @@ def parse_guru_tags(response: str) -> ProcessedResponse:
         cleaned_content=cleaned,
         commands=commands,
         has_commands=len(commands) > 0,
+        phase_plan=phase_plan,
+        phase_transitions=phase_transitions,
+        has_phase_plan=len(phase_plan) > 0,
     )
 
 
