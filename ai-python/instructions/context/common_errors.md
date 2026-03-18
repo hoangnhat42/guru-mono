@@ -332,4 +332,4 @@ function Component() {
 3. **Use TypeScript strict mode**: Catches many errors at compile time
 4. **Enable ESLint**: Catches common React and JavaScript issues
 5. **Use React Developer Tools**: Debug component state and props
-6. **Check Next.js build output**: Look for warnings and errors during build
+6. **Check build output**: Look for warnings and errors during build

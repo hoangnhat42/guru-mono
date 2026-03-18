@@ -18,8 +18,7 @@ ai-python/instructions/
 │   ├── component_creation_examples.md
 │   ├── error_handling_examples.md
 │   ├── state_management_examples.md
-│   ├── ui_implementation_examples.md
-│   └── nextjs_examples.md
+│   └── ui_implementation_examples.md
 ├── context/                   # Reference documentation
 │   ├── shadcn_documentation.md
 │   ├── common_errors.md
@@ -180,10 +179,6 @@ The agent can intelligently choose to load these examples when helpful:
 - **Consider for**: Complex layouts, responsive designs, animations
 - **Contains**: Dashboard layouts, responsive patterns, animation examples
 
-### Next.js Examples (`nextjs_examples.md`)
-- **Consider for**: Next.js-specific features, App Router implementations
-- **Contains**: App Router patterns, API routes, server/client components
-
 ## Performance Benefits
 
 ### Intelligent Loading
@@ -258,9 +253,9 @@ Action: Ask about authentication method, user flow, storage, etc.
 
 #### Conceptual Question
 ```
-User: "How does Next.js routing work?"
+User: "How does React Router work?"
 Decision: EXPLAIN - No implementation requested
-Action: Provide explanation of Next.js routing concepts
+Action: Provide explanation of React Router concepts
 ```
 
 ## Best Practices
