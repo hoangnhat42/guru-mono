@@ -10,6 +10,7 @@ from src.llm.client import OpenRouterClient
 from src.logging import setup_logging
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
+from src.tools.executor import ToolExecutor
 
 logger = structlog.get_logger()
 
@@ -41,8 +42,14 @@ async def lifespan(app: FastAPI):
     # Create context builder
     context_builder = ContextBuilder(backend_client, instruction_loader)
 
+    # Create tool executor
+    tool_executor = ToolExecutor(backend_client)
+
     app.state.backend_http = backend_http
     app.state.context_builder = context_builder
+    app.state.tool_executor = tool_executor
+    app.state.instruction_loader = instruction_loader
+    logger.info("tool_executor_ready")
     logger.info(
         "context_builder_ready",
         backend_go_url=settings.backend_go_url,
