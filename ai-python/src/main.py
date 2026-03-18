@@ -6,8 +6,12 @@ from fastapi import FastAPI
 
 from src.clients.backend_go import BackendGoClient
 from src.config import get_settings
+from src.db.pool import close_pool, create_pool
 from src.llm.client import OpenRouterClient
 from src.logging import setup_logging
+from src.memory.condenser import Condenser
+from src.memory.session import SessionManager
+from src.memory.store import MessageStore
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
 from src.tools.executor import ToolExecutor
@@ -59,7 +63,30 @@ async def lifespan(app: FastAPI):
         context=len(instruction_loader._context),
     )
 
+    # Create DB pool
+    db_pool = await create_pool(settings.database_url)
+    app.state.db_pool = db_pool
+
+    # Create session manager
+    store = MessageStore(db_pool)
+    session_manager = SessionManager(store, max_sessions=settings.max_sessions)
+    app.state.session_manager = session_manager
+
+    # Create condenser
+    condenser = Condenser(
+        llm_client=llm_client,
+        condensation_model=settings.condensation_model,
+        active_model=settings.openrouter_model,
+    )
+    app.state.condenser = condenser
+    logger.info("session_manager_ready", max_sessions=settings.max_sessions)
+
     yield
+
+    # Shutdown: await pending session persists before closing
+    await session_manager.shutdown()
+    logger.info("session_manager_shutdown")
+    await close_pool(db_pool)
 
     # Shutdown: close httpx clients
     await backend_http.aclose()
