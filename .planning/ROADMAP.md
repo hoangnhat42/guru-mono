@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Project Scaffold & Infrastructure** - FastAPI skeleton, Docker integration, Pydantic models, health check, structured logging (completed 2026-03-18)
 - [x] **Phase 2: LLM Client & Streaming** - OpenRouter httpx client with token-by-token SSE streaming and status events (completed 2026-03-18)
 - [ ] **Phase 3: SSE Contract & API Gateway** - HTTP API and WebSocket endpoints matching exact Go SSE event contract
-- [ ] **Phase 4: Context & Prompt Engine** - System prompt assembly with file tree, project contents, context cache, keyword-triggered loading
+- [x] **Phase 4: Context & Prompt Engine** - System prompt assembly with file tree, project contents, context cache, keyword-triggered loading (completed 2026-03-18)
 - [ ] **Phase 5: Guru-Tag Parsing & Tool Execution** - XML tag parsing, tool dispatch to backend-go, parallel writes, example loading
 - [ ] **Phase 6: Session & Memory Management** - In-memory LRU sessions with DB persistence and conversation condensation
 - [ ] **Phase 7: Build Recovery & Phase Pipeline** - Auto-fix compile errors with retry loop, phase pipeline tag processing
@@ -186,7 +186,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 1. Project Scaffold & Infrastructure | 2/2 | Complete   | 2026-03-18 |
 | 2. LLM Client & Streaming | 3/3 | Complete   | 2026-03-18 |
 | 3. SSE Contract & API Gateway | 0/2 | Not started | - |
-| 4. Context & Prompt Engine | 0/2 | Not started | - |
+| 4. Context & Prompt Engine | 2/2 | Complete   | 2026-03-18 |
 | 5. Guru-Tag Parsing & Tool Execution | 0/5 | Not started | - |
 | 6. Session & Memory Management | 0/5 | Not started | - |
 | 7. Build Recovery & Phase Pipeline | 0/5 | Not started | - |
