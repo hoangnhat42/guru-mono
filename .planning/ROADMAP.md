@@ -80,14 +80,11 @@ Plans:
   2. Context is cached with 30-second TTL and invalidated when file changes are detected
   3. Keyword-triggered instruction files are loaded and injected into the prompt when user messages match keywords
   4. Context assembly fetches multiple backend-go endpoints in parallel (not sequentially)
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 04-01: TBD
-- [ ] 04-02: TBD
-- [ ] 04-03: TBD
-- [ ] 04-04: TBD
-- [ ] 04-05: TBD
+- [ ] 04-01-PLAN.md — BackendGoClient, InstructionLoader, Go-equivalent constants, config, and docker-compose volume mount
+- [ ] 04-02-PLAN.md — ContextBuilder with TTL cache, parallel fetching, smart context, and pipeline integration
 
 ### Phase 5: Guru-Tag Parsing & Tool Execution
 **Goal**: LLM-generated code is automatically written to files, dependencies installed, and commands executed via backend-go
@@ -189,7 +186,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 1. Project Scaffold & Infrastructure | 2/2 | Complete   | 2026-03-18 |
 | 2. LLM Client & Streaming | 3/3 | Complete   | 2026-03-18 |
 | 3. SSE Contract & API Gateway | 0/2 | Not started | - |
-| 4. Context & Prompt Engine | 0/5 | Not started | - |
+| 4. Context & Prompt Engine | 0/2 | Not started | - |
 | 5. Guru-Tag Parsing & Tool Execution | 0/5 | Not started | - |
 | 6. Session & Memory Management | 0/5 | Not started | - |
 | 7. Build Recovery & Phase Pipeline | 0/5 | Not started | - |
