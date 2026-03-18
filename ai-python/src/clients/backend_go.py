@@ -104,3 +104,132 @@ class BackendGoClient:
         except httpx.HTTPError as exc:
             logger.warning("backend_go_error", method="get_documents", error=str(exc))
             return []
+
+    # ------------------------------------------------------------------
+    # Write / mutation operations
+    # ------------------------------------------------------------------
+
+    async def write_file(
+        self, container_id: str, path: str, content: str, auth_token: str = ""
+    ) -> dict:
+        """PUT /containers/{container_id}/files"""
+        try:
+            resp = await self._client.put(
+                f"{self._base_url}/containers/{container_id}/files",
+                json={"path": path, "content": content},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="write_file", error=str(exc))
+            return {}
+
+    async def rename_file(
+        self,
+        container_id: str,
+        old_path: str,
+        new_path: str,
+        auth_token: str = "",
+    ) -> dict:
+        """PUT /containers/{container_id}/files/rename"""
+        try:
+            resp = await self._client.put(
+                f"{self._base_url}/containers/{container_id}/files/rename",
+                json={"oldPath": old_path, "newPath": new_path},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="rename_file", error=str(exc))
+            return {}
+
+    async def delete_file(
+        self, container_id: str, path: str, auth_token: str = ""
+    ) -> dict:
+        """DELETE /containers/{container_id}/files"""
+        try:
+            resp = await self._client.request(
+                "DELETE",
+                f"{self._base_url}/containers/{container_id}/files",
+                json={"path": path},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="delete_file", error=str(exc))
+            return {}
+
+    async def add_dependency(
+        self,
+        container_id: str,
+        package_name: str,
+        is_dev: bool = False,
+        auth_token: str = "",
+    ) -> dict:
+        """POST /containers/{container_id}/dependencies"""
+        try:
+            resp = await self._client.post(
+                f"{self._base_url}/containers/{container_id}/dependencies",
+                json={"packageName": package_name, "isDev": is_dev},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="add_dependency", error=str(exc))
+            return {}
+
+    async def exec_command(
+        self,
+        container_id: str,
+        command: str,
+        scope: str = "backend",
+        auth_token: str = "",
+    ) -> dict:
+        """POST /containers/{container_id}/exec"""
+        try:
+            resp = await self._client.post(
+                f"{self._base_url}/containers/{container_id}/exec",
+                json={"command": command, "scope": scope},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="exec_command", error=str(exc))
+            return {}
+
+    async def start_backend(
+        self, container_id: str, auth_token: str = ""
+    ) -> dict:
+        """POST /containers/{container_id}/backend/start"""
+        try:
+            resp = await self._client.post(
+                f"{self._base_url}/containers/{container_id}/backend/start",
+                json={},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="start_backend", error=str(exc))
+            return {}
+
+    async def stop_backend(
+        self, container_id: str, auth_token: str = ""
+    ) -> dict:
+        """POST /containers/{container_id}/backend/stop"""
+        try:
+            resp = await self._client.post(
+                f"{self._base_url}/containers/{container_id}/backend/stop",
+                json={},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="stop_backend", error=str(exc))
+            return {}
