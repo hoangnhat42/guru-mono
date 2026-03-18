@@ -46,7 +46,7 @@
 
 ### Infrastructure
 
-- [ ] **INFR-01**: AI service runs as Docker container alongside frontend and backend-go via docker-compose
+- [x] **INFR-01**: AI service runs as Docker container alongside frontend and backend-go via docker-compose
 - [x] **INFR-02**: AI service uses FastAPI with async/await throughout
 - [x] **INFR-03**: AI service uses Pydantic v2 for request/response validation
 - [x] **INFR-04**: AI service includes health check endpoint for container orchestration
@@ -111,7 +111,7 @@
 | KNOW-01 | Phase 9 | Pending |
 | KNOW-02 | Phase 9 | Pending |
 | KNOW-03 | Phase 9 | Pending |
-| INFR-01 | Phase 1 | Pending |
+| INFR-01 | Phase 1 | Complete |
 | INFR-02 | Phase 1 | Complete |
 | INFR-03 | Phase 1 | Complete |
 | INFR-04 | Phase 1 | Complete |

@@ -12,7 +12,7 @@ This roadmap delivers the ai-python service in 9 phases, progressing from bare i
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Project Scaffold & Infrastructure** - FastAPI skeleton, Docker integration, Pydantic models, health check, structured logging
+- [x] **Phase 1: Project Scaffold & Infrastructure** - FastAPI skeleton, Docker integration, Pydantic models, health check, structured logging (completed 2026-03-18)
 - [ ] **Phase 2: LLM Client & Streaming** - OpenRouter httpx client with token-by-token SSE streaming and status events
 - [ ] **Phase 3: SSE Contract & API Gateway** - HTTP API and WebSocket endpoints matching exact Go SSE event contract
 - [ ] **Phase 4: Context & Prompt Engine** - System prompt assembly with file tree, project contents, context cache, keyword-triggered loading
@@ -191,7 +191,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Project Scaffold & Infrastructure | 0/2 | Planned | - |
+| 1. Project Scaffold & Infrastructure | 2/2 | Complete   | 2026-03-18 |
 | 2. LLM Client & Streaming | 0/5 | Not started | - |
 | 3. SSE Contract & API Gateway | 0/5 | Not started | - |
 | 4. Context & Prompt Engine | 0/5 | Not started | - |
