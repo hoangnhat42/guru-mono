@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: "Completed quick task 260319-8uy: Switch npm to bun for local dev and docs"
-last_updated: "2026-03-18T23:29:43.618Z"
-last_activity: "2026-03-19 - Completed quick task 260319-89r: Fix all Next.js contamination + align instructions with templates"
+stopped_at: "Completed quick task 260319-9ay: Fix deploy.sh Docker build error (backend-go)"
+last_updated: "2026-03-18T23:46:06Z"
+last_activity: "2026-03-19 - Completed quick task 260319-9ay: Fix deploy.sh Docker build error (backend-go)"
 progress:
   total_phases: 0
   completed_phases: 0
@@ -172,6 +172,7 @@ None yet.
 | 260319-8i5 | Remove frontend dead code and rename to frontend-react | 2026-03-19 | 8794336 | Needs Review | [260319-8i5-ki-m-tra-to-n-b-frontend-xem-c-deadcode-](./quick/260319-8i5-ki-m-tra-to-n-b-frontend-xem-c-deadcode-/) |
 | 260319-89r | Fix all Next.js contamination + align instructions with templates | 2026-03-19 | 8e5a1ad | Verified | [260319-89r-fix-all-next-js-contamination-in-instruc](./quick/260319-89r-fix-all-next-js-contamination-in-instruc/) |
 | 260319-8uy | Switch npm to bun for local and production | 2026-03-19 | 41255c8 | Verified | [260319-8uy-s-a-npm-th-nh-bun-d-ng-bun-cho-local-v-p](./quick/260319-8uy-s-a-npm-th-nh-bun-d-ng-bun-cho-local-v-p/) |
+| 260319-9ay | Fix deploy.sh Docker build error (backend-go) | 2026-03-19 | 7f09eea | Verified | [260319-9ay-fix-deploy-sh-docker-build-error-backend](./quick/260319-9ay-fix-deploy-sh-docker-build-error-backend/) |
 
 ## Session Continuity
 
