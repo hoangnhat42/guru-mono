@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 09 Plan 03 complete
-last_updated: "2026-03-18T12:11:03.951Z"
+stopped_at: Completed 09-04-PLAN.md
+last_updated: "2026-03-18T12:14:47.561Z"
 last_activity: 2026-03-18 -- Completed 09-02 Knowledge Store Foundation
 progress:
   total_phases: 9
-  completed_phases: 8
+  completed_phases: 9
   total_plans: 24
-  completed_plans: 23
-  percent: 92
+  completed_plans: 24
+  percent: 100
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-18)
 
 **Core value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development -- all streamed in real-time.
-**Current focus:** Phase 9: Sandbox & Knowledge Base
+**Current focus:** Phase 9: Sandbox & Knowledge Base (Complete)
 
 ## Current Position
 
 Phase: 9 of 9 (Sandbox & Knowledge Base)
-Plan: 2 of 4 in current phase
-Status: In Progress
-Last activity: 2026-03-18 -- Completed 09-02 Knowledge Store Foundation
+Plan: 4 of 4 in current phase
+Status: Complete
+Last activity: 2026-03-18 -- Completed 09-04 Agent Memory Persistence
 
-Progress: [█████████░] 92%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -72,6 +72,7 @@ Progress: [█████████░] 92%
 | Phase 08 P02 | 6min | 2 tasks | 12 files |
 | Phase 09 P01 | 3min | 2 tasks | 5 files |
 | Phase 09 P02 | 4min | 2 tasks | 7 files |
+| Phase 09 P04 | 2min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -139,6 +140,8 @@ Recent decisions affecting current work:
 - [Phase 09]: 60s TTL cache for keyword triggers with invalidation on write
 - [Phase 09]: Text chunking splits on paragraph then sentence boundaries with 200-char overlap
 - [Phase 09]: Stdlib dataclasses for knowledge types (consistent with memory/types.py pattern)
+- [Phase 09]: Category validation as frozenset check before DB call (fast-fail pattern)
+- [Phase 09]: Memory injected before examples/context in prompt assembly order
 
 ### Pending Todos
 
@@ -152,6 +155,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T12:11:03.947Z
-Stopped at: Phase 09 Plan 03 complete
-Resume file: .planning/phases/09-sandbox-knowledge-base/09-03-SUMMARY.md
+Last session: 2026-03-18T12:14:47.558Z
+Stopped at: Completed 09-04-PLAN.md
+Resume file: None
