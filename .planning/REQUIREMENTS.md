@@ -1,7 +1,7 @@
 # Requirements: GURU AI Service (ai-python)
 
 **Defined:** 2026-03-18
-**Core Value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development — all streamed in real-time.
+**Core Value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development -- all streamed in real-time.
 
 ## v1 Requirements
 
@@ -35,7 +35,7 @@
 
 - [ ] **AGNT-01**: AI service processes phase pipeline tags (`guru-plan`, `guru-phase-complete`, `guru-phase-start`) for multi-phase development
 - [ ] **AGNT-02**: AI service manages chat sessions in-memory with LRU eviction (max 15 concurrent) and DB persistence
-- [ ] **AGNT-03**: AI service orchestrates multi-agent pipeline (PM → Architect → Engineer) for structured code generation
+- [ ] **AGNT-03**: AI service orchestrates multi-agent pipeline (PM -> Architect -> Engineer) for structured code generation
 - [ ] **AGNT-04**: AI service provides extensible plugin/tool system for agent capabilities (filesystem, git, MCP)
 
 ### Knowledge & Memory
@@ -76,10 +76,10 @@
 | Feature | Reason |
 |---------|--------|
 | Direct frontend communication | ai-python talks only to backend-go; backend-go proxies to frontend |
-| Container management | Stays in backend-go — ai-python calls backend-go APIs for all container ops |
+| Container management | Stays in backend-go -- ai-python calls backend-go APIs for all container ops |
 | Authentication/authorization | Handled by backend-go; ai-python trusts internal requests |
 | Local model inference | OpenRouter handles all LLM access; no local GPU infra |
-| Full event sourcing with replay | Over-engineering — OpenHands moved away from this pattern |
+| Full event sourcing with replay | Over-engineering -- OpenHands moved away from this pattern |
 | Generic agent framework (LangChain/CrewAI) | GURU has domain-specific patterns; custom code is cleaner |
 | Direct filesystem access to containers | Security risk; all file ops go through backend-go APIs |
 
@@ -87,41 +87,41 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| STRM-01 | — | Pending |
-| STRM-02 | — | Pending |
-| STRM-03 | — | Pending |
-| STRM-04 | — | Pending |
-| STRM-05 | — | Pending |
-| LLM-01 | — | Pending |
-| LLM-02 | — | Pending |
-| LLM-03 | — | Pending |
-| LLM-04 | — | Pending |
-| LLM-05 | — | Pending |
-| LLM-06 | — | Pending |
-| TOOL-01 | — | Pending |
-| TOOL-02 | — | Pending |
-| TOOL-03 | — | Pending |
-| TOOL-04 | — | Pending |
-| TOOL-05 | — | Pending |
-| TOOL-06 | — | Pending |
-| AGNT-01 | — | Pending |
-| AGNT-02 | — | Pending |
-| AGNT-03 | — | Pending |
-| AGNT-04 | — | Pending |
-| KNOW-01 | — | Pending |
-| KNOW-02 | — | Pending |
-| KNOW-03 | — | Pending |
-| INFR-01 | — | Pending |
-| INFR-02 | — | Pending |
-| INFR-03 | — | Pending |
-| INFR-04 | — | Pending |
-| INFR-05 | — | Pending |
+| STRM-01 | Phase 2 | Pending |
+| STRM-02 | Phase 2 | Pending |
+| STRM-03 | Phase 3 | Pending |
+| STRM-04 | Phase 3 | Pending |
+| STRM-05 | Phase 3 | Pending |
+| LLM-01 | Phase 4 | Pending |
+| LLM-02 | Phase 4 | Pending |
+| LLM-03 | Phase 6 | Pending |
+| LLM-04 | Phase 8 | Pending |
+| LLM-05 | Phase 2 | Pending |
+| LLM-06 | Phase 4 | Pending |
+| TOOL-01 | Phase 5 | Pending |
+| TOOL-02 | Phase 5 | Pending |
+| TOOL-03 | Phase 7 | Pending |
+| TOOL-04 | Phase 5 | Pending |
+| TOOL-05 | Phase 9 | Pending |
+| TOOL-06 | Phase 5 | Pending |
+| AGNT-01 | Phase 7 | Pending |
+| AGNT-02 | Phase 6 | Pending |
+| AGNT-03 | Phase 8 | Pending |
+| AGNT-04 | Phase 8 | Pending |
+| KNOW-01 | Phase 9 | Pending |
+| KNOW-02 | Phase 9 | Pending |
+| KNOW-03 | Phase 9 | Pending |
+| INFR-01 | Phase 1 | Pending |
+| INFR-02 | Phase 1 | Pending |
+| INFR-03 | Phase 1 | Pending |
+| INFR-04 | Phase 1 | Pending |
+| INFR-05 | Phase 1 | Pending |
 
 **Coverage:**
 - v1 requirements: 29 total
-- Mapped to phases: 0
-- Unmapped: 29 ⚠️
+- Mapped to phases: 29
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-03-18*
-*Last updated: 2026-03-18 after initial definition*
+*Last updated: 2026-03-18 after roadmap creation*
