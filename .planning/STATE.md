@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: "Completed quick task 260319-70g: Fix project creation to only create not auto-generate"
-last_updated: "2026-03-18T22:07:44.611Z"
+stopped_at: "Completed quick task 260319-7aw: Fix 404 on preview after project creation"
+last_updated: "2026-03-18T22:20:40.297Z"
 last_activity: "2026-03-18 - Completed quick task 260318-uv5: Selftest PROD with demo account"
 progress:
   total_phases: 0
@@ -162,9 +162,10 @@ None yet.
 | 260318-uv5 | Selftest PROD with demo account - create todo app via AI-Python proxy | 2026-03-18 | - | Verified | [260318-uv5-selftest-prod-with-demo-account-create-t](./quick/260318-uv5-selftest-prod-with-demo-account-create-t/) |
 | 260318-vr3 | Fix document knowledge retrieval - AI-Python client response format mismatch | 2026-03-18 | 2886acb | Verified | [260318-vr3-fix-document-knowledge-retrieval-ai-pyth](./quick/260318-vr3-fix-document-knowledge-retrieval-ai-pyth/) |
 | 260319-70g | Fix project creation to only create, not auto-generate | 2026-03-19 | 08f9c14 | Verified | [260319-70g-fix-project-creation-to-only-create-not-](./quick/260319-70g-fix-project-creation-to-only-create-not-/) |
+| 260319-7aw | Fix 404 on preview after project creation | 2026-03-19 | c5bb34e | Verified | [260319-7aw-investigate-404-on-preview-after-project](./quick/260319-7aw-investigate-404-on-preview-after-project/) |
 
 ## Session Continuity
 
-Last session: 2026-03-18T22:07:44.608Z
-Stopped at: Completed quick task 260319-70g: Fix project creation to only create not auto-generate
+Last session: 2026-03-18T22:20:40.294Z
+Stopped at: Completed quick task 260319-7aw: Fix 404 on preview after project creation
 Resume file: None
