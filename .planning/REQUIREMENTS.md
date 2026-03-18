@@ -7,8 +7,8 @@
 
 ### Streaming & Communication
 
-- [ ] **STRM-01**: AI service streams LLM responses token-by-token via SSE to backend-go
-- [ ] **STRM-02**: AI service emits status events during processing ("analyzing", "planning", "generating_frontend", "building", "fixing_errors", "ready")
+- [x] **STRM-01**: AI service streams LLM responses token-by-token via SSE to backend-go
+- [x] **STRM-02**: AI service emits status events during processing ("analyzing", "planning", "generating_frontend", "building", "fixing_errors", "ready")
 - [ ] **STRM-03**: AI service exposes HTTP API for backend-go to forward chat requests
 - [ ] **STRM-04**: AI service supports WebSocket for bidirectional real-time updates
 - [ ] **STRM-05**: SSE event contract matches existing Go implementation exactly (frontend zero changes)
@@ -19,7 +19,7 @@
 - [ ] **LLM-02**: AI service caches context with 30-second TTL and invalidates on file changes
 - [ ] **LLM-03**: AI service condenses old conversation messages via summarization instead of hard-truncating
 - [ ] **LLM-04**: AI service routes different agent roles to different LLM models via OpenRouter
-- [ ] **LLM-05**: AI service calls OpenRouter API via httpx with automatic retry on rate limits and connection errors
+- [x] **LLM-05**: AI service calls OpenRouter API via httpx with automatic retry on rate limits and connection errors
 - [ ] **LLM-06**: AI service loads keyword-triggered instruction files to enrich context
 
 ### Tool Execution
@@ -87,8 +87,8 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| STRM-01 | Phase 2 | Pending |
-| STRM-02 | Phase 2 | Pending |
+| STRM-01 | Phase 2 | Complete |
+| STRM-02 | Phase 2 | Complete |
 | STRM-03 | Phase 3 | Pending |
 | STRM-04 | Phase 3 | Pending |
 | STRM-05 | Phase 3 | Pending |
@@ -96,7 +96,7 @@
 | LLM-02 | Phase 4 | Pending |
 | LLM-03 | Phase 6 | Pending |
 | LLM-04 | Phase 8 | Pending |
-| LLM-05 | Phase 2 | Pending |
+| LLM-05 | Phase 2 | Complete |
 | LLM-06 | Phase 4 | Pending |
 | TOOL-01 | Phase 5 | Pending |
 | TOOL-02 | Phase 5 | Pending |

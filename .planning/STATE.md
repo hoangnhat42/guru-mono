@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: completed
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-03-18T04:53:54.255Z"
-last_activity: 2026-03-18 -- Completed 01-02 AI Python containerization
+status: in_progress
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-03-18T05:09:02Z"
+last_activity: 2026-03-18 -- Completed 02-01 Models, Config & Event Bus
 progress:
   total_phases: 9
   completed_phases: 1
-  total_plans: 2
-  completed_plans: 2
-  percent: 100
+  total_plans: 5
+  completed_plans: 3
+  percent: 60
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-18)
 
 **Core value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development -- all streamed in real-time.
-**Current focus:** Phase 1: Project Scaffold & Infrastructure
+**Current focus:** Phase 2: LLM Client & Streaming
 
 ## Current Position
 
-Phase: 1 of 9 (Project Scaffold & Infrastructure) -- COMPLETE
-Plan: 2 of 2 in current phase
-Status: Phase 1 Complete
-Last activity: 2026-03-18 -- Completed 01-02 AI Python containerization
+Phase: 2 of 9 (LLM Client & Streaming)
+Plan: 1 of 3 in current phase
+Status: In Progress
+Last activity: 2026-03-18 -- Completed 02-01 Models, Config & Event Bus
 
-Progress: [██████████] 100%
+Progress: [██████░░░░] 60%
 
 ## Performance Metrics
 
@@ -52,6 +52,7 @@ Progress: [██████████] 100%
 *Updated after each plan completion*
 | Phase 01 P01 | 2min | 2 tasks | 11 files |
 | Phase 01 P02 | 2min | 2 tasks | 4 files |
+| Phase 02 P01 | 2min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -65,6 +66,8 @@ Recent decisions affecting current work:
 - [Phase 01]: Added foreign_pre_chain to structlog ProcessorFormatter for stdlib logger support
 - [Phase 01]: Healthcheck in docker-compose.yml only, not Dockerfile (avoids override confusion)
 - [Phase 01]: Port 8100:8000 for ai-python; BACKEND_GO_URL uses container_name guru-ai-be
+- [Phase 02]: httpx moved from dev to main deps (runtime requirement for LLM client)
+- [Phase 02]: EventBus uses asyncio.Queue with None sentinel for clean stream termination
 
 ### Pending Todos
 
@@ -78,6 +81,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T04:52:07Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-03-18T05:09:02Z
+Stopped at: Completed 02-01-PLAN.md
 Resume file: None
