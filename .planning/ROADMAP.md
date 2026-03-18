@@ -65,14 +65,11 @@ Plans:
   2. WebSocket endpoint accepts bidirectional real-time updates between backend-go and ai-python
   3. SSE event types and JSON field names match the Go implementation exactly (user, assistant, status, exec_output, phase_update, done, error)
   4. Frontend receives identical SSE payloads whether backend-go routes to Go LLM service or ai-python
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 03-01: TBD
-- [ ] 03-02: TBD
-- [ ] 03-03: TBD
-- [ ] 03-04: TBD
-- [ ] 03-05: TBD
+- [ ] 03-01-PLAN.md — SSE event contract models, typed event bus, [DONE] signal, and contract tests
+- [ ] 03-02-PLAN.md — WebSocket endpoint, header middleware, and integration tests
 
 ### Phase 4: Context & Prompt Engine
 **Goal**: AI responses are context-aware, incorporating project file tree, file contents, backend status, and keyword-triggered instructions
@@ -191,7 +188,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 |-------|----------------|--------|-----------|
 | 1. Project Scaffold & Infrastructure | 2/2 | Complete   | 2026-03-18 |
 | 2. LLM Client & Streaming | 3/3 | Complete   | 2026-03-18 |
-| 3. SSE Contract & API Gateway | 0/5 | Not started | - |
+| 3. SSE Contract & API Gateway | 0/2 | Not started | - |
 | 4. Context & Prompt Engine | 0/5 | Not started | - |
 | 5. Guru-Tag Parsing & Tool Execution | 0/5 | Not started | - |
 | 6. Session & Memory Management | 0/5 | Not started | - |
