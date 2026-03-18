@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "postgresql://guru:guru@guru-ai-db:5432/guru_db"
 
+    # Per-agent model overrides (empty = use openrouter_model)
+    pm_model: str = ""
+    architect_model: str = ""
+    engineer_model: str = ""
+
     # Session memory
     condensation_model: str = "openai/gpt-4o-mini"
     max_sessions: int = 15

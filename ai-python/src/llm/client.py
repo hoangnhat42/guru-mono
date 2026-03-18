@@ -51,13 +51,19 @@ class OpenRouterClient:
     # ------------------------------------------------------------------
 
     async def stream_chat(
-        self, messages: list[dict[str, str]]
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
     ) -> AsyncIterator[str]:
         """Stream token chunks from OpenRouter.
 
         Yields plain-text token strings. Retries automatically on rate-limit
         (429), connection errors, and read timeouts -- up to 3 attempts with
         exponential backoff.
+
+        Optional *model* and *temperature* override the client defaults for
+        this single request (used by multi-agent routing).
         """
         async for attempt in AsyncRetrying(
             stop=stop_after_attempt(3),
@@ -71,7 +77,7 @@ class OpenRouterClient:
             reraise=True,
         ):
             with attempt:
-                async for token in self._do_stream(messages):
+                async for token in self._do_stream(messages, model=model, temperature=temperature):
                     yield token
 
     # ------------------------------------------------------------------
@@ -79,7 +85,10 @@ class OpenRouterClient:
     # ------------------------------------------------------------------
 
     async def _do_stream(
-        self, messages: list[dict[str, str]]
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        temperature: float | None = None,
     ) -> AsyncIterator[str]:
         url = f"{self._base_url}/chat/completions"
         headers = {
@@ -88,10 +97,10 @@ class OpenRouterClient:
             "Accept": "text/event-stream",
         }
         body = {
-            "model": self._model,
+            "model": model or self._model,
             "messages": messages,
             "stream": True,
-            "temperature": self._temperature,
+            "temperature": temperature if temperature is not None else self._temperature,
         }
 
         async with self._client.stream("POST", url, headers=headers, json=body) as response:
