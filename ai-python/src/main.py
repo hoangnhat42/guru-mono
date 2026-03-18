@@ -21,6 +21,7 @@ from src.recovery.build_checker import BuildRecoveryService
 from src.tools.executor import ToolExecutor
 from src.tools.plugins.exec import ExecPlugin
 from src.tools.plugins.filesystem import FilesystemPlugin
+from src.tools.plugins.sandbox import SandboxPlugin
 from src.tools.registry import ToolRegistry
 
 logger = structlog.get_logger()
@@ -64,6 +65,7 @@ async def lifespan(app: FastAPI):
     tool_registry = ToolRegistry()
     tool_registry.register(FilesystemPlugin(tool_executor))
     tool_registry.register(ExecPlugin(tool_executor))
+    tool_registry.register(SandboxPlugin(settings))
 
     # Build agent configs and orchestrator
     agent_configs = build_agent_configs(settings)
