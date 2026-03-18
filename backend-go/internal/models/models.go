@@ -71,21 +71,6 @@ type MessageAttachment struct {
 	CreatedAt   time.Time `json:"createdAt"   db:"created_at"`
 }
 
-// ModelConfiguration represents a row in the model_configurations table.
-type ModelConfiguration struct {
-	ID            string          `json:"id"            db:"id"`
-	ProjectID     *string         `json:"projectId"     db:"project_id"`
-	ChatSessionID *string         `json:"chatSessionId" db:"chat_session_id"`
-	Provider      string          `json:"provider"      db:"provider"`
-	ModelName     string          `json:"modelName"     db:"model_name"`
-	BaseURL       *string         `json:"baseUrl"       db:"base_url"`
-	Temperature   *float64        `json:"temperature"   db:"temperature"`
-	MaxTokens     *int            `json:"maxTokens"     db:"max_tokens"`
-	ExtraParams   json.RawMessage `json:"extraParams"   db:"extra_params"`
-	CreatedAt     time.Time       `json:"createdAt"     db:"created_at"`
-	UpdatedAt     time.Time       `json:"updatedAt"     db:"updated_at"`
-}
-
 // Artifact represents a row in the artifacts table.
 type Artifact struct {
 	ID            string          `json:"id"            db:"id"`

@@ -83,9 +83,8 @@ func CreateProjectWithSession(ctx context.Context, pool *pgxpool.Pool, projectID
 	return &p, nil
 }
 
-// FindProjectByContainerID looks up a non-deleted project by its container ID
-// and owning user.
-func FindProjectByContainerID(ctx context.Context, pool *pgxpool.Pool, containerID, userID string) (*models.Project, error) {
+// GetProject looks up a non-deleted project by its container ID and owning user.
+func GetProject(ctx context.Context, pool *pgxpool.Pool, containerID, userID string) (*models.Project, error) {
 	query := fmt.Sprintf(`
 		SELECT %s FROM projects
 		WHERE container_id = $1 AND user_id = $2 AND deleted_at IS NULL`, projectColumns)
@@ -95,11 +94,6 @@ func FindProjectByContainerID(ctx context.Context, pool *pgxpool.Pool, container
 		return nil, fmt.Errorf("find project by container id: %w", err)
 	}
 	return p, nil
-}
-
-// GetProject is an alias for FindProjectByContainerID.
-func GetProject(ctx context.Context, pool *pgxpool.Pool, containerID, userID string) (*models.Project, error) {
-	return FindProjectByContainerID(ctx, pool, containerID, userID)
 }
 
 // FindAllProjects returns all active, non-deleted projects for a user, ordered
