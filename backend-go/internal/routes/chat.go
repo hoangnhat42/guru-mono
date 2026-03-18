@@ -84,8 +84,18 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 
 	flusher := c.Writer
 
+	clientGone := c.Request.Context().Done()
+
 	for {
 		select {
+		case <-clientGone:
+			// Client disconnected — drain the channel so the goroutine doesn't leak.
+			go func() {
+				for range ch {
+				}
+			}()
+			return
+
 		case <-keepaliveTicker.C:
 			// SSE comment line, ignored by compliant clients.
 			fmt.Fprintf(flusher, ": keepalive\n\n")

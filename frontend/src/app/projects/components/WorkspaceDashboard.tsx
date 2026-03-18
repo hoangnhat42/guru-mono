@@ -45,6 +45,7 @@ import { ChatMessage } from "../../create/components/ChatMessage";
 import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
 import { EditProjectModal } from "./EditProjectModal";
+import { ConsolePanel } from "./ConsolePanel";
 
 
 const categoryIcons: Record<string, LucideIcon> = {
@@ -127,6 +128,11 @@ export const WorkspaceDashboard = ({
   const [backendStatus, setBackendStatus] = useState<"offline" | "starting" | "running">("offline");
   const [frontendStatus, setFrontendStatus] = useState<"offline" | "starting" | "running">("offline");
   const [dbStatus, setDbStatus] = useState<"offline" | "connected">("offline");
+  // Console panel state
+  const [consoleLogs, setConsoleLogs] = useState<Array<{type: string; message: string; timestamp: string}>>([]);
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  // Workspace mode state
+  const [workspaceMode, setWorkspaceMode] = useState<"generation" | "workspace">("generation");
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -136,6 +142,7 @@ export const WorkspaceDashboard = ({
   const resizeStartWidthRef = useRef<number>(380);
   const isResizingRef = useRef<boolean>(false);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prevMessageCountRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -206,6 +213,18 @@ export const WorkspaceDashboard = ({
     }
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [exportDropdownOpen]);
+
+  // Auto-transition from generation to workspace mode after 3s when ready
+  useEffect(() => {
+    if (generationStatus === "ready" && workspaceMode === "generation") {
+      transitionTimerRef.current = setTimeout(() => {
+        setWorkspaceMode("workspace");
+      }, 3000);
+    }
+    return () => {
+      if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
+    };
+  }, [generationStatus, workspaceMode]);
 
   useEffect(() => {
     if (!containerId) return;
@@ -372,6 +391,19 @@ export const WorkspaceDashboard = ({
                         setGenerationStatus(status);
                         if (data.data?.message) setStatusMessage(data.data.message);
                       }
+                      setConsoleLogs(prev => [...prev, {
+                        type: "info",
+                        message: data.data?.message || status,
+                        timestamp: new Date().toISOString(),
+                      }]);
+                    } else if (data.type === "exec_output") {
+                      const execData = data.data;
+                      setConsoleLogs(prev => [...prev, {
+                        type: execData.success ? "success" : "error",
+                        message: `$ ${execData.command} (${execData.scope})\n${execData.output}`,
+                        timestamp: new Date().toISOString(),
+                      }]);
+                      setConsoleOpen(true);
                     } else if (data.type === "error") {
                       setStreamingMessageId(null);
                       setIsLoading(false);
@@ -445,6 +477,7 @@ export const WorkspaceDashboard = ({
             }
           } else {
             setMessages(response.messages);
+            setWorkspaceMode("workspace"); // Already has messages, go to workspace
           }
         }
       } catch (error) {
@@ -656,6 +689,19 @@ export const WorkspaceDashboard = ({
                 setStatusMessage(data.data.message);
               }
             }
+            setConsoleLogs(prev => [...prev, {
+              type: "info",
+              message: data.data?.message || status,
+              timestamp: new Date().toISOString(),
+            }]);
+          } else if (data.type === "exec_output") {
+            const execData = data.data;
+            setConsoleLogs(prev => [...prev, {
+              type: execData.success ? "success" : "error",
+              message: `$ ${execData.command} (${execData.scope})\n${execData.output}`,
+              timestamp: new Date().toISOString(),
+            }]);
+            setConsoleOpen(true);
           } else if (data.type === "error") {
             setStreamingMessageId(null);
             setIsLoading(false);
@@ -988,7 +1034,7 @@ export const WorkspaceDashboard = ({
 
       <div className="flex flex-col w-full relative z-10">
         {/* Top Navigation Bar */}
-        <div className="h-14 bg-white/70 dark:bg-black/70 backdrop-blur-xl border-b border-neutral-200 dark:border-gray-800/50 flex items-center justify-between px-4 relative">
+        <div className="h-14 bg-white/70 dark:bg-black/70 backdrop-blur-xl border-b border-neutral-200 dark:border-gray-800/50 flex items-center justify-between px-4 relative z-20 overflow-visible">
           <div className="absolute inset-0 bg-linear-to-r from-neutral-900/5 dark:from-gray-700/5 via-transparent to-neutral-900/5 dark:to-gray-700/5" />
 
           <div className="flex items-center gap-3 relative z-10">
@@ -1073,7 +1119,7 @@ export const WorkspaceDashboard = ({
           </div>
 
           <div className="flex items-center gap-2 relative z-10">
-            {viewMode === "preview" && (
+            {workspaceMode === "workspace" && viewMode === "preview" && (
               <button
                 onClick={() => setIsDesktopView(!isDesktopView)}
                 className="p-1.5 text-gray-500 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/5 rounded-md transition-all backdrop-blur-sm"
@@ -1091,28 +1137,30 @@ export const WorkspaceDashboard = ({
               </button>
             )}
 
-            <div className="flex items-center gap-0.5 bg-white/70 dark:bg-gray-800/40 backdrop-blur-md rounded-lg p-0.5 border border-neutral-200 dark:border-gray-700/40">
-              <button
-                onClick={() => setViewMode("preview")}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "preview"
-                  ? "bg-neutral-100/80 text-gray-900 dark:bg-white/10 dark:text-white shadow-sm backdrop-blur-sm"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white/80 dark:hover:bg-white/5"
-                  }`}
-              >
-                <Eye className="w-3.5 h-3.5" />
-                Preview
-              </button>
-              <button
-                onClick={() => setViewMode("editor")}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "editor"
-                  ? "bg-neutral-100/80 text-gray-900 dark:bg-white/10 dark:text-white shadow-sm backdrop-blur-sm"
-                  : "text-gray-600 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white/80 dark:hover:bg-white/5"
-                  }`}
-              >
-                <Code2 className="w-3.5 h-3.5" />
-                Code
-              </button>
-            </div>
+            {workspaceMode === "workspace" && (
+              <div className="flex items-center gap-0.5 bg-white/70 dark:bg-gray-800/40 backdrop-blur-md rounded-lg p-0.5 border border-neutral-200 dark:border-gray-700/40">
+                <button
+                  onClick={() => setViewMode("preview")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "preview"
+                    ? "bg-neutral-100/80 text-gray-900 dark:bg-white/10 dark:text-white shadow-sm backdrop-blur-sm"
+                    : "text-gray-600 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white/80 dark:hover:bg-white/5"
+                    }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  Preview
+                </button>
+                <button
+                  onClick={() => setViewMode("editor")}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "editor"
+                    ? "bg-neutral-100/80 text-gray-900 dark:bg-white/10 dark:text-white shadow-sm backdrop-blur-sm"
+                    : "text-gray-600 hover:text-gray-900 hover:bg-neutral-100/70 dark:text-white/60 dark:hover:text-white/80 dark:hover:bg-white/5"
+                    }`}
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  Code
+                </button>
+              </div>
+            )}
 
             <div className="h-4 w-px bg-gray-700/40 mx-1" />
 
@@ -1183,160 +1231,312 @@ export const WorkspaceDashboard = ({
         </div>
 
         {/* Main Content Area */}
-        <div className="flex min-h-0 flex-1">
-          {sidebarOpen && (
-            <>
-              <div
-                ref={sidebarRef}
-                className="bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative shrink-0"
-                style={{ width: `${sidebarWidth}px` }}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-              >
-                <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
+        {workspaceMode === "generation" ? (
+          /* Generation Mode: 30/70 split, no editor, show progress */
+          <div className="flex min-h-0 flex-1">
+            {/* Chat Panel - 30% */}
+            <div
+              className="w-[30%] min-w-[300px] bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative shrink-0"
+              ref={sidebarRef}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
 
-                {isDragOver && (
-                  <div className="absolute inset-0 bg-blue-500/10 backdrop-blur-sm border-2 border-dashed border-blue-400/60 rounded-lg z-50 flex items-center justify-center">
-                    <div className="text-center p-8">
-                      <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-500/20 rounded-full mb-4">
-                        <Upload className="w-8 h-8 text-blue-400" />
-                      </div>
-                      <div className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                        Drop files here
-                      </div>
-                      <div className="text-sm text-blue-700 dark:text-blue-200">
-                        Images, PDFs, and documents supported
-                      </div>
+              {isDragOver && (
+                <div className="absolute inset-0 bg-blue-500/10 backdrop-blur-sm border-2 border-dashed border-blue-400/60 rounded-lg z-50 flex items-center justify-center">
+                  <div className="text-center p-8">
+                    <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-500/20 rounded-full mb-4">
+                      <Upload className="w-8 h-8 text-blue-400" />
+                    </div>
+                    <div className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                      Drop files here
+                    </div>
+                    <div className="text-sm text-blue-700 dark:text-blue-200">
+                      Images, PDFs, and documents supported
                     </div>
                   </div>
-                )}
-
-                <div className="flex items-center gap-2.5 h-11 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
-                  <Terminal className="w-3.5 h-3.5 text-gray-500 dark:text-white/60" />
-                  <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
                 </div>
+              )}
 
-                {/* Generation Progress Bar */}
-                <GenerationProgressBar />
+              <div className="flex items-center gap-2.5 h-11 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
+                <Terminal className="w-3.5 h-3.5 text-gray-500 dark:text-white/60" />
+                <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
+              </div>
 
-                <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
-                  <div className="space-y-6">
-                    {messages.length === 0 && <WelcomeMessage />}
+              <GenerationProgressBar />
 
-                    {messages.map((message) => (
-                      <ChatMessage
-                        key={message.id}
-                        message={message}
-                        formatMessageContent={() => []}
-                        containerId={containerId}
-                        isStreaming={streamingMessageId === message.id}
-                      />
-                    ))}
-                    {isLoading && !streamingMessageId && (
-                      <div className="flex flex-col items-start">
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <img
-                            className="size-6 rounded"
-                            src="/logo-no-text-light.png"
-                            alt="Guru Avatar"
-                          />
-                          <span className="text-xs font-medium text-[var(--foreground)]">Guru</span>
-                        </div>
-                        <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
-                          <div className="flex items-center gap-2.5">
-                            <span className="relative flex h-2 w-2">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--guru-glow)] opacity-75" />
-                              <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--guru-glow)]" />
-                            </span>
-                            <span className="text-xs text-[var(--muted-foreground)]">
-                              {generationStatus !== "idle"
-                                ? statusConfig[generationStatus].label
-                                : "Thinking..."}
-                            </span>
-                          </div>
+              <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
+                <div className="space-y-6">
+                  {messages.length === 0 && <WelcomeMessage />}
+
+                  {messages.map((message) => (
+                    <ChatMessage
+                      key={message.id}
+                      message={message}
+                      formatMessageContent={() => []}
+                      containerId={containerId}
+                      isStreaming={streamingMessageId === message.id}
+                    />
+                  ))}
+                  {isLoading && !streamingMessageId && (
+                    <div className="flex flex-col items-start">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <img
+                          className="size-6 rounded"
+                          src="/logo-no-text-light.png"
+                          alt="Guru Avatar"
+                        />
+                        <span className="text-xs font-medium text-[var(--foreground)]">Guru</span>
+                      </div>
+                      <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
+                        <div className="flex items-center gap-2.5">
+                          <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--guru-glow)] opacity-75" />
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--guru-glow)]" />
+                          </span>
+                          <span className="text-xs text-[var(--muted-foreground)]">
+                            {generationStatus !== "idle"
+                              ? statusConfig[generationStatus].label
+                              : "Thinking..."}
+                          </span>
                         </div>
                       </div>
+                    </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+              </div>
+
+              <div className="border-t border-neutral-200 dark:border-gray-800/30 relative z-10">
+                <ChatInput
+                  inputValue={inputValue}
+                  setInputValue={setInputValue}
+                  onSendMessage={handleSendMessage}
+                  textareaRef={textareaRef}
+                  onKeyDown={handleTextareaKeyDown}
+                  disabled={isLoading}
+                  pendingFiles={pendingFiles}
+                  onRemovePendingFile={removePendingFile}
+                />
+              </div>
+            </div>
+
+            {/* Preview Panel - 70% */}
+            <div className="flex-1 bg-background relative flex flex-col">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.15)_1px,transparent_0)] bg-size-[32px_32px] opacity-[0.12] dark:opacity-5" />
+              <div className="flex-1 min-h-0">
+                <div className="h-full p-6 relative z-10">
+                  <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20 relative">
+                    <LivePreview containerId={containerId} isDesktopView={true} />
+                    {/* Open Workspace button overlay when ready */}
+                    {generationStatus === "ready" && (
+                      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                        <button
+                          onClick={() => setWorkspaceMode("workspace")}
+                          className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white rounded-xl font-medium shadow-lg shadow-green-500/25 transition-all hover:shadow-xl hover:shadow-green-500/30 hover:-translate-y-0.5"
+                        >
+                          <Code2 className="w-4 h-4" />
+                          Open Workspace
+                        </button>
+                      </div>
                     )}
-                    <div ref={messagesEndRef} />
                   </div>
                 </div>
-
-                <div className="border-t border-neutral-200 dark:border-gray-800/30 relative z-10">
-                  <ChatInput
-                    inputValue={inputValue}
-                    setInputValue={setInputValue}
-                    onSendMessage={handleSendMessage}
-                    textareaRef={textareaRef}
-                    onKeyDown={handleTextareaKeyDown}
-                    disabled={isLoading}
-                    pendingFiles={pendingFiles}
-                    onRemovePendingFile={removePendingFile}
-                  />
-                </div>
               </div>
-
-              <div
-                className={`w-1 hover:bg-blue-500/20 cursor-col-resize shrink-0 relative group transition-colors ${isResizing ? "bg-blue-500/20" : ""}`}
-                onMouseDown={handleResizeStart}
-              >
-                <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 flex items-center justify-center">
-                  <div className="w-1.5 h-10 bg-gray-400 dark:bg-gray-500 rounded-full opacity-60 group-hover:opacity-100 group-active:opacity-100 transition-opacity" />
+              {/* Console Panel */}
+              <ConsolePanel logs={consoleLogs} isOpen={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} onClear={() => setConsoleLogs([])} />
+              {/* Status Bar */}
+              <div className="h-7 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border-t border-neutral-200 dark:border-gray-800/50 flex items-center px-4 gap-4 relative z-10 shrink-0">
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <Globe className="w-3 h-3" />
+                  <span>FE</span>
+                  <StatusDot status={frontendStatus} />
                 </div>
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <Server className="w-3 h-3" />
+                  <span>BE</span>
+                  <StatusDot status={backendStatus} />
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <Database className="w-3 h-3" />
+                  <span>DB</span>
+                  <StatusDot status={dbStatus} />
+                </div>
+                {generationStatus !== "idle" && (
+                  <>
+                    <div className="h-3 w-px bg-gray-300 dark:bg-gray-700" />
+                    <div className={`flex items-center gap-1.5 text-xs ${statusConfig[generationStatus].color}`}>
+                      {generationStatus !== "ready" && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {generationStatus === "ready" && <CheckCircle className="w-3 h-3" />}
+                      <span>{statusConfig[generationStatus].label}</span>
+                    </div>
+                  </>
+                )}
               </div>
-            </>
-          )}
+            </div>
+          </div>
+        ) : (
+          /* Workspace Mode: current layout (resizable sidebar + editor/preview) */
+          <div className="flex min-h-0 flex-1">
+            {sidebarOpen && (
+              <>
+                <div
+                  ref={sidebarRef}
+                  className="bg-white/70 dark:bg-black/60 backdrop-blur-xl border-r border-neutral-200 dark:border-gray-800/50 flex flex-col relative shrink-0"
+                  style={{ width: `${sidebarWidth}px` }}
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                >
+                  <div className="absolute inset-0 bg-linear-to-b from-neutral-900/5 dark:from-gray-700/10 via-transparent to-neutral-900/5 dark:to-gray-700/10" />
 
-          <div className="flex-1 bg-background relative flex flex-col">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.15)_1px,transparent_0)] bg-size-[32px_32px] opacity-[0.12] dark:opacity-5" />
+                  {isDragOver && (
+                    <div className="absolute inset-0 bg-blue-500/10 backdrop-blur-sm border-2 border-dashed border-blue-400/60 rounded-lg z-50 flex items-center justify-center">
+                      <div className="text-center p-8">
+                        <div className="inline-flex items-center justify-center w-16 h-16 bg-blue-500/20 rounded-full mb-4">
+                          <Upload className="w-8 h-8 text-blue-400" />
+                        </div>
+                        <div className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                          Drop files here
+                        </div>
+                        <div className="text-sm text-blue-700 dark:text-blue-200">
+                          Images, PDFs, and documents supported
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-            <div className="flex-1 min-h-0">
-              {viewMode === "preview" ? (
-                <div className="h-full p-6 relative z-10">
-                  <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20">
-                    <LivePreview
-                      containerId={containerId}
-                      isDesktopView={isDesktopView}
+                  <div className="flex items-center gap-2.5 h-11 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
+                    <Terminal className="w-3.5 h-3.5 text-gray-500 dark:text-white/60" />
+                    <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
+                  </div>
+
+                  {/* Generation Progress Bar */}
+                  <GenerationProgressBar />
+
+                  <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
+                    <div className="space-y-6">
+                      {messages.length === 0 && <WelcomeMessage />}
+
+                      {messages.map((message) => (
+                        <ChatMessage
+                          key={message.id}
+                          message={message}
+                          formatMessageContent={() => []}
+                          containerId={containerId}
+                          isStreaming={streamingMessageId === message.id}
+                        />
+                      ))}
+                      {isLoading && !streamingMessageId && (
+                        <div className="flex flex-col items-start">
+                          <div className="flex items-center gap-2 mb-1.5">
+                            <img
+                              className="size-6 rounded"
+                              src="/logo-no-text-light.png"
+                              alt="Guru Avatar"
+                            />
+                            <span className="text-xs font-medium text-[var(--foreground)]">Guru</span>
+                          </div>
+                          <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
+                            <div className="flex items-center gap-2.5">
+                              <span className="relative flex h-2 w-2">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[var(--guru-glow)] opacity-75" />
+                                <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--guru-glow)]" />
+                              </span>
+                              <span className="text-xs text-[var(--muted-foreground)]">
+                                {generationStatus !== "idle"
+                                  ? statusConfig[generationStatus].label
+                                  : "Thinking..."}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      <div ref={messagesEndRef} />
+                    </div>
+                  </div>
+
+                  <div className="border-t border-neutral-200 dark:border-gray-800/30 relative z-10">
+                    <ChatInput
+                      inputValue={inputValue}
+                      setInputValue={setInputValue}
+                      onSendMessage={handleSendMessage}
+                      textareaRef={textareaRef}
+                      onKeyDown={handleTextareaKeyDown}
+                      disabled={isLoading}
+                      pendingFiles={pendingFiles}
+                      onRemovePendingFile={removePendingFile}
                     />
                   </div>
                 </div>
-              ) : (
-                <div className="h-full relative z-10">
-                  <CodeEditor containerId={containerId} />
-                </div>
-              )}
-            </div>
 
-            {/* Status Bar */}
-            <div className="h-7 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border-t border-neutral-200 dark:border-gray-800/50 flex items-center px-4 gap-4 relative z-10 shrink-0">
-              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                <Globe className="w-3 h-3" />
-                <span>FE</span>
-                <StatusDot status={frontendStatus} />
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                <Server className="w-3 h-3" />
-                <span>BE</span>
-                <StatusDot status={backendStatus} />
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                <Database className="w-3 h-3" />
-                <span>DB</span>
-                <StatusDot status={dbStatus} />
-              </div>
-              {generationStatus !== "idle" && (
-                <>
-                  <div className="h-3 w-px bg-gray-300 dark:bg-gray-700" />
-                  <div className={`flex items-center gap-1.5 text-xs ${statusConfig[generationStatus].color}`}>
-                    {generationStatus !== "ready" && <Loader2 className="w-3 h-3 animate-spin" />}
-                    {generationStatus === "ready" && <CheckCircle className="w-3 h-3" />}
-                    <span>{statusConfig[generationStatus].label}</span>
+                <div
+                  className={`w-1 hover:bg-blue-500/20 cursor-col-resize shrink-0 relative group transition-colors ${isResizing ? "bg-blue-500/20" : ""}`}
+                  onMouseDown={handleResizeStart}
+                >
+                  <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 flex items-center justify-center">
+                    <div className="w-1.5 h-10 bg-gray-400 dark:bg-gray-500 rounded-full opacity-60 group-hover:opacity-100 group-active:opacity-100 transition-opacity" />
                   </div>
-                </>
-              )}
+                </div>
+              </>
+            )}
+
+            <div className="flex-1 bg-background relative flex flex-col">
+              <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.15)_1px,transparent_0)] bg-size-[32px_32px] opacity-[0.12] dark:opacity-5" />
+
+              <div className="flex-1 min-h-0">
+                {viewMode === "preview" ? (
+                  <div className="h-full p-6 relative z-10">
+                    <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20">
+                      <LivePreview
+                        containerId={containerId}
+                        isDesktopView={isDesktopView}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-full relative z-10">
+                    <CodeEditor containerId={containerId} />
+                  </div>
+                )}
+              </div>
+
+              {/* Console Panel */}
+              <ConsolePanel logs={consoleLogs} isOpen={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} onClear={() => setConsoleLogs([])} />
+
+              {/* Status Bar */}
+              <div className="h-7 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl border-t border-neutral-200 dark:border-gray-800/50 flex items-center px-4 gap-4 relative z-10 shrink-0">
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <Globe className="w-3 h-3" />
+                  <span>FE</span>
+                  <StatusDot status={frontendStatus} />
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <Server className="w-3 h-3" />
+                  <span>BE</span>
+                  <StatusDot status={backendStatus} />
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  <Database className="w-3 h-3" />
+                  <span>DB</span>
+                  <StatusDot status={dbStatus} />
+                </div>
+                {generationStatus !== "idle" && (
+                  <>
+                    <div className="h-3 w-px bg-gray-300 dark:bg-gray-700" />
+                    <div className={`flex items-center gap-1.5 text-xs ${statusConfig[generationStatus].color}`}>
+                      {generationStatus !== "ready" && <Loader2 className="w-3 h-3 animate-spin" />}
+                      {generationStatus === "ready" && <CheckCircle className="w-3 h-3" />}
+                      <span>{statusConfig[generationStatus].label}</span>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       <EditProjectModal

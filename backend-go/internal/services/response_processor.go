@@ -188,9 +188,9 @@ func normalizeFilePath(path string) string {
 // ExecuteGuruCommands executes a list of parsed guru commands against the
 // container's file system. Returns overall success, any errors encountered,
 // and whether a db-push was triggered.
-func ExecuteGuruCommands(containerID string, commands []GuruCommand) (success bool, errors []string, dbPushTriggered bool) {
+func ExecuteGuruCommands(containerID string, commands []GuruCommand) (success bool, errors []string, dbPushTriggered bool, execResults []ExecResult) {
 	if len(commands) == 0 {
-		return true, nil, false
+		return true, nil, false, nil
 	}
 
 	var errs []string
@@ -231,20 +231,43 @@ func ExecuteGuruCommands(containerID string, commands []GuruCommand) (success bo
 			}
 
 		case "exec":
-			containerName := fmt.Sprintf("guru-be-%s", containerID)
+			shortID := containerID
+			if len(shortID) > 8 {
+				shortID = shortID[:8]
+			}
+			containerName := fmt.Sprintf("guru-be-%s", shortID)
 			workDir := "/workspaces/backend"
 			if cmd.Scope == "frontend" {
-				containerName = fmt.Sprintf("guru-fe-%s", containerID)
+				containerName = fmt.Sprintf("guru-fe-%s", shortID)
 				workDir = "/workspaces"
 			}
+
+			// Ensure the target container is running before exec
+			pm := PM()
+			if cmd.Scope == "backend" {
+				if _, err := pm.EnsureBackendRunning(containerID); err != nil {
+					log.Printf("[response-processor] exec: backend not available for %s: %v", containerID, err)
+				}
+			} else {
+				if _, err := pm.EnsureProcessRunning(containerID); err != nil {
+					log.Printf("[response-processor] exec: frontend not available for %s: %v", containerID, err)
+				}
+			}
+
 			output, exitCode, execErr := DockerExec(containerName, cmd.Command, workDir)
+			result := ExecResult{
+				Command:  cmd.Command,
+				Scope:    cmd.Scope,
+				Output:   output,
+				ExitCode: exitCode,
+				Success:  execErr == nil && exitCode == 0,
+			}
+			execResults = append(execResults, result)
 			if execErr != nil {
 				errs = append(errs, fmt.Sprintf("exec '%s' in %s: %v", cmd.Command, cmd.Scope, execErr))
 				log.Printf("[response-processor] exec failed in %s: %v", containerName, execErr)
 			} else if exitCode != 0 {
 				log.Printf("[response-processor] exec '%s' in %s exited with code %d:\n%s", cmd.Command, containerName, exitCode, output)
-				// Store the exec result for error recovery — don't treat non-zero exit as fatal error
-				// The LLM service will pick up the output for auto-fix
 			} else {
 				log.Printf("[response-processor] exec '%s' in %s succeeded:\n%s", cmd.Command, containerName, output)
 			}
@@ -285,5 +308,5 @@ func ExecuteGuruCommands(containerID string, commands []GuruCommand) (success bo
 		}()
 	}
 
-	return len(errs) == 0, errs, dbPushTriggered
+	return len(errs) == 0, errs, dbPushTriggered, execResults
 }

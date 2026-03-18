@@ -316,6 +316,9 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 	sess := s.GetOrCreateChatSession(containerID)
 	log.Printf("[llm-timing] session loaded: %dms", time.Since(startTime).Milliseconds())
 
+	// Emit analyzing status
+	ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "analyzing", "message": "Analyzing your request..."}}
+
 	// 2. Create and append the user message.
 	userMsg := LLMMessage{
 		ID:          uuid.New().String(),
@@ -394,10 +397,41 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 	// 8. Parse guru tags and execute commands.
 	processed := ParseGuruTags(fullResponse)
 	if processed.HasCommands {
-		success, errs, _ := ExecuteGuruCommands(containerID, processed.Commands)
+		// Determine generation status from commands
+		for _, cmd := range processed.Commands {
+			if cmd.Type == "write" {
+				if strings.HasPrefix(cmd.FilePath, "backend/") {
+					ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "generating_backend", "message": "Writing backend code..."}}
+					break
+				} else {
+					ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "generating_frontend", "message": "Writing frontend code..."}}
+					break
+				}
+			} else if cmd.Type == "db-push" {
+				ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "generating_db", "message": "Setting up database..."}}
+				break
+			} else if cmd.Type == "exec" {
+				ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "building", "message": "Running build commands..."}}
+				break
+			}
+		}
+
+		success, errs, _, execResults := ExecuteGuruCommands(containerID, processed.Commands)
 		if !success {
 			log.Printf("[llm] some commands failed for %s: %v", containerID, errs)
 		}
+
+		// Stream exec output to client
+		for _, er := range execResults {
+			ch <- StreamEvent{Type: "exec_output", Data: map[string]interface{}{
+				"command":  er.Command,
+				"scope":    er.Scope,
+				"output":   er.Output,
+				"exitCode": er.ExitCode,
+				"success":  er.Success,
+			}}
+		}
+
 		// Invalidate context cache since files changed.
 		s.InvalidateContextCache(containerID)
 
@@ -410,6 +444,7 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 			}
 		}
 		if hasBackendFiles {
+			ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "building", "message": "Verifying build..."}}
 			s.attemptBuildRecovery(ch, cfg, containerID, apiMessages, fullResponse, 0)
 		}
 	}
@@ -439,7 +474,8 @@ func (s *LLMService) runStream(ch chan<- StreamEvent, containerID, userMessage s
 	// 10. Persist assistant message to DB.
 	go s.persistMessage(sess.ID, "assistant", cleanedResponse, nil)
 
-	// 11. Send done event.
+	// 11. Send ready + done events.
+	ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "ready", "message": "Application is ready!"}}
 	ch <- StreamEvent{Type: "done", Data: map[string]interface{}{
 		"id":          assistantMsg.ID,
 		"hasCommands": processed.HasCommands,
@@ -465,7 +501,11 @@ func (s *LLMService) attemptBuildRecovery(ch chan<- StreamEvent, cfg *config.Con
 	// Wait briefly for the backend container to be ready.
 	time.Sleep(3 * time.Second)
 
-	backendContainer := fmt.Sprintf("guru-be-%s", containerID)
+	shortID := containerID
+	if len(shortID) > 8 {
+		shortID = shortID[:8]
+	}
+	backendContainer := fmt.Sprintf("guru-be-%s", shortID)
 
 	// Check if backend container is running.
 	running, err := DockerIsRunning(backendContainer)
@@ -516,7 +556,7 @@ func (s *LLMService) attemptBuildRecovery(ch chan<- StreamEvent, cfg *config.Con
 	// Process guru tags from the fix response.
 	fixProcessed := ParseGuruTags(fixResponse)
 	if fixProcessed.HasCommands {
-		success, fixErrs, _ := ExecuteGuruCommands(containerID, fixProcessed.Commands)
+		success, fixErrs, _, _ := ExecuteGuruCommands(containerID, fixProcessed.Commands)
 		if !success {
 			log.Printf("[llm-recovery] fix commands failed for %s: %v", containerID, fixErrs)
 		}
@@ -610,6 +650,7 @@ func (s *LLMService) streamOpenRouter(ch chan<- StreamEvent, cfg *config.Config,
 				if firstChunk {
 					log.Printf("[llm-timing] TTFB (time to first token): %dms", time.Since(streamStart).Milliseconds())
 					firstChunk = false
+					ch <- StreamEvent{Type: "status", Data: map[string]string{"status": "planning", "message": "AI is planning..."}}
 				}
 				fullResponse.WriteString(content)
 				ch <- StreamEvent{

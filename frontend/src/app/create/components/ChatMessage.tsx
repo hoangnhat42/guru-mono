@@ -434,6 +434,7 @@ const parseSpecialTags = (
       let beforeContent = content.slice(currentIndex, start);
       // Clean up any stray closing tags
       beforeContent = beforeContent.replace(/<\/guru-code>/g, "");
+      beforeContent = beforeContent.replace(/<guru-code>/g, "");
       beforeContent = beforeContent.replace(/<\/guru-write>/g, "");
       if (beforeContent.trim()) {
         components.push(
@@ -461,6 +462,7 @@ const parseSpecialTags = (
 
     // Clean up closing tags
     remainingContent = remainingContent.replace(/<\/guru-code>/g, "");
+    remainingContent = remainingContent.replace(/<guru-code>/g, "");
     remainingContent = remainingContent.replace(/<\/guru-write>/g, "");
 
     // Detect partial/streaming guru-write tag (incomplete - still being streamed)
@@ -1105,9 +1107,11 @@ const StreamingContent = ({ content }: { content: string }) => {
  *  Filters out very short meaningless fragments (e.g. single "{" or "}") that appear
  *  during early streaming. */
 const StreamingProse = ({ text }: { text: string }) => {
-  // Clean up stray closing tags
+  // Clean up stray guru tags (both opening and closing)
   let clean = text
     .replace(/<\/guru-\w+>/g, "")
+    .replace(/<guru-code>/g, "")
+    .replace(/<guru-thinking>[\s\S]*?(<\/guru-thinking>|$)/g, "")
     .replace(/<\/console-logs>/g, "")
     .trim();
 
