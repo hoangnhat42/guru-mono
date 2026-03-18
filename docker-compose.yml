@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:15-alpine
+    image: pgvector/pgvector:pg15
     container_name: guru-ai-db
     restart: always
     ports:
@@ -46,9 +46,7 @@ services:
       - INTERNAL_APP_HOST=host.docker.internal
       - DATABASE_URL=postgresql://guru:guru@guru-ai-db:5432/guru_db
       - JWT_SECRET=${JWT_SECRET:-guru-production-jwt-secret-change-me}
-      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
-      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
-      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-minimax/minimax-m2.5}
+      - AI_PYTHON_URL=http://guru-ai-py:8000
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - PROCESS_APPS_VOLUME=guru-ai_guru_process_apps
       - BUN_CACHE_VOLUME=guru-ai_guru_bun_cache
@@ -76,6 +74,9 @@ services:
       - JSON_LOGS=true
       - BACKEND_GO_URL=http://guru-ai-be:9933
       - DATABASE_URL=postgresql://guru:guru@guru-ai-db:5432/guru_db
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-minimax/minimax-m2.5}
       - DEBUG=false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]

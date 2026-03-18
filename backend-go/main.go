@@ -53,10 +53,9 @@ func main() {
 	pm := services.PM()
 	pm.RecoverProcesses()
 
-	// 6. Create LLM service.
-	llmSvc := services.NewLLMService()
-	defer llmSvc.Stop()
-	routes.SetLLMService(llmSvc)
+	// 6. Configure AI-Python proxy URL for chat handlers.
+	routes.SetAIPythonURL(cfg.AIPythonURL)
+	log.Printf("[startup] AI-Python URL: %s", cfg.AIPythonURL)
 
 	// 7. Create Gin engine.
 	if !cfg.IsDebug {
@@ -125,7 +124,6 @@ func main() {
 	}
 
 	pm.Shutdown()
-	llmSvc.Stop()
 	db.Close()
 
 	log.Println("[shutdown] Cleanup complete. Exiting.")

@@ -3,7 +3,6 @@ package config
 import (
 	"log"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -31,11 +30,8 @@ type Config struct {
 	LogLevel    string
 	IsDebug     bool
 
-	// LLM
-	OpenRouterAPIKey  string
-	OpenRouterBaseURL string
-	OpenRouterModel   string
-	AITemperature     float64
+	// AI-Python service
+	AIPythonURL string
 
 	// Docker/Process
 	SandboxImage      string
@@ -60,11 +56,6 @@ func Load() *Config {
 		}
 	}
 
-	apiKey := envString("OPENROUTER_API_KEY", "")
-	if apiKey == "" {
-		log.Println("[config] WARNING: OPENROUTER_API_KEY is not set. LLM features will not work.")
-	}
-
 	return &Config{
 		Port:        envString("PORT", "9933"),
 		DatabaseURL: envString("DATABASE_URL", "postgresql://guru:guru@localhost:5433/guru_db"),
@@ -73,10 +64,7 @@ func Load() *Config {
 		LogLevel:    logLevel,
 		IsDebug:     isDebug,
 
-		OpenRouterAPIKey:  apiKey,
-		OpenRouterBaseURL: envString("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
-		OpenRouterModel:   envString("OPENROUTER_MODEL", "minimax/minimax-m2.5"),
-		AITemperature:     envFloat64("AI_TEMPERATURE", 1.0),
+		AIPythonURL: envString("AI_PYTHON_URL", "http://guru-ai-py:8000"),
 
 		SandboxImage:      envString("SANDBOX_IMAGE", "guru-sandbox:latest"),
 		ProcessAppsVolume: envString("PROCESS_APPS_VOLUME", "guru-ai_guru_process_apps"),
@@ -93,22 +81,6 @@ func envString(key, defaultVal string) string {
 		return val
 	}
 	return defaultVal
-}
-
-// envFloat64 parses an environment variable as float64, returning the default on
-// missing or invalid values.
-func envFloat64(key string, defaultVal float64) float64 {
-	val := os.Getenv(key)
-	if val == "" {
-		return defaultVal
-	}
-	val = strings.TrimSpace(val)
-	f, err := strconv.ParseFloat(val, 64)
-	if err != nil {
-		log.Printf("[config] WARNING: invalid float for %s=%q, using default %.2f", key, val, defaultVal)
-		return defaultVal
-	}
-	return f
 }
 
 // envBool parses an environment variable as a boolean. Truthy values are
