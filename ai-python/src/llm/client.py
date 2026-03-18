@@ -52,7 +52,7 @@ class OpenRouterClient:
 
     async def stream_chat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict],
         model: str | None = None,
         temperature: float | None = None,
     ) -> AsyncIterator[str]:
@@ -86,7 +86,7 @@ class OpenRouterClient:
 
     async def _do_stream(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict],
         model: str | None = None,
         temperature: float | None = None,
     ) -> AsyncIterator[str]:

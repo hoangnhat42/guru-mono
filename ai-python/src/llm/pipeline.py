@@ -85,6 +85,21 @@ async def run_chat_pipeline(
                 {"role": "user", "content": request.message},
             ]
 
+        # Inject image attachments as vision content blocks
+        if request.attachments:
+            content_blocks: list[dict] = [{"type": "text", "text": request.message}]
+            for att in request.attachments:
+                if att.type == "image":
+                    content_blocks.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{att.mime_type};base64,{att.data}"},
+                    })
+            # Replace last user message content with multimodal blocks
+            for i in range(len(messages) - 1, -1, -1):
+                if messages[i]["role"] == "user":
+                    messages[i]["content"] = content_blocks
+                    break
+
         # 4. Stream from OpenRouter
         full_response_parts: list[str] = []
         first_token = True
