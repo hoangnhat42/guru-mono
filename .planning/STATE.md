@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-7mc: Move instructions/ from backend-go to ai-python
+Last activity: 2026-03-19 - Completed quick task 260319-7ry: Remove unused local template directories
 
 Progress: [██████████] 100%
 
