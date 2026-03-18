@@ -714,7 +714,6 @@ package main
 - `recharts` — charts and graphs
 - `lucide-react` — icons
 - `sonner` — toast notifications
-- `next-themes` — dark/light theme
 - `date-fns` + `react-day-picker` — date handling
 - `xlsx` — Excel export
 - `cmdk` — command palette
