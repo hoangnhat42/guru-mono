@@ -27,11 +27,7 @@ export const ProjectPromptInterface = () => {
         duration: 2000,
       });
 
-      navigate(
-        `/projects/${containerId}?prompt=${encodeURIComponent(
-          promptInput.trim()
-        )}`
-      );
+      navigate(`/projects/${containerId}`);
     } catch (error) {
       console.error("Failed to create project from prompt:", error);
       toast.error("Failed to create project. Please try again.");
