@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-8uy: Switch npm to bun for local and production
+Last activity: 2026-03-19 - Completed quick task 260319-9ay: Fix deploy.sh Docker build error - backend Dockerfile COPY instructions not found
 
 Progress: [██████████] 100%
 
