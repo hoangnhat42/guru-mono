@@ -26,14 +26,14 @@
 
 - [x] **TOOL-01**: AI service parses guru-tags from LLM responses (`guru-write`, `guru-exec`, `guru-rename`, `guru-delete`, `guru-add-dependency`, `guru-db-push`)
 - [x] **TOOL-02**: AI service executes parsed guru-tag commands via backend-go API (file write, command exec, etc.)
-- [ ] **TOOL-03**: AI service detects build/compile failures and retries with error context (max 2 retries)
+- [x] **TOOL-03**: AI service detects build/compile failures and retries with error context (max 2 retries)
 - [x] **TOOL-04**: AI service executes multiple independent guru-write commands in parallel
 - [ ] **TOOL-05**: AI service runs code in Docker sandbox for safe isolated execution
 - [x] **TOOL-06**: AI service processes `load_examples` tool calls to fetch and inject example code
 
 ### Agent & Pipeline
 
-- [ ] **AGNT-01**: AI service processes phase pipeline tags (`guru-plan`, `guru-phase-complete`, `guru-phase-start`) for multi-phase development
+- [x] **AGNT-01**: AI service processes phase pipeline tags (`guru-plan`, `guru-phase-complete`, `guru-phase-start`) for multi-phase development
 - [x] **AGNT-02**: AI service manages chat sessions in-memory with LRU eviction (max 15 concurrent) and DB persistence
 - [ ] **AGNT-03**: AI service orchestrates multi-agent pipeline (PM -> Architect -> Engineer) for structured code generation
 - [ ] **AGNT-04**: AI service provides extensible plugin/tool system for agent capabilities (filesystem, git, MCP)
@@ -100,11 +100,11 @@
 | LLM-06 | Phase 4 | Complete |
 | TOOL-01 | Phase 5 | Complete |
 | TOOL-02 | Phase 5 | Complete |
-| TOOL-03 | Phase 7 | Pending |
+| TOOL-03 | Phase 7 | Complete |
 | TOOL-04 | Phase 5 | Complete |
 | TOOL-05 | Phase 9 | Pending |
 | TOOL-06 | Phase 5 | Complete |
-| AGNT-01 | Phase 7 | Pending |
+| AGNT-01 | Phase 7 | Complete |
 | AGNT-02 | Phase 6 | Complete |
 | AGNT-03 | Phase 8 | Pending |
 | AGNT-04 | Phase 8 | Pending |
