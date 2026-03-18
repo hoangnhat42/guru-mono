@@ -34,14 +34,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. All request/response payloads validated by Pydantic v2 models (invalid payloads return 422)
   4. Application logs are structured JSON output visible in docker-compose logs
   5. All route handlers use async/await (no blocking calls in the event loop)
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 01-01: TBD
-- [ ] 01-02: TBD
-- [ ] 01-03: TBD
-- [ ] 01-04: TBD
-- [ ] 01-05: TBD
+- [ ] 01-01-PLAN.md — FastAPI app with config, logging, health endpoint, Pydantic models, and test suite
+- [ ] 01-02-PLAN.md — Dockerfile, docker-compose integration, and deploy.sh update
 
 ### Phase 2: LLM Client & Streaming
 **Goal**: The service can call OpenRouter and stream LLM tokens back as SSE events with processing status updates
@@ -194,7 +191,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Project Scaffold & Infrastructure | 0/5 | Not started | - |
+| 1. Project Scaffold & Infrastructure | 0/2 | Planned | - |
 | 2. LLM Client & Streaming | 0/5 | Not started | - |
 | 3. SSE Contract & API Gateway | 0/5 | Not started | - |
 | 4. Context & Prompt Engine | 0/5 | Not started | - |
