@@ -15,12 +15,12 @@
 
 ### LLM & Prompt Engine
 
-- [ ] **LLM-01**: AI service builds context-aware system prompts with file tree, project contents, backend status, and phase context
+- [x] **LLM-01**: AI service builds context-aware system prompts with file tree, project contents, backend status, and phase context
 - [ ] **LLM-02**: AI service caches context with 30-second TTL and invalidates on file changes
 - [ ] **LLM-03**: AI service condenses old conversation messages via summarization instead of hard-truncating
 - [ ] **LLM-04**: AI service routes different agent roles to different LLM models via OpenRouter
 - [x] **LLM-05**: AI service calls OpenRouter API via httpx with automatic retry on rate limits and connection errors
-- [ ] **LLM-06**: AI service loads keyword-triggered instruction files to enrich context
+- [x] **LLM-06**: AI service loads keyword-triggered instruction files to enrich context
 
 ### Tool Execution
 
@@ -92,12 +92,12 @@
 | STRM-03 | Phase 3 | Complete |
 | STRM-04 | Phase 3 | Complete |
 | STRM-05 | Phase 3 | Complete |
-| LLM-01 | Phase 4 | Pending |
+| LLM-01 | Phase 4 | Complete |
 | LLM-02 | Phase 4 | Pending |
 | LLM-03 | Phase 6 | Pending |
 | LLM-04 | Phase 8 | Pending |
 | LLM-05 | Phase 2 | Complete |
-| LLM-06 | Phase 4 | Pending |
+| LLM-06 | Phase 4 | Complete |
 | TOOL-01 | Phase 5 | Pending |
 | TOOL-02 | Phase 5 | Pending |
 | TOOL-03 | Phase 7 | Pending |
