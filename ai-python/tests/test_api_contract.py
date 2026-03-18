@@ -42,10 +42,19 @@ def mock_llm():
 
 
 @pytest.fixture
-def contract_app(mock_llm):
-    """App with mocked LLM client for contract testing."""
+def mock_context_builder():
+    """Mock ContextBuilder that returns a simple system prompt."""
+    cb = MagicMock()
+    cb.build_system_prompt = AsyncMock(return_value="You are a helpful assistant.")
+    return cb
+
+
+@pytest.fixture
+def contract_app(mock_llm, mock_context_builder):
+    """App with mocked LLM client and context builder for contract testing."""
     application = create_app()
     application.state.llm_client = mock_llm
+    application.state.context_builder = mock_context_builder
     return application
 
 

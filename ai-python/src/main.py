@@ -1,11 +1,15 @@
 from contextlib import asynccontextmanager
 
+import httpx
 import structlog
 from fastapi import FastAPI
 
+from src.clients.backend_go import BackendGoClient
 from src.config import get_settings
 from src.llm.client import OpenRouterClient
 from src.logging import setup_logging
+from src.prompts.context_builder import ContextBuilder
+from src.prompts.instruction_loader import InstructionLoader
 
 logger = structlog.get_logger()
 
@@ -27,9 +31,32 @@ async def lifespan(app: FastAPI):
     app.state.llm_client = llm_client
     logger.info("llm_client_created", model=settings.openrouter_model)
 
+    # Create backend-go HTTP client (separate from LLM client)
+    backend_http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
+    backend_client = BackendGoClient(backend_http, settings.backend_go_url)
+
+    # Load instructions from mounted volume
+    instruction_loader = InstructionLoader(settings.instructions_path)
+
+    # Create context builder
+    context_builder = ContextBuilder(backend_client, instruction_loader)
+
+    app.state.backend_http = backend_http
+    app.state.context_builder = context_builder
+    logger.info(
+        "context_builder_ready",
+        backend_go_url=settings.backend_go_url,
+        instructions_path=settings.instructions_path,
+        core_loaded=bool(instruction_loader.load_core_instructions()),
+        examples=len(instruction_loader._examples),
+        context=len(instruction_loader._context),
+    )
+
     yield
 
-    # Shutdown: close httpx client
+    # Shutdown: close httpx clients
+    await backend_http.aclose()
+    logger.info("backend_http_client_closed")
     await llm_client.close()
     logger.info("llm_client_closed")
 

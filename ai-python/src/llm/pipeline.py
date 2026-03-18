@@ -8,6 +8,7 @@ from src.api.models import ChatRequest
 from src.events.bus import ConversationEventBus
 from src.events.types import AssistantEventData, DoneEventData, StatusEventData, UserEventData
 from src.llm.client import OpenRouterClient
+from src.prompts.context_builder import ContextBuilder
 
 logger = structlog.get_logger()
 
@@ -16,10 +17,12 @@ async def run_chat_pipeline(
     request: ChatRequest,
     bus: ConversationEventBus,
     client: OpenRouterClient,
+    context_builder: ContextBuilder,
+    auth_token: str = "",
 ) -> None:
-    """Phase 2 minimal pipeline: prompt -> stream -> done.
+    """Chat pipeline: prompt -> context build -> stream -> done.
 
-    No context building (Phase 4), no tool execution (Phase 5).
+    Uses ContextBuilder for project-aware system prompts.
     """
     try:
         # 1. Status: analyzing
@@ -33,9 +36,15 @@ async def run_chat_pipeline(
             attachments=[a.model_dump(by_alias=True) for a in request.attachments],
         ))
 
-        # 3. Build simple messages (Phase 4 adds context building)
+        # 3. Build context-aware system prompt
+        system_prompt = await context_builder.build_system_prompt(
+            container_id=request.container_id,
+            user_message=request.message,
+            auth_token=auth_token,
+        )
+
         messages = [
-            {"role": "system", "content": "You are a helpful AI assistant."},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": request.message},
         ]
 

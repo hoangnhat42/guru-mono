@@ -25,11 +25,16 @@ async def health_check() -> HealthResponse:
 @router.post("/api/chat/stream")
 async def chat_stream(request: Request, body: ChatRequest):
     llm_client = request.app.state.llm_client
+    context_builder = request.app.state.context_builder
+
+    # Forward auth token for backend-go calls
+    auth_header = request.headers.get("authorization", "")
+    auth_token = auth_header.removeprefix("Bearer ").strip() if auth_header else ""
 
     async def event_generator():
         bus = ConversationEventBus()
         task = asyncio.create_task(
-            run_chat_pipeline(body, bus, llm_client)
+            run_chat_pipeline(body, bus, llm_client, context_builder, auth_token)
         )
 
         disconnected = False

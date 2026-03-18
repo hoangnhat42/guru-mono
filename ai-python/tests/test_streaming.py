@@ -57,11 +57,20 @@ def mock_llm_client():
 
 
 @pytest.fixture
-def app_with_mock_llm(mock_llm_client):
-    """Create a FastAPI app with a mocked LLM client on app.state."""
+def mock_context_builder():
+    """Create a mock ContextBuilder that returns a simple system prompt."""
+    cb = MagicMock()
+    cb.build_system_prompt = AsyncMock(return_value="You are a helpful assistant.")
+    return cb
+
+
+@pytest.fixture
+def app_with_mock_llm(mock_llm_client, mock_context_builder):
+    """Create a FastAPI app with mocked LLM client and context builder on app.state."""
     from src.main import create_app
     application = create_app()
     application.state.llm_client = mock_llm_client
+    application.state.context_builder = mock_context_builder
     return application
 
 
