@@ -158,3 +158,57 @@ async def test_no_auth_header_when_empty(backend_client):
     )
     await backend_client.get_file_tree(CONTAINER, auth_token="")
     assert "authorization" not in route.calls[0].request.headers
+
+
+# ------------------------------------------------------------------
+# create_phases
+# ------------------------------------------------------------------
+
+
+@respx.mock
+async def test_create_phases_success(backend_client):
+    phases_input = [
+        {"key": "ba", "label": "Business Analysis", "autoAdvance": True},
+        {"key": "testing", "label": "Testing", "autoAdvance": False},
+    ]
+    phases_response = {"data": phases_input}
+    route = respx.post(f"{BASE_URL}/containers/{CONTAINER}/phases").mock(
+        return_value=httpx.Response(200, json=phases_response)
+    )
+    result = await backend_client.create_phases(CONTAINER, phases_input, auth_token="tok")
+    assert result == phases_response
+    assert route.calls[0].request.headers["authorization"] == "Bearer tok"
+
+
+@respx.mock
+async def test_create_phases_error(backend_client):
+    respx.post(f"{BASE_URL}/containers/{CONTAINER}/phases").mock(
+        return_value=httpx.Response(500, json={"error": "internal"})
+    )
+    result = await backend_client.create_phases(CONTAINER, [{"key": "ba"}])
+    assert result == {}
+
+
+# ------------------------------------------------------------------
+# complete_phase
+# ------------------------------------------------------------------
+
+
+@respx.mock
+async def test_complete_phase_success(backend_client):
+    resp_data = {"data": {"key": "backend", "status": "completed"}}
+    route = respx.patch(f"{BASE_URL}/containers/{CONTAINER}/phases/backend").mock(
+        return_value=httpx.Response(200, json=resp_data)
+    )
+    result = await backend_client.complete_phase(CONTAINER, "backend", summary="Done", auth_token="tok")
+    assert result == resp_data
+    assert route.calls[0].request.headers["authorization"] == "Bearer tok"
+
+
+@respx.mock
+async def test_complete_phase_error(backend_client):
+    respx.patch(f"{BASE_URL}/containers/{CONTAINER}/phases/backend").mock(
+        return_value=httpx.Response(500, json={"error": "internal"})
+    )
+    result = await backend_client.complete_phase(CONTAINER, "backend", summary="Done")
+    assert result == {}
