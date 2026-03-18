@@ -48,11 +48,33 @@ async def lifespan(app: FastAPI):
     backend_http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
     backend_client = BackendGoClient(backend_http, settings.backend_go_url)
 
-    # Load instructions from mounted volume
-    instruction_loader = InstructionLoader(settings.instructions_path)
+    # Create DB pool (needed before knowledge store and session manager)
+    db_pool = await create_pool(settings.database_url)
+    app.state.db_pool = db_pool
 
-    # Create context builder
-    context_builder = ContextBuilder(backend_client, instruction_loader)
+    # Create embedding client and knowledge store
+    from src.knowledge.embedding import EmbeddingClient
+    from src.knowledge.store import KnowledgeStore
+
+    embedding_client = EmbeddingClient(
+        api_key=settings.embedding_api_key or settings.openrouter_api_key,
+        base_url=settings.embedding_base_url,
+    )
+    knowledge_store = KnowledgeStore(db_pool, embedding_client)
+    await knowledge_store.ensure_tables()
+    app.state.knowledge_store = knowledge_store
+    app.state.embedding_client = embedding_client
+    logger.info("knowledge_store_ready")
+
+    # Load instructions from mounted volume (with DB-backed triggers)
+    instruction_loader = InstructionLoader(
+        settings.instructions_path, knowledge_store=knowledge_store
+    )
+
+    # Create context builder (with RAG knowledge injection)
+    context_builder = ContextBuilder(
+        backend_client, instruction_loader, knowledge_store=knowledge_store
+    )
 
     # Create tool executor
     tool_executor = ToolExecutor(backend_client)
@@ -100,10 +122,6 @@ async def lifespan(app: FastAPI):
         context=len(instruction_loader._context),
     )
 
-    # Create DB pool
-    db_pool = await create_pool(settings.database_url)
-    app.state.db_pool = db_pool
-
     # Create session manager
     store = MessageStore(db_pool)
     session_manager = SessionManager(store, max_sessions=settings.max_sessions)
@@ -123,6 +141,8 @@ async def lifespan(app: FastAPI):
     # Shutdown: await pending session persists before closing
     await session_manager.shutdown()
     logger.info("session_manager_shutdown")
+    await embedding_client.close()
+    logger.info("embedding_client_closed")
     await close_pool(db_pool)
 
     # Shutdown: close httpx clients
