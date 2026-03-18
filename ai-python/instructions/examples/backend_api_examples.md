@@ -5,8 +5,8 @@
 2. `os.Getenv("PORT")` is injected by platform — never hardcode port
 3. `os.Getenv("DATABASE_URL")` is injected by platform — never hardcode
 4. `os.Getenv("DATABASE_SCHEMA")` provides the schema name — use it in ensureSchema()
-5. Response format: `gin.H{"success": true, "data": result}` or `gin.H{"success": false, "error": "message"}`
-6. All routes prefixed with `/api/v1/`
+5. Response format: lists use `gin.H{"items": items}`, single items return struct directly, errors use `gin.H{"error": "message"}`
+6. All routes prefixed with `/api/`
 7. Go backend deps are auto-managed by `go mod tidy` — no need for `<guru-add-dependency>`
 
 ---
@@ -31,7 +31,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -119,11 +118,11 @@ func main() {
 
 	// Health check
 	r.GET("/api/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"success": true, "status": "ok"})
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
 	// Routes
-	api := r.Group("/api/v1")
+	api := r.Group("/api")
 	{
 		api.GET("/items", listItems)
 		api.GET("/items/:id", getItem)
@@ -136,11 +135,11 @@ func main() {
 	if port == "" {
 		port = "3001"
 	}
-	log.Printf("Server running at http://localhost:%s/api/v1", port)
+	log.Printf("Server running at http://localhost:%s/api", port)
 	r.Run(":" + port)
 }
 
-// GET /api/v1/items
+// GET /api/items
 func listItems(c *gin.Context) {
 	schema := os.Getenv("DATABASE_SCHEMA")
 	if schema == "" {
@@ -151,7 +150,7 @@ func listItems(c *gin.Context) {
 		fmt.Sprintf(`SELECT id, name, description, created_at, updated_at FROM %s.items ORDER BY created_at DESC`, schema))
 	if err != nil {
 		log.Printf("Error listing items: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 		return
 	}
 	defer rows.Close()
@@ -161,16 +160,16 @@ func listItems(c *gin.Context) {
 		var item Item
 		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			log.Printf("Error scanning item: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 			return
 		}
 		items = append(items, item)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": items})
+	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
-// GET /api/v1/items/:id
+// GET /api/items/:id
 func getItem(c *gin.Context) {
 	id := c.Param("id")
 	schema := os.Getenv("DATABASE_SCHEMA")
@@ -183,18 +182,18 @@ func getItem(c *gin.Context) {
 		fmt.Sprintf(`SELECT id, name, description, created_at, updated_at FROM %s.items WHERE id = $1`, schema), id).
 		Scan(&item.ID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": item})
+	c.JSON(http.StatusOK, item)
 }
 
-// POST /api/v1/items
+// POST /api/items
 func createItem(c *gin.Context) {
 	var req CreateItemRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -205,25 +204,25 @@ func createItem(c *gin.Context) {
 
 	var item Item
 	err := pool.QueryRow(c.Request.Context(),
-		fmt.Sprintf(`INSERT INTO %s.items (id, name, description) VALUES ($1, $2, $3)
+		fmt.Sprintf(`INSERT INTO %s.items (name, description) VALUES ($1, $2)
 		RETURNING id, name, description, created_at, updated_at`, schema),
-		uuid.New().String(), req.Name, req.Description).
+		req.Name, req.Description).
 		Scan(&item.ID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		log.Printf("Error creating item: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"success": true, "data": item})
+	c.JSON(http.StatusCreated, item)
 }
 
-// PATCH /api/v1/items/:id
+// PATCH /api/items/:id
 func updateItem(c *gin.Context) {
 	id := c.Param("id")
 	var req UpdateItemRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -243,14 +242,14 @@ func updateItem(c *gin.Context) {
 		req.Name, req.Description, id).
 		Scan(&item.ID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": item})
+	c.JSON(http.StatusOK, item)
 }
 
-// DELETE /api/v1/items/:id
+// DELETE /api/items/:id
 func deleteItem(c *gin.Context) {
 	id := c.Param("id")
 	schema := os.Getenv("DATABASE_SCHEMA")
@@ -261,11 +260,11 @@ func deleteItem(c *gin.Context) {
 	result, err := pool.Exec(c.Request.Context(),
 		fmt.Sprintf(`DELETE FROM %s.items WHERE id = $1`, schema), id)
 	if err != nil || result.RowsAffected() == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Item deleted"})
+	c.JSON(http.StatusOK, gin.H{"message": "Item deleted"})
 }
 </guru-write>
 </guru-code>
@@ -292,7 +291,7 @@ type CreateItemRequest struct {
 func createItem(c *gin.Context) {
 	var req CreateItemRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	// req is now validated, proceed with logic...

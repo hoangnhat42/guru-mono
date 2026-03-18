@@ -112,4 +112,4 @@ func ensureSchema() {
 3. Use `pgxpool` for database connections (already set up in template)
 4. Database schema is auto-isolated per project — no need to worry about conflicts
 5. Hot reload via Air is automatic — just save files and the server rebuilds
-6. Keep all code in `main.go` for simple projects, use `internal/` packages for complex ones
+6. Keep ALL code in `main.go` — never create subdirectories or multiple Go files

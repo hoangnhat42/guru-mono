@@ -125,7 +125,7 @@ func main() {
 
 	// Health check
 	r.GET("/api/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"success": true, "status": "ok"})
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
 	port := os.Getenv("PORT")
@@ -167,7 +167,7 @@ func listItems(c *gin.Context) {
 	}
 	if err != nil {
 		log.Printf("Error listing items: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 		return
 	}
 	defer rows.Close()
@@ -178,13 +178,13 @@ func listItems(c *gin.Context) {
 		if err := rows.Scan(&item.ID, &item.UserID, &item.Name, &item.Description,
 			&item.Price, &item.Quantity, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			log.Printf("Error scanning item: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 			return
 		}
 		items = append(items, item)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": items})
+	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
 // GET — QueryRow returns a single row
@@ -199,11 +199,11 @@ func getItem(c *gin.Context) {
 		Scan(&item.ID, &item.UserID, &item.Name, &item.Description,
 			&item.Price, &item.Quantity, &item.Status, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": item})
+	c.JSON(http.StatusOK, item)
 }
 
 // CREATE — INSERT with RETURNING
@@ -216,7 +216,7 @@ func createItem(c *gin.Context) {
 		Quantity    int      `json:"quantity"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -231,11 +231,11 @@ func createItem(c *gin.Context) {
 			&item.Price, &item.Quantity, &item.Status, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		log.Printf("Error creating item: %v", err)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"success": true, "data": item})
+	c.JSON(http.StatusCreated, item)
 }
 
 // UPDATE — UPDATE with COALESCE and RETURNING
@@ -249,7 +249,7 @@ func updateItem(c *gin.Context) {
 		Status      *string  `json:"status"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -269,11 +269,11 @@ func updateItem(c *gin.Context) {
 		Scan(&item.ID, &item.UserID, &item.Name, &item.Description,
 			&item.Price, &item.Quantity, &item.Status, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": item})
+	c.JSON(http.StatusOK, item)
 }
 
 // DELETE — Exec returns RowsAffected
@@ -284,11 +284,11 @@ func deleteItem(c *gin.Context) {
 	result, err := pool.Exec(c.Request.Context(),
 		fmt.Sprintf(`DELETE FROM %s.items WHERE id = $1`, schema), id)
 	if err != nil || result.RowsAffected() == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Item deleted"})
+	c.JSON(http.StatusOK, gin.H{"message": "Item deleted"})
 }
 ```
 
@@ -378,7 +378,7 @@ func getItemWithTags(c *gin.Context) {
 		FROM %s.items WHERE id = $1`, schema), id).
 		Scan(&item.ID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"success": false, "error": "Item not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Item not found"})
 		return
 	}
 
@@ -387,7 +387,7 @@ func getItemWithTags(c *gin.Context) {
 		INNER JOIN %s.item_tags it ON it.tag_id = t.id
 		WHERE it.item_id = $1`, schema, schema), id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "Internal server error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Internal server error"})
 		return
 	}
 	defer rows.Close()
@@ -405,7 +405,7 @@ func getItemWithTags(c *gin.Context) {
 		tags = append(tags, tag)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"item": item, "tags": tags}})
+	c.JSON(http.StatusOK, gin.H{"item": item, "tags": tags})
 }
 ```
 
