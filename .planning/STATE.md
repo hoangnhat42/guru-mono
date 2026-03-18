@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-03-18T08:01:14.384Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-03-18T08:01:32.823Z"
 last_activity: 2026-03-18 -- Completed 05-02 ToolExecutor with parallel writes and backend restart
 progress:
   total_phases: 9
@@ -95,6 +95,9 @@ Recent decisions affecting current work:
 - [Phase 04]: asyncio.gather with return_exceptions=True allows partial data on individual fetch failures
 - [Phase 05]: Used stdlib dataclasses (not Pydantic) for GuruCommand/ProcessedResponse since internal-only
 - [Phase 05]: Regex patterns ported exactly from Go response_processor.go with re.DOTALL for (?s) flag
+- [Phase 05]: httpx request('DELETE', ..., json=...) for DELETE with JSON body (httpx.delete doesn't support json param)
+- [Phase 05]: Backend-scope add-dependency uses exec_command('go get ...') instead of add_dependency endpoint
+- [Phase 05]: db-push triggers backend stop+start cycle (same as _restart_backend)
 
 ### Pending Todos
 
@@ -108,6 +111,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T08:01:14.382Z
-Stopped at: Completed 05-01-PLAN.md
+Last session: 2026-03-18T08:01:32.821Z
+Stopped at: Completed 05-02-PLAN.md
 Resume file: None
