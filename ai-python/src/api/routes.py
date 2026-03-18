@@ -30,6 +30,8 @@ async def chat_stream(request: Request, body: ChatRequest):
     instruction_loader = request.app.state.instruction_loader
     session_manager = request.app.state.session_manager
     condenser = request.app.state.condenser
+    build_recovery = request.app.state.build_recovery
+    phase_manager = request.app.state.phase_manager
 
     # Forward auth token for backend-go calls
     auth_header = request.headers.get("authorization", "")
@@ -40,7 +42,9 @@ async def chat_stream(request: Request, body: ChatRequest):
         task = asyncio.create_task(
             run_chat_pipeline(
                 body, bus, llm_client, context_builder, tool_executor, instruction_loader,
-                session_manager=session_manager, condenser=condenser, auth_token=auth_token,
+                session_manager=session_manager, condenser=condenser,
+                build_recovery=build_recovery, phase_manager=phase_manager,
+                auth_token=auth_token,
             )
         )
 

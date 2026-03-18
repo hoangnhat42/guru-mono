@@ -12,8 +12,10 @@ from src.logging import setup_logging
 from src.memory.condenser import Condenser
 from src.memory.session import SessionManager
 from src.memory.store import MessageStore
+from src.pipeline.phase_manager import PhaseManager
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
+from src.recovery.build_checker import BuildRecoveryService
 from src.tools.executor import ToolExecutor
 
 logger = structlog.get_logger()
@@ -49,11 +51,18 @@ async def lifespan(app: FastAPI):
     # Create tool executor
     tool_executor = ToolExecutor(backend_client)
 
+    # Create build recovery and phase manager
+    build_recovery = BuildRecoveryService(backend_client, tool_executor)
+    phase_manager = PhaseManager(backend_client)
+
     app.state.backend_http = backend_http
     app.state.context_builder = context_builder
     app.state.tool_executor = tool_executor
     app.state.instruction_loader = instruction_loader
+    app.state.build_recovery = build_recovery
+    app.state.phase_manager = phase_manager
     logger.info("tool_executor_ready")
+    logger.info("build_recovery_and_phase_manager_ready")
     logger.info(
         "context_builder_ready",
         backend_go_url=settings.backend_go_url,

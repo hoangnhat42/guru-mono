@@ -120,6 +120,8 @@ def app_with_mock_llm(
     application.state.instruction_loader = mock_instruction_loader
     application.state.session_manager = mock_session_manager
     application.state.condenser = mock_condenser
+    application.state.build_recovery = MagicMock()
+    application.state.phase_manager = MagicMock()
     return application
 
 

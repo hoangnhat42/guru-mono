@@ -290,3 +290,121 @@ async def test_pipeline_status_events(
     assert "building" in status_messages
     # Should end with "ready"
     assert status_messages[-1] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_pipeline_with_phase_plan(
+    chat_request, mock_client, mock_context_builder, mock_tool_executor, mock_instruction_loader
+):
+    """Pipeline with phase_plan triggers phase_manager.create_phases."""
+    from src.llm.pipeline import run_chat_pipeline
+    from src.tools.models import PhasePlanEntry, ProcessedResponse
+
+    mock_client.stream_chat = make_stream("Here is the plan")
+
+    mock_phase_manager = AsyncMock()
+    plan_entries = [PhasePlanEntry(key="setup", label="Setup", auto_advance=True)]
+
+    fake_processed = ProcessedResponse(
+        cleaned_content="Here is the plan",
+        has_phase_plan=True,
+        phase_plan=plan_entries,
+    )
+
+    bus = ConversationEventBus()
+
+    import asyncio
+    events_task = asyncio.create_task(collect_events(bus))
+
+    with patch("src.llm.pipeline.parse_guru_tags", return_value=fake_processed):
+        await run_chat_pipeline(
+            chat_request, bus, mock_client, mock_context_builder,
+            mock_tool_executor, mock_instruction_loader,
+            phase_manager=mock_phase_manager, auth_token="tok",
+        )
+
+    await events_task
+
+    mock_phase_manager.create_phases.assert_called_once_with(
+        bus, "test-container", plan_entries, "tok",
+    )
+
+
+@pytest.mark.asyncio
+async def test_pipeline_with_backend_writes_triggers_recovery(
+    chat_request, mock_client, mock_context_builder, mock_tool_executor, mock_instruction_loader
+):
+    """Pipeline triggers build_recovery.attempt_recovery when backend/ writes exist."""
+    from src.llm.pipeline import run_chat_pipeline
+    from src.tools.models import GuruCommand, ProcessedResponse
+
+    response_text = '<guru-write file_path="backend/main.go">package main</guru-write>'
+    mock_client.stream_chat = make_stream(response_text)
+
+    mock_build_recovery = AsyncMock()
+
+    fake_processed = ProcessedResponse(
+        cleaned_content="",
+        commands=[GuruCommand(type="write", file_path="backend/main.go", content="package main")],
+        has_commands=True,
+    )
+
+    mock_tool_executor.execute_commands = AsyncMock(return_value=[
+        ExecResult(command="write backend/main.go", scope="backend", output="ok", exit_code=0, success=True)
+    ])
+
+    bus = ConversationEventBus()
+
+    import asyncio
+    events_task = asyncio.create_task(collect_events(bus))
+
+    with patch("src.llm.pipeline.parse_guru_tags", return_value=fake_processed):
+        await run_chat_pipeline(
+            chat_request, bus, mock_client, mock_context_builder,
+            mock_tool_executor, mock_instruction_loader,
+            build_recovery=mock_build_recovery, auth_token="tok",
+        )
+
+    await events_task
+
+    mock_build_recovery.attempt_recovery.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_pipeline_no_backend_writes_skips_recovery(
+    chat_request, mock_client, mock_context_builder, mock_tool_executor, mock_instruction_loader
+):
+    """Pipeline does NOT trigger build_recovery when only frontend/ writes exist."""
+    from src.llm.pipeline import run_chat_pipeline
+    from src.tools.models import GuruCommand, ProcessedResponse
+
+    response_text = '<guru-write file_path="frontend/app.tsx">code</guru-write>'
+    mock_client.stream_chat = make_stream(response_text)
+
+    mock_build_recovery = AsyncMock()
+
+    fake_processed = ProcessedResponse(
+        cleaned_content="",
+        commands=[GuruCommand(type="write", file_path="frontend/app.tsx", content="code")],
+        has_commands=True,
+    )
+
+    mock_tool_executor.execute_commands = AsyncMock(return_value=[
+        ExecResult(command="write frontend/app.tsx", scope="frontend", output="ok", exit_code=0, success=True)
+    ])
+
+    bus = ConversationEventBus()
+
+    import asyncio
+    events_task = asyncio.create_task(collect_events(bus))
+
+    with patch("src.llm.pipeline.parse_guru_tags", return_value=fake_processed):
+        await run_chat_pipeline(
+            chat_request, bus, mock_client, mock_context_builder,
+            mock_tool_executor, mock_instruction_loader,
+            build_recovery=mock_build_recovery, auth_token="tok",
+        )
+
+    await events_task
+
+    mock_build_recovery.attempt_recovery.assert_not_called()

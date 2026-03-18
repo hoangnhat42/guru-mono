@@ -12,8 +12,10 @@ from src.events.types import AssistantEventData, DoneEventData, ExecOutputEventD
 from src.llm.client import OpenRouterClient
 from src.memory.condenser import Condenser
 from src.memory.session import SessionManager
+from src.pipeline.phase_manager import PhaseManager
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
+from src.recovery.build_checker import BuildRecoveryService
 from src.tools.executor import ToolExecutor
 from src.tools.parser import parse_guru_tags, parse_load_examples
 
@@ -29,6 +31,8 @@ async def run_chat_pipeline(
     instruction_loader: InstructionLoader,
     session_manager: SessionManager | None = None,
     condenser: Condenser | None = None,
+    build_recovery: BuildRecoveryService | None = None,
+    phase_manager: PhaseManager | None = None,
     auth_token: str = "",
 ) -> None:
     """Chat pipeline: prompt -> context build -> stream -> tool calls -> guru-tags -> execute -> done.
@@ -147,6 +151,30 @@ async def run_chat_pipeline(
 
             # Invalidate context cache (files changed)
             context_builder.invalidate(request.container_id)
+
+        # 7a. Handle phase plan creation
+        if phase_manager is not None and processed.has_phase_plan:
+            await phase_manager.create_phases(bus, request.container_id, processed.phase_plan, auth_token)
+
+        # 7b. Handle phase transitions
+        if phase_manager is not None and processed.phase_transitions:
+            for transition in processed.phase_transitions:
+                await phase_manager.handle_transition(bus, request.container_id, transition, auth_token)
+
+        # 7c. Build recovery for backend file writes
+        if build_recovery is not None and processed.has_commands:
+            has_backend_writes = any(
+                cmd.type == "write" and cmd.file_path.startswith("backend/")
+                for cmd in processed.commands
+            )
+            if has_backend_writes:
+                await bus.emit("status", StatusEventData(status="building", message="Verifying build..."))
+                await build_recovery.attempt_recovery(
+                    bus, client, request.container_id,
+                    messages, full_response, auth_token,
+                )
+                # Invalidate context cache after recovery may have written more files
+                context_builder.invalidate(request.container_id)
 
         # 8. Status: ready + done
         await bus.emit("status", StatusEventData(status="ready", message="Application is ready!"))
