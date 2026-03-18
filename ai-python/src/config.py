@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     # Backend-go connection
     backend_go_url: str = "http://guru-ai-be:9933"
 
+    # OpenRouter LLM
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "minimax/minimax-m2.5"
+    ai_temperature: float = 1.0
+
+    # Timeouts
+    llm_timeout: int = 600  # seconds -- matches Go's LLMTimeout
+    llm_connect_timeout: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:
