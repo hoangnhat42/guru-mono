@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Backend-go connection
     backend_go_url: str = "http://guru-ai-be:9933"
 
+    # Instructions directory (mounted from backend-go)
+    instructions_path: str = "/app/instructions"
+
     # OpenRouter LLM
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"

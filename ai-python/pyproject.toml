@@ -12,6 +12,7 @@ dependencies = [
     "httpx>=0.28",
     "sse-starlette>=3.2",
     "tenacity>=9.1",
+    "cachetools>=5.5",
 ]
 
 [project.optional-dependencies]
