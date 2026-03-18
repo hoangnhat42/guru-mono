@@ -32,12 +32,16 @@ async def chat_stream(request: Request, body: ChatRequest):
             run_chat_pipeline(body, bus, llm_client)
         )
 
+        disconnected = False
         try:
             async for event in bus.stream():
                 if await request.is_disconnected():
                     task.cancel()
+                    disconnected = True
                     break
                 yield {"data": json.dumps(event)}
+            if not disconnected:
+                yield {"data": "[DONE]"}
         except asyncio.CancelledError:
             task.cancel()
         finally:

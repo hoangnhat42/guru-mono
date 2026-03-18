@@ -16,13 +16,16 @@ from src.llm.exceptions import OpenRouterError
 # ---------------------------------------------------------------------------
 
 def parse_sse_events(text: str) -> list[dict]:
-    """Parse SSE text into a list of JSON event dicts."""
+    """Parse SSE text into a list of JSON event dicts.
+
+    Skips the [DONE] termination signal which is not JSON.
+    """
     events = []
     for block in text.split("\n\n"):
         for line in block.strip().split("\n"):
             if line.startswith("data:"):
                 data = line[len("data:"):].strip()
-                if data:
+                if data and data != "[DONE]":
                     events.append(json.loads(data))
     return events
 
