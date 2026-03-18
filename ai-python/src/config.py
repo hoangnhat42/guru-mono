@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "postgresql://guru:guru@guru-ai-db:5432/guru_db"
 
+    # Knowledge base
+    embedding_api_key: str = ""  # defaults to openrouter_api_key if empty
+    embedding_base_url: str = "https://openrouter.ai/api/v1"
+
     # Per-agent model overrides (empty = use openrouter_model)
     pm_model: str = ""
     architect_model: str = ""
@@ -50,6 +54,12 @@ class Settings(BaseSettings):
     # Timeouts
     llm_timeout: int = 600  # seconds -- matches Go's LLMTimeout
     llm_connect_timeout: int = 30
+
+    # Sandbox
+    sandbox_image: str = "python:3.12-slim"
+    sandbox_timeout: int = 30        # seconds
+    sandbox_memory_limit: str = "256m"
+    sandbox_max_output: int = 10240  # bytes (10KB)
 
 
 @lru_cache
