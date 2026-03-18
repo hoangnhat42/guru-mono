@@ -111,14 +111,12 @@ Plans:
   2. Sessions persist to database so conversations survive service restarts
   3. Old messages are summarized via LLM condensation instead of being hard-truncated
   4. Session memory stays within token budget for the active model's context window
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 06-01: TBD
-- [ ] 06-02: TBD
-- [ ] 06-03: TBD
-- [ ] 06-04: TBD
-- [ ] 06-05: TBD
+- [ ] 06-01-PLAN.md — Dependencies, config, DB pool, memory types, MessageStore, and docker-compose wiring
+- [ ] 06-02-PLAN.md — SessionManager with LRU cache and Condenser with LLM summarization
+- [ ] 06-03-PLAN.md — Pipeline integration with session history, condensation, and lifespan wiring
 
 ### Phase 7: Build Recovery & Phase Pipeline
 **Goal**: Generated code that fails to compile is automatically retried, and multi-phase projects advance through stages automatically
@@ -186,7 +184,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 3. SSE Contract & API Gateway | 0/2 | Not started | - |
 | 4. Context & Prompt Engine | 2/2 | Complete   | 2026-03-18 |
 | 5. Guru-Tag Parsing & Tool Execution | 0/3 | Not started | - |
-| 6. Session & Memory Management | 0/5 | Not started | - |
+| 6. Session & Memory Management | 0/3 | Not started | - |
 | 7. Build Recovery & Phase Pipeline | 0/5 | Not started | - |
 | 8. Multi-Agent Orchestration | 0/5 | Not started | - |
 | 9. Sandbox & Knowledge Base | 0/5 | Not started | - |
