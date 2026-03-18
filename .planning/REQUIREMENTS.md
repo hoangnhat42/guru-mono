@@ -47,10 +47,10 @@
 ### Infrastructure
 
 - [ ] **INFR-01**: AI service runs as Docker container alongside frontend and backend-go via docker-compose
-- [ ] **INFR-02**: AI service uses FastAPI with async/await throughout
-- [ ] **INFR-03**: AI service uses Pydantic v2 for request/response validation
-- [ ] **INFR-04**: AI service includes health check endpoint for container orchestration
-- [ ] **INFR-05**: AI service logs structured JSON for observability
+- [x] **INFR-02**: AI service uses FastAPI with async/await throughout
+- [x] **INFR-03**: AI service uses Pydantic v2 for request/response validation
+- [x] **INFR-04**: AI service includes health check endpoint for container orchestration
+- [x] **INFR-05**: AI service logs structured JSON for observability
 
 ## v2 Requirements
 
@@ -112,10 +112,10 @@
 | KNOW-02 | Phase 9 | Pending |
 | KNOW-03 | Phase 9 | Pending |
 | INFR-01 | Phase 1 | Pending |
-| INFR-02 | Phase 1 | Pending |
-| INFR-03 | Phase 1 | Pending |
-| INFR-04 | Phase 1 | Pending |
-| INFR-05 | Phase 1 | Pending |
+| INFR-02 | Phase 1 | Complete |
+| INFR-03 | Phase 1 | Complete |
+| INFR-04 | Phase 1 | Complete |
+| INFR-05 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 29 total
