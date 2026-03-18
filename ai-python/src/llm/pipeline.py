@@ -1,5 +1,7 @@
 """Chat pipeline: orchestrates status events, LLM streaming, guru-tag parsing, and tool execution."""
 
+from __future__ import annotations
+
 import uuid
 
 import structlog
@@ -8,6 +10,8 @@ from src.api.models import ChatRequest
 from src.events.bus import ConversationEventBus
 from src.events.types import AssistantEventData, DoneEventData, ExecOutputEventData, StatusEventData, UserEventData
 from src.llm.client import OpenRouterClient
+from src.memory.condenser import Condenser
+from src.memory.session import SessionManager
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
 from src.tools.executor import ToolExecutor
@@ -23,6 +27,8 @@ async def run_chat_pipeline(
     context_builder: ContextBuilder,
     tool_executor: ToolExecutor,
     instruction_loader: InstructionLoader,
+    session_manager: SessionManager | None = None,
+    condenser: Condenser | None = None,
     auth_token: str = "",
 ) -> None:
     """Chat pipeline: prompt -> context build -> stream -> tool calls -> guru-tags -> execute -> done.
@@ -54,10 +60,26 @@ async def run_chat_pipeline(
             auth_token=auth_token,
         )
 
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": request.message},
-        ]
+        if session_manager is not None:
+            session = await session_manager.get_or_create(request.container_id)
+            # Add user message to session
+            token_count = condenser.count_tokens(request.message) if condenser else 0
+            await session_manager.add_message(session, "user", request.message, token_count)
+
+            # Build messages with condensation
+            if condenser is not None:
+                system_tokens = condenser.count_tokens(system_prompt)
+                history = await condenser.prepare_messages(session.messages, system_prompt_tokens=system_tokens)
+            else:
+                history = [{"role": m.role, "content": m.content} for m in session.messages]
+
+            messages = [{"role": "system", "content": system_prompt}] + history
+        else:
+            # Fallback: no session manager (backward compat)
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": request.message},
+            ]
 
         # 4. Stream from OpenRouter
         full_response_parts: list[str] = []
@@ -73,6 +95,11 @@ async def run_chat_pipeline(
 
         full_response = "".join(full_response_parts)
 
+        # Persist assistant response to session
+        if session_manager is not None:
+            assistant_tokens = condenser.count_tokens(full_response) if condenser else 0
+            await session_manager.add_message(session, "assistant", full_response, assistant_tokens)
+
         # 5. Process tool calls (load_examples) - BEFORE guru-tag parsing
         example_filenames = parse_load_examples(full_response)
         if example_filenames:
@@ -80,9 +107,12 @@ async def run_chat_pipeline(
             if example_content:
                 logger.info("load_examples_followup", filenames=example_filenames)
                 # Build follow-up messages with example content
+                followup_user_content = f"Here are the relevant examples:\n{example_content}\n\nNow implement the solution using these examples as reference."
+                if session_manager is not None:
+                    await session_manager.add_message(session, "user", followup_user_content)
                 followup_messages = messages + [
                     {"role": "assistant", "content": full_response},
-                    {"role": "user", "content": f"Here are the relevant examples:\n{example_content}\n\nNow implement the solution using these examples as reference."},
+                    {"role": "user", "content": followup_user_content},
                 ]
                 # Stream follow-up LLM call
                 followup_parts: list[str] = []

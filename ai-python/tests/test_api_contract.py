@@ -50,11 +50,59 @@ def mock_context_builder():
 
 
 @pytest.fixture
-def contract_app(mock_llm, mock_context_builder):
-    """App with mocked LLM client and context builder for contract testing."""
+def mock_tool_executor():
+    executor = MagicMock()
+    executor.execute_commands = AsyncMock(return_value=[])
+    return executor
+
+
+@pytest.fixture
+def mock_instruction_loader():
+    loader = MagicMock()
+    loader.load_examples = MagicMock(return_value="")
+    return loader
+
+
+@pytest.fixture
+def mock_session_manager():
+    from src.memory.types import ChatMessage, ChatSession
+    manager = AsyncMock()
+    manager.get_or_create = AsyncMock(
+        side_effect=lambda cid: ChatSession(container_id=cid)
+    )
+    manager.add_message = AsyncMock(
+        side_effect=lambda session, role, content, token_count=0: session.messages.append(
+            ChatMessage(role=role, content=content, token_count=token_count)
+        )
+    )
+    return manager
+
+
+@pytest.fixture
+def mock_condenser():
+    condenser = MagicMock()
+    condenser.count_tokens = MagicMock(return_value=10)
+    condenser.prepare_messages = AsyncMock(
+        side_effect=lambda msgs, system_prompt_tokens=0: [
+            {"role": m.role, "content": m.content} for m in msgs
+        ]
+    )
+    return condenser
+
+
+@pytest.fixture
+def contract_app(
+    mock_llm, mock_context_builder, mock_tool_executor,
+    mock_instruction_loader, mock_session_manager, mock_condenser,
+):
+    """App with mocked dependencies for contract testing."""
     application = create_app()
     application.state.llm_client = mock_llm
     application.state.context_builder = mock_context_builder
+    application.state.tool_executor = mock_tool_executor
+    application.state.instruction_loader = mock_instruction_loader
+    application.state.session_manager = mock_session_manager
+    application.state.condenser = mock_condenser
     return application
 
 

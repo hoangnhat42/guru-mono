@@ -65,12 +65,61 @@ def mock_context_builder():
 
 
 @pytest.fixture
-def app_with_mock_llm(mock_llm_client, mock_context_builder):
-    """Create a FastAPI app with mocked LLM client and context builder on app.state."""
+def mock_tool_executor():
+    executor = MagicMock()
+    executor.execute_commands = AsyncMock(return_value=[])
+    return executor
+
+
+@pytest.fixture
+def mock_instruction_loader():
+    loader = MagicMock()
+    loader.load_examples = MagicMock(return_value="")
+    return loader
+
+
+@pytest.fixture
+def mock_session_manager():
+    from src.memory.types import ChatMessage, ChatSession
+    manager = AsyncMock()
+    manager.get_or_create = AsyncMock(
+        side_effect=lambda cid: ChatSession(container_id=cid)
+    )
+    manager.add_message = AsyncMock(
+        side_effect=lambda session, role, content, token_count=0: session.messages.append(
+            ChatMessage(role=role, content=content, token_count=token_count)
+        )
+    )
+    return manager
+
+
+@pytest.fixture
+def mock_condenser():
+    from src.memory.types import ChatMessage
+    condenser = MagicMock()
+    condenser.count_tokens = MagicMock(return_value=10)
+    condenser.prepare_messages = AsyncMock(
+        side_effect=lambda msgs, system_prompt_tokens=0: [
+            {"role": m.role, "content": m.content} for m in msgs
+        ]
+    )
+    return condenser
+
+
+@pytest.fixture
+def app_with_mock_llm(
+    mock_llm_client, mock_context_builder, mock_tool_executor,
+    mock_instruction_loader, mock_session_manager, mock_condenser,
+):
+    """Create a FastAPI app with mocked dependencies on app.state."""
     from src.main import create_app
     application = create_app()
     application.state.llm_client = mock_llm_client
     application.state.context_builder = mock_context_builder
+    application.state.tool_executor = mock_tool_executor
+    application.state.instruction_loader = mock_instruction_loader
+    application.state.session_manager = mock_session_manager
+    application.state.condenser = mock_condenser
     return application
 
 
