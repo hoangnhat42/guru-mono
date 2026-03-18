@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A dedicated Python AI service for the GURU platform — an AI-powered full-stack development tool where users create containerized applications via AI chat. The ai-python service handles all AI logic: chat/freetext, code generation, multi-agent orchestration, and knowledge retrieval. It replaces AI functionality currently embedded in the Go backend, enabling richer AI capabilities through the Python ecosystem while keeping the Go backend focused on container management, auth, and infrastructure.
+A dedicated Python AI service for the GURU platform — an AI-powered full-stack development tool where users create containerized applications via AI chat. The ai-python service handles all AI logic: chat/freetext, code generation, multi-agent orchestration, knowledge retrieval, and sandboxed code execution. It replaces AI functionality previously embedded in the Go backend, enabling richer AI capabilities through the Python ecosystem while keeping the Go backend focused on container management, auth, and infrastructure.
 
 ## Core Value
 
@@ -12,23 +12,23 @@ Users can chat with an AI that understands their project context, generates work
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ Chat/Freetext AI with streaming responses (SSE) and conversation memory — v1.0
+- ✓ Context-aware system prompt building (file tree, project contents, backend status, phase context, knowledge docs) — v1.0
+- ✓ Code generation via LLM with tool processing (guru-write, guru-exec, guru-phase-complete XML tags) — v1.0
+- ✓ Build error auto-recovery (detect compile failures, send back to AI for auto-fix) — v1.0
+- ✓ Multi-phase project development pipeline with auto-advance — v1.0
+- ✓ Knowledge base / RAG integration for domain-specific context — v1.0
+- ✓ Multi-agent orchestration (PM → Architect → Engineer pipeline) — v1.0
+- ✓ OpenRouter SDK integration for LLM access (300+ models) — v1.0
+- ✓ HTTP API + WebSocket for communication with backend-go — v1.0
+- ✓ Code execution sandbox for safe agent operations (Docker-based) — v1.0
+- ✓ Conversation memory with context condensing for long sessions — v1.0
+- ✓ Chat session management with LRU eviction and DB persistence — v1.0
+- ✓ Plugin/tool system for extensible agent capabilities (filesystem, exec, sandbox) — v1.0
 
 ### Active
 
-- [ ] Chat/Freetext AI with streaming responses (SSE) and conversation memory
-- [ ] Context-aware system prompt building (file tree, project contents, backend status, phase context, knowledge docs)
-- [ ] Code generation via LLM with tool processing (`<guru-write>`, `<guru-exec>`, `<guru-phase-complete>` XML tags)
-- [ ] Build error auto-recovery (detect compile failures, send back to AI for auto-fix)
-- [ ] Multi-phase project development pipeline with auto-advance
-- [ ] Knowledge base / RAG integration for domain-specific context
-- [ ] Multi-agent orchestration (PM → Architect → Engineer pipeline, inspired by OpenHands patterns)
-- [ ] OpenRouter SDK integration for LLM access (300+ models)
-- [ ] HTTP API + WebSocket for communication with backend-go and frontend
-- [ ] Code execution sandbox for safe agent operations (Docker-based, OpenHands-inspired)
-- [ ] Conversation memory with context condensing for long sessions
-- [ ] Chat session management with efficient resource usage
-- [ ] Plugin/tool system for extensible agent capabilities (filesystem, git, MCP)
+(None yet — define for next milestone)
 
 ### Out of Scope
 
@@ -40,46 +40,33 @@ Users can chat with an AI that understands their project context, generates work
 
 ## Context
 
-### Current Architecture
-The Go backend (`backend-go/`) currently handles all AI logic in `internal/services/llm.go` (~1200 lines). It calls OpenRouter API, builds context-aware prompts, processes tool calls from LLM responses, manages SSE streaming to frontend, handles build error recovery, and manages phase pipelines.
+### Current State (v1.0 shipped)
 
-### Migration Strategy
-AI logic migrates from Go to Python. The Go backend becomes a thin proxy/orchestrator for AI requests, forwarding to ai-python via HTTP/WebSocket. Existing frontend SSE patterns remain unchanged — backend-go relays streams from ai-python.
+Shipped v1.0 with 56 Python modules (4,368 LOC source + 5,335 LOC tests).
 
-### Key Backend-Go AI Features to Migrate
-1. **LLM Service** (`llm.go`): OpenRouter API calls, model selection, streaming
-2. **Context Building**: System prompts with file tree, project contents, phase context, knowledge docs
-3. **Response Processing** (`response_processor.go`): XML tag parsing (`<guru-write>`, `<guru-exec>`, etc.)
-4. **Build Recovery**: Auto-retry when generated code fails to compile
-5. **Phase Pipeline**: Multi-phase development with auto-advance
-6. **Knowledge Base**: Document integration for RAG-style context
-7. **Session Management**: In-memory chat sessions with LRU eviction
+Tech stack: FastAPI, httpx, asyncpg, Pydantic v2, structlog, tenacity, pgvector, docker-py.
 
-### Reference Architecture
-OpenHands (open-source AI coding agent) provides patterns for:
-- EventStream-driven agent communication
-- LLM provider abstraction (LiteLLM pattern, but we use OpenRouter SDK)
-- Docker sandbox for code execution
-- Plugin architecture for tool extensibility
-- Conversation memory with context condensing
-- MCP (Model Context Protocol) integration
+Architecture: FastAPI service in Docker Compose alongside frontend (Next.js) and backend-go. Backend-go proxies AI requests to ai-python via HTTP/WebSocket. SSE streaming matches Go implementation exactly — zero frontend changes required.
 
-### Repo Structure (Target)
+### Repo Structure
 ```
 guru-next-fe/
 ├── frontend/       ← Next.js (existing)
-├── backend-go/     ← Go backend (existing, will proxy AI requests)
-├── ai-python/      ← Python AI service (new)
+├── backend-go/     ← Go backend (proxies AI requests to ai-python)
+├── ai-python/      ← Python AI service (v1.0 complete)
 │   ├── src/
-│   │   ├── agents/       ← Agent definitions and orchestration
-│   │   ├── llm/          ← OpenRouter SDK wrapper, model management
-│   │   ├── tools/        ← Tool/plugin system (file ops, git, exec)
-│   │   ├── memory/       ← Conversation memory and condensing
-│   │   ├── prompts/      ← System prompts and templates
-│   │   ├── sandbox/      ← Docker-based code execution
-│   │   ├── knowledge/    ← RAG, embeddings, document retrieval
-│   │   ├── events/       ← Event stream backbone
-│   │   └── api/          ← FastAPI routes + WebSocket handlers
+│   │   ├── agents/       ← Agent orchestration (PM → Architect → Engineer)
+│   │   ├── api/          ← FastAPI routes + WebSocket handlers
+│   │   ├── clients/      ← Backend-go HTTP client
+│   │   ├── db/           ← Database pool management
+│   │   ├── events/       ← Event bus for SSE streaming
+│   │   ├── knowledge/    ← RAG, embeddings, agent memory, keyword triggers
+│   │   ├── llm/          ← OpenRouter client with retry and streaming
+│   │   ├── memory/       ← Session management and conversation condensing
+│   │   ├── pipeline/     ← Chat pipeline with tool execution and recovery
+│   │   ├── prompts/      ← Context builder and instruction loader
+│   │   ├── recovery/     ← Build error auto-recovery
+│   │   └── tools/        ← Tool executor and plugin system
 │   ├── tests/
 │   ├── pyproject.toml
 │   └── Dockerfile
@@ -89,22 +76,25 @@ guru-next-fe/
 ## Constraints
 
 - **Communication**: HTTP + WebSocket between backend-go ↔ ai-python (no gRPC)
-- **LLM Provider**: OpenRouter SDK only (not LiteLLM) — already proven in current setup
+- **LLM Provider**: OpenRouter SDK only (not LiteLLM) — single gateway to 300+ models
 - **Deployment**: Docker Compose with frontend, backend-go, and ai-python containers
-- **Streaming**: Must maintain current SSE streaming UX — no degradation during migration
-- **Compatibility**: Frontend should not need changes for migrated features — backend-go proxies transparently
+- **Streaming**: SSE streaming must match Go implementation exactly — frontend zero changes
+- **Compatibility**: Backend-go proxies transparently — frontend unchanged
 
 ## Key Decisions
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Python over Go for AI | Python ecosystem (LangChain, embeddings, agent frameworks) far richer than Go for AI | — Pending |
-| OpenRouter SDK over LiteLLM | Already using OpenRouter, single gateway to 300+ models, simpler than multi-provider | — Pending |
-| HTTP + WebSocket over gRPC | Simpler, Python-friendly, matches OpenHands pattern, easier debugging | — Pending |
-| FastAPI as framework | Async-native, WebSocket support, Pydantic validation, industry standard for Python AI services | — Pending |
-| EventStream pattern from OpenHands | Decoupled agent communication, natural streaming, easy to add subscribers | — Pending |
-| Docker sandbox for code execution | Safe agent operations, isolate user code from AI service, proven by OpenHands | — Pending |
-| Gradual migration | Migrate feature-by-feature from Go, keep frontend unchanged, backend-go proxies during transition | — Pending |
+| Python over Go for AI | Python ecosystem far richer for AI (embeddings, agents, RAG) | ✓ Good — enabled multi-agent, RAG, sandbox in v1.0 |
+| OpenRouter SDK over LiteLLM | Already using OpenRouter, single gateway, simpler | ✓ Good — per-agent model routing works well |
+| HTTP + WebSocket over gRPC | Simpler, Python-friendly, easier debugging | ✓ Good — clean integration |
+| FastAPI as framework | Async-native, WebSocket support, Pydantic validation | ✓ Good — excellent fit |
+| EventStream pattern (asyncio.Queue) | Decoupled streaming, None sentinel for clean termination | ✓ Good — reliable SSE |
+| Docker sandbox for code execution | Isolated agent ops, resource limits, ephemeral containers | ✓ Good — secure execution |
+| Gradual migration (feature-by-feature) | Keep frontend unchanged, backend-go proxies during transition | ✓ Good — zero frontend changes |
+| Stdlib dataclasses for internal types | Lighter than Pydantic for non-API types | ✓ Good — clean separation |
+| pgvector for embeddings | Single DB, no new infrastructure, PostgreSQL native | ✓ Good — simple deployment |
+| asyncpg with connection pool | Shared pool for sessions, knowledge, and agent memory | ✓ Good — efficient resource use |
 
 ---
-*Last updated: 2026-03-18 after initialization*
+*Last updated: 2026-03-18 after v1.0 milestone*
