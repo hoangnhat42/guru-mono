@@ -21,7 +21,7 @@ check-docker:
 
 build-local: check-docker
 	@echo "🏗️ Building images for local..."
-	docker build -t $(FRONTEND_IMAGE):latest ./frontend
+	docker build -t $(FRONTEND_IMAGE):latest ./frontend-react
 	docker build -t $(BACKEND_IMAGE):latest ./backend-go
 	@echo "✅ Local build complete!"
 
@@ -32,7 +32,7 @@ deploy-local: check-docker build-local
 
 build-prod: check-docker
 	@echo "🏗️ Building images for production ($(PLATFORM_PROD))..."
-	docker build --platform $(PLATFORM_PROD) -t $(FRONTEND_IMAGE):latest ./frontend
+	docker build --platform $(PLATFORM_PROD) -t $(FRONTEND_IMAGE):latest ./frontend-react
 	docker build --platform $(PLATFORM_PROD) -t $(BACKEND_IMAGE):latest ./backend-go
 	@echo "✅ Production build complete!"
 

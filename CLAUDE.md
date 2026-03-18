@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Structure
 
-The Next.js app lives inside `frontend/`. All source code is under `frontend/src/`.
+The React app lives inside `frontend-react/`. All source code is under `frontend-react/src/`.
 
 ## Commands
 
-All commands run from the `frontend/` directory:
+All commands run from the `frontend-react/` directory:
 
 ```bash
 npm run dev      # Start dev server on port 3399
@@ -27,16 +27,14 @@ There are no tests configured.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `NEXT_PUBLIC_BACKEND_API_URL` | `/api/backend` | Backend API base URL |
-| `NEXT_PUBLIC_TENANT_ID` | `00000000-0000-0000-0000-000000000001` | Tenant ID for auth headers |
-| `BACKEND_INTERNAL_URL` | `http://localhost:9933` | Internal URL used by Next.js rewrites |
+| `BACKEND_INTERNAL_URL` | `http://localhost:9933` | Internal URL used by Vite proxy |
 
 ## Architecture
 
 ### App Purpose
 GURU is an AI-powered full-stack development platform. Users can create containerized applications via AI chat, manage container deployments, and edit code in a built-in IDE.
 
-### Routing (Next.js App Router)
+### Routing (Vite + React Router)
 - `/` → redirects to `/chat`
 - `/chat` — Ask GURU (top-level AI chat without a project)
 - `/projects` — Dashboard of all user containers
@@ -64,14 +62,13 @@ Both container creation and chat use Server-Sent Events via `fetch` + `ReadableS
 
 ### UI System
 - **Tailwind CSS v4** with CSS variables for theming (`--guru-accent`, `--glass-bg`, etc.)
-- Glass morphism components: `GlassCard`, `GlassButton`, `GlassInput` in `src/components/ui/`
 - Dark/light/system theme via `ThemeProvider` (`src/components/theme-provider.tsx`)
 - Animations via **Framer Motion**; reusable variants in `src/lib/motion/variants.ts`
 
 ### Path Alias
-`@/*` maps to `frontend/src/*` (configured in `tsconfig.json`).
+`@/*` maps to `frontend-react/src/*` (configured in `tsconfig.json`).
 
 ## Known Quirks
 - The auth API uses `passWord` (capital W) in request payloads — not a typo.
 - The dev server runs on port **3399** (not the default 3000).
-- Next.js rewrites proxy `/api/backend/*` and `/containers/*` to the backend service, so frontend code never calls the backend host directly.
+- Vite proxy forwards `/api/backend/*` and `/containers/*` to the backend service, so frontend code never calls the backend host directly.
