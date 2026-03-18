@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-9ay: Fix deploy.sh Docker build error - backend Dockerfile COPY instructions not found
+Last activity: 2026-03-19 - Completed quick task 260319-9hp: Fix frontend Dockerfile bun install frozen-lockfile failure
 
 Progress: [██████████] 100%
 
@@ -173,6 +173,7 @@ None yet.
 | 260319-89r | Fix all Next.js contamination + align instructions with templates | 2026-03-19 | 8e5a1ad | Verified | [260319-89r-fix-all-next-js-contamination-in-instruc](./quick/260319-89r-fix-all-next-js-contamination-in-instruc/) |
 | 260319-8uy | Switch npm to bun for local and production | 2026-03-19 | 41255c8 | Verified | [260319-8uy-s-a-npm-th-nh-bun-d-ng-bun-cho-local-v-p](./quick/260319-8uy-s-a-npm-th-nh-bun-d-ng-bun-cho-local-v-p/) |
 | 260319-9ay | Fix deploy.sh Docker build error (backend-go) | 2026-03-19 | 7f09eea | Verified | [260319-9ay-fix-deploy-sh-docker-build-error-backend](./quick/260319-9ay-fix-deploy-sh-docker-build-error-backend/) |
+| 260319-9hp | Fix frontend Dockerfile bun install frozen-lockfile failure | 2026-03-19 | 7a92331 | | [260319-9hp-fix-frontend-dockerfile-bun-install-froz](./quick/260319-9hp-fix-frontend-dockerfile-bun-install-froz/) |
 
 ## Session Continuity
 
