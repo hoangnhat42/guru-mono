@@ -35,7 +35,8 @@ class BackendGoClient:
                 headers=self._headers(auth_token),
             )
             resp.raise_for_status()
-            return resp.json().get("data", [])
+            data = resp.json()
+            return data.get("fileTree", data.get("data", []))
         except httpx.HTTPError as exc:
             logger.warning("backend_go_error", method="get_file_tree", error=str(exc))
             return []
@@ -51,7 +52,11 @@ class BackendGoClient:
                 headers=self._headers(auth_token),
             )
             resp.raise_for_status()
-            return resp.json().get("data", {}).get("content", "")
+            data = resp.json()
+            # Backend-Go returns {"content": "..."} directly
+            if "content" in data:
+                return data["content"]
+            return data.get("data", {}).get("content", "")
         except httpx.HTTPError as exc:
             logger.warning(
                 "backend_go_error", method="get_file_content", error=str(exc)
@@ -68,7 +73,11 @@ class BackendGoClient:
                 headers=self._headers(auth_token),
             )
             resp.raise_for_status()
-            return resp.json().get("data", {})
+            data = resp.json()
+            # Backend-Go returns status fields at top level, not wrapped in "data"
+            if "status" in data:
+                return data
+            return data.get("data", {})
         except httpx.HTTPError as exc:
             logger.warning(
                 "backend_go_error", method="get_backend_status", error=str(exc)
@@ -85,7 +94,8 @@ class BackendGoClient:
                 headers=self._headers(auth_token),
             )
             resp.raise_for_status()
-            return resp.json().get("data", [])
+            data = resp.json()
+            return data.get("phases", data.get("data", []))
         except httpx.HTTPError as exc:
             logger.warning("backend_go_error", method="get_phases", error=str(exc))
             return []
@@ -100,7 +110,8 @@ class BackendGoClient:
                 headers=self._headers(auth_token),
             )
             resp.raise_for_status()
-            return resp.json().get("data", [])
+            data = resp.json()
+            return data.get("documents", data.get("data", []))
         except httpx.HTTPError as exc:
             logger.warning("backend_go_error", method="get_documents", error=str(exc))
             return []

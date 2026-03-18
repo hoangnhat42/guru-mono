@@ -424,9 +424,10 @@ class ContextBuilder:
             return ""
         parts: list[str] = []
         for doc in documents:
-            content = doc.get("content", doc.get("text", ""))
+            name = doc.get("name", "unknown")
+            content = doc.get("contentText", doc.get("content", doc.get("text", "")))
             if content:
-                parts.append(content)
+                parts.append(f"### Document: {name}\n{content}")
         return "\n".join(parts)
 
     @staticmethod
