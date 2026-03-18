@@ -202,6 +202,45 @@ class BackendGoClient:
             logger.warning("backend_go_error", method="exec_command", error=str(exc))
             return {}
 
+    async def create_phases(
+        self,
+        container_id: str,
+        phases: list[dict],
+        auth_token: str = "",
+    ) -> dict:
+        """POST /containers/{container_id}/phases"""
+        try:
+            resp = await self._client.post(
+                f"{self._base_url}/containers/{container_id}/phases",
+                json={"phases": phases},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="create_phases", error=str(exc))
+            return {}
+
+    async def complete_phase(
+        self,
+        container_id: str,
+        phase_key: str,
+        summary: str = "",
+        auth_token: str = "",
+    ) -> dict:
+        """POST /containers/{container_id}/phases/{phase_key}/complete"""
+        try:
+            resp = await self._client.post(
+                f"{self._base_url}/containers/{container_id}/phases/{phase_key}/complete",
+                json={"summary": summary},
+                headers=self._headers(auth_token),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            logger.warning("backend_go_error", method="complete_phase", error=str(exc))
+            return {}
+
     async def start_backend(
         self, container_id: str, auth_token: str = ""
     ) -> dict:

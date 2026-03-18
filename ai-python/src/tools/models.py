@@ -24,6 +24,9 @@ class ProcessedResponse:
     cleaned_content: str
     commands: list[GuruCommand] = field(default_factory=list)
     has_commands: bool = False
+    phase_plan: list["PhasePlanEntry"] = field(default_factory=list)
+    phase_transitions: list["PhaseTransition"] = field(default_factory=list)
+    has_phase_plan: bool = False
 
 
 @dataclass
@@ -35,3 +38,21 @@ class ExecResult:
     output: str
     exit_code: int = 0
     success: bool = True
+
+
+@dataclass
+class PhasePlanEntry:
+    """A single phase in a guru-phase-plan tag."""
+
+    key: str
+    label: str
+    auto_advance: bool
+
+
+@dataclass
+class PhaseTransition:
+    """A phase transition parsed from guru-phase-complete or guru-phase-start tags."""
+
+    type: str  # "complete" or "start"
+    key: str
+    summary: str = ""
