@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Awaitable, Callable
 
 from fastapi import APIRouter, Request
 from sse_starlette.sse import EventSourceResponse
@@ -32,21 +33,41 @@ async def chat_stream(request: Request, body: ChatRequest):
     condenser = request.app.state.condenser
     build_recovery = request.app.state.build_recovery
     phase_manager = request.app.state.phase_manager
+    orchestrator = request.app.state.orchestrator
+    agent_configs = request.app.state.agent_configs
 
     # Forward auth token for backend-go calls
     auth_header = request.headers.get("authorization", "")
     auth_token = auth_header.removeprefix("Bearer ").strip() if auth_header else ""
 
+    def _build_single_pipeline(bus: ConversationEventBus) -> Awaitable:
+        return run_chat_pipeline(
+            body, bus, llm_client, context_builder, tool_executor, instruction_loader,
+            session_manager=session_manager, condenser=condenser,
+            build_recovery=build_recovery, phase_manager=phase_manager,
+            auth_token=auth_token,
+        )
+
+    def _build_multi_pipeline(bus: ConversationEventBus) -> Awaitable:
+        return orchestrator.run_pipeline(
+            agents=[agent_configs["pm"], agent_configs["architect"], agent_configs["engineer"]],
+            bus=bus,
+            request=body,
+            session_manager=session_manager,
+            condenser=condenser,
+            auth_token=auth_token,
+        )
+
+    # Select pipeline based on request
+    pipeline_factory: Callable[[ConversationEventBus], Awaitable]
+    if body.pipeline == "multi":
+        pipeline_factory = _build_multi_pipeline
+    else:
+        pipeline_factory = _build_single_pipeline
+
     async def event_generator():
         bus = ConversationEventBus()
-        task = asyncio.create_task(
-            run_chat_pipeline(
-                body, bus, llm_client, context_builder, tool_executor, instruction_loader,
-                session_manager=session_manager, condenser=condenser,
-                build_recovery=build_recovery, phase_manager=phase_manager,
-                auth_token=auth_token,
-            )
-        )
+        task = asyncio.create_task(pipeline_factory(bus))
 
         disconnected = False
         try:

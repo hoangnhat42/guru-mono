@@ -4,6 +4,8 @@ import httpx
 import structlog
 from fastapi import FastAPI
 
+from src.agents.config import build_agent_configs
+from src.agents.orchestrator import AgentOrchestrator
 from src.clients.backend_go import BackendGoClient
 from src.config import get_settings
 from src.db.pool import close_pool, create_pool
@@ -17,6 +19,9 @@ from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
 from src.recovery.build_checker import BuildRecoveryService
 from src.tools.executor import ToolExecutor
+from src.tools.plugins.exec import ExecPlugin
+from src.tools.plugins.filesystem import FilesystemPlugin
+from src.tools.registry import ToolRegistry
 
 logger = structlog.get_logger()
 
@@ -55,13 +60,34 @@ async def lifespan(app: FastAPI):
     build_recovery = BuildRecoveryService(backend_client, tool_executor)
     phase_manager = PhaseManager(backend_client)
 
+    # Create tool registry and register plugins
+    tool_registry = ToolRegistry()
+    tool_registry.register(FilesystemPlugin(tool_executor))
+    tool_registry.register(ExecPlugin(tool_executor))
+
+    # Build agent configs and orchestrator
+    agent_configs = build_agent_configs(settings)
+    orchestrator = AgentOrchestrator(
+        client=llm_client,
+        context_builder=context_builder,
+        tool_executor=tool_executor,
+        tool_registry=tool_registry,
+        build_recovery=build_recovery,
+        phase_manager=phase_manager,
+    )
+
     app.state.backend_http = backend_http
     app.state.context_builder = context_builder
     app.state.tool_executor = tool_executor
     app.state.instruction_loader = instruction_loader
     app.state.build_recovery = build_recovery
     app.state.phase_manager = phase_manager
+    app.state.tool_registry = tool_registry
+    app.state.agent_configs = agent_configs
+    app.state.orchestrator = orchestrator
     logger.info("tool_executor_ready")
+    logger.info("tool_registry_ready", plugins=tool_registry.list_all())
+    logger.info("orchestrator_ready", agents=list(agent_configs.keys()))
     logger.info("build_recovery_and_phase_manager_ready")
     logger.info(
         "context_builder_ready",

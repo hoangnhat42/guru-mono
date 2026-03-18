@@ -105,6 +105,12 @@ def contract_app(
     application.state.condenser = mock_condenser
     application.state.build_recovery = MagicMock()
     application.state.phase_manager = MagicMock()
+    application.state.orchestrator = AsyncMock()
+    application.state.agent_configs = {
+        "pm": MagicMock(),
+        "architect": MagicMock(),
+        "engineer": MagicMock(),
+    }
     return application
 
 
