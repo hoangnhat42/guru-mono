@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: completed
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-03-18T08:07:24.642Z"
-last_activity: 2026-03-18 -- Completed 05-03 Pipeline integration with guru-tag parsing and tool execution
+status: in-progress
+stopped_at: Completed 06-01-PLAN.md
+last_updated: "2026-03-18T08:24:21.000Z"
+last_activity: 2026-03-18 -- Completed 06-01 DB foundation with asyncpg pool, session types, and MessageStore
 progress:
   total_phases: 9
   completed_phases: 5
-  total_plans: 12
-  completed_plans: 12
+  total_plans: 15
+  completed_plans: 13
   percent: 100
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-18)
 
 **Core value:** Users can chat with an AI that understands their project context, generates working code, auto-fixes build errors, and guides them through phased development -- all streamed in real-time.
-**Current focus:** Phase 5: Guru Tag Parsing & Tool Execution
+**Current focus:** Phase 6: Session Memory Management
 
 ## Current Position
 
-Phase: 5 of 9 (Guru Tag Parsing & Tool Execution) -- COMPLETE
-Plan: 3 of 3 in current phase
-Status: Phase Complete
-Last activity: 2026-03-18 -- Completed 05-03 Pipeline integration with guru-tag parsing and tool execution
+Phase: 6 of 9 (Session Memory Management)
+Plan: 1 of 3 in current phase
+Status: In Progress
+Last activity: 2026-03-18 -- Completed 06-01 DB foundation with asyncpg pool, session types, and MessageStore
 
-Progress: [██████████] 100%
+Progress: [█████████░] 87%
 
 ## Performance Metrics
 
@@ -62,6 +62,7 @@ Progress: [██████████] 100%
 | Phase 05 P01 | 3min | 1 tasks | 4 files |
 | Phase 05 P02 | 3min | 2 tasks | 3 files |
 | Phase 05 P03 | 3min | 2 tasks | 4 files |
+| Phase 06 P01 | 2min | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -100,6 +101,9 @@ Recent decisions affecting current work:
 - [Phase 05]: Backend-scope add-dependency uses exec_command('go get ...') instead of add_dependency endpoint
 - [Phase 05]: db-push triggers backend stop+start cycle (same as _restart_backend)
 - [Phase 05]: Pipeline processes tool calls (load_examples) BEFORE guru-tag parsing, matching Go order of operations
+- [Phase 06]: Stdlib dataclasses for ChatSession/ChatMessage (internal types, not API models)
+- [Phase 06]: Fire-and-forget persist_message catches all exceptions with structured logging
+- [Phase 06]: MessageStore loads max 60 messages per session to bound memory
 
 ### Pending Todos
 
@@ -113,6 +117,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-18T08:06:52.234Z
-Stopped at: Completed 05-03-PLAN.md
+Last session: 2026-03-18T08:24:21.000Z
+Stopped at: Completed 06-01-PLAN.md
 Resume file: None

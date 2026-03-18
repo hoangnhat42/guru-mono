@@ -34,7 +34,7 @@
 ### Agent & Pipeline
 
 - [ ] **AGNT-01**: AI service processes phase pipeline tags (`guru-plan`, `guru-phase-complete`, `guru-phase-start`) for multi-phase development
-- [ ] **AGNT-02**: AI service manages chat sessions in-memory with LRU eviction (max 15 concurrent) and DB persistence
+- [x] **AGNT-02**: AI service manages chat sessions in-memory with LRU eviction (max 15 concurrent) and DB persistence
 - [ ] **AGNT-03**: AI service orchestrates multi-agent pipeline (PM -> Architect -> Engineer) for structured code generation
 - [ ] **AGNT-04**: AI service provides extensible plugin/tool system for agent capabilities (filesystem, git, MCP)
 
@@ -105,7 +105,7 @@
 | TOOL-05 | Phase 9 | Pending |
 | TOOL-06 | Phase 5 | Complete |
 | AGNT-01 | Phase 7 | Pending |
-| AGNT-02 | Phase 6 | Pending |
+| AGNT-02 | Phase 6 | Complete |
 | AGNT-03 | Phase 8 | Pending |
 | AGNT-04 | Phase 8 | Pending |
 | KNOW-01 | Phase 9 | Pending |
