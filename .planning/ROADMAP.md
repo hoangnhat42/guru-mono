@@ -95,14 +95,12 @@ Plans:
   2. Parsed tool commands are dispatched to backend-go APIs and results are streamed back as exec_output events
   3. Multiple independent guru-write commands within a single response execute in parallel
   4. `load_examples` tool calls fetch example code and inject it into subsequent LLM context
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 05-01: TBD
-- [ ] 05-02: TBD
-- [ ] 05-03: TBD
-- [ ] 05-04: TBD
-- [ ] 05-05: TBD
+- [ ] 05-01-PLAN.md — Guru-tag parser with data models, regex patterns, file path normalization, and tests
+- [ ] 05-02-PLAN.md — ToolExecutor with BackendGoClient write extensions, parallel execution, and tests
+- [ ] 05-03-PLAN.md — Pipeline integration with tool call follow-up, guru-tag execution, and event streaming
 
 ### Phase 6: Session & Memory Management
 **Goal**: Chat conversations persist across requests with intelligent memory management that avoids token overflow
@@ -187,7 +185,7 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 2. LLM Client & Streaming | 3/3 | Complete   | 2026-03-18 |
 | 3. SSE Contract & API Gateway | 0/2 | Not started | - |
 | 4. Context & Prompt Engine | 2/2 | Complete   | 2026-03-18 |
-| 5. Guru-Tag Parsing & Tool Execution | 0/5 | Not started | - |
+| 5. Guru-Tag Parsing & Tool Execution | 0/3 | Not started | - |
 | 6. Session & Memory Management | 0/5 | Not started | - |
 | 7. Build Recovery & Phase Pipeline | 0/5 | Not started | - |
 | 8. Multi-Agent Orchestration | 0/5 | Not started | - |
