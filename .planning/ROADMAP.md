@@ -158,14 +158,13 @@ Plans:
   2. Keyword-triggered context documents are loaded and injected when user messages match configured patterns
   3. Embedding-based RAG search retrieves relevant knowledge documents ranked by similarity
   4. Agent decisions and learned patterns persist across sessions and inform future responses
-**Plans**: TBD
+**Plans**: 4 plans
 
 Plans:
-- [ ] 09-01: TBD
-- [ ] 09-02: TBD
-- [ ] 09-03: TBD
-- [ ] 09-04: TBD
-- [ ] 09-05: TBD
+- [ ] 09-01-PLAN.md — Docker sandbox plugin with isolated container execution, resource limits, and tests
+- [ ] 09-02-PLAN.md — Knowledge types, embedding client, KnowledgeStore with pgvector CRUD and chunking
+- [ ] 09-03-PLAN.md — InstructionLoader DB triggers, ContextBuilder RAG search, and lifespan wiring
+- [ ] 09-04-PLAN.md — Agent memory persistence with ContextBuilder integration
 
 ## Progress
 
@@ -182,4 +181,4 @@ Phases execute in numeric order: 1 > 2 > 3 > 4 > 5 > 6 > 7 > 8 > 9
 | 6. Session & Memory Management | 1/3 | In Progress|  |
 | 7. Build Recovery & Phase Pipeline | 3/3 | Complete   | 2026-03-18 |
 | 8. Multi-Agent Orchestration | 2/2 | Complete   | 2026-03-18 |
-| 9. Sandbox & Knowledge Base | 0/5 | Not started | - |
+| 9. Sandbox & Knowledge Base | 0/4 | Not started | - |
