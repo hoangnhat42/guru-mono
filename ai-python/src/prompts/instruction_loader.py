@@ -61,10 +61,6 @@ EXAMPLE_TRIGGERS: dict[str, list[str]] = {
         "react", "vite", "jsx", "tsx", "hook", "useEffect", "useMemo",
         "react router",
     ],
-    "nextjs_examples.md": [
-        "next", "nextjs", "next.js", "app router", "server component",
-        "page", "api route",
-    ],
     "backend_api_examples.md": [
         "api", "endpoint", "route", "backend", "server", "rest", "http",
         "request", "response", "gin", "golang", "go ",
