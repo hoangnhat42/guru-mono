@@ -66,27 +66,3 @@ func DeleteDocument(ctx context.Context, pool *pgxpool.Pool, docID string) error
 	_, err := pool.Exec(ctx, "DELETE FROM project_documents WHERE id = $1", docID)
 	return err
 }
-
-// GetDocumentsText returns concatenated text from all KB documents for AI context.
-func GetDocumentsText(ctx context.Context, pool *pgxpool.Pool, projectID string) string {
-	rows, err := pool.Query(ctx,
-		"SELECT name, content_text FROM project_documents WHERE project_id = $1 AND content_text != ''",
-		projectID)
-	if err != nil {
-		return ""
-	}
-	defer rows.Close()
-
-	var result string
-	for rows.Next() {
-		var name, text string
-		if err := rows.Scan(&name, &text); err != nil {
-			continue
-		}
-		if len(text) > 5000 {
-			text = text[:5000] + "\n... (truncated)"
-		}
-		result += fmt.Sprintf("\n[%s]\n%s\n", name, text)
-	}
-	return result
-}

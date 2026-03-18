@@ -87,18 +87,3 @@ func GetOrCreateByContainerID(ctx context.Context, pool *pgxpool.Pool, container
 
 	return CreateSession(ctx, pool, projectID, containerID, projectName)
 }
-
-// UpdateActivity bumps the updated_at timestamp on a chat session to record
-// recent activity.
-func UpdateActivity(ctx context.Context, pool *pgxpool.Pool, sessionID string) error {
-	query := `UPDATE chat_sessions SET updated_at = NOW() WHERE id = $1`
-
-	tag, err := pool.Exec(ctx, query, sessionID)
-	if err != nil {
-		return fmt.Errorf("update session activity: %w", err)
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("update session activity: no rows affected")
-	}
-	return nil
-}
