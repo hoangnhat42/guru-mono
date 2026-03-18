@@ -83,7 +83,11 @@ const { pathname, search } = useLocation()   // current URL
 
 The platform runs each project behind a proxy at `/containers/{id}/preview/`. The platform injects `VITE_API_BASE=/containers/{id}/preview` into `.env.local` automatically.
 
-The pre-configured axios instance in `src/lib/api.ts` reads `VITE_API_BASE` as its `baseURL`, so you never need to manually prefix API calls.
+There are two distinct env vars:
+- **`VITE_API_BASE`** — platform-injected proxy prefix (e.g., `/containers/{id}/preview`). Used by the axios instance as `baseURL`.
+- **`VITE_API_BASE_URL`** — backend API URL for local dev (e.g., `http://localhost:8000`). Used in `vite.config.ts` proxy target.
+
+The pre-configured axios instance in `src/lib/api.ts` reads `VITE_API_BASE_URL` as its `baseURL` (falling back to `/api`), so you never need to manually prefix API calls.
 
 **Use the axios instance:**
 ```typescript

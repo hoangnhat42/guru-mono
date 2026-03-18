@@ -229,43 +229,36 @@ const handleClick = () => {
 ## API and Data Fetching Errors
 
 ### Error: Network request failed
-**Solution**: Proper error handling:
+**Solution**: Use the axios instance with proper error handling:
 ```tsx
-// ❌ Wrong
+import { api, getErrorMessage } from '@/lib/api'
+
+// ❌ Wrong — no error handling
 const fetchData = async () => {
-  const response = await fetch('/api/data');
-  return response.json();
+  const { data } = await api.get('/api/data');
+  return data;
 };
 
-// ✅ Correct
+// ✅ Correct — with error handling
 const fetchData = async () => {
   try {
-    const response = await fetch('/api/data');
-    
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-    
-    return await response.json();
+    const { data } = await api.get('/api/data');
+    return data;
   } catch (error) {
-    console.error('Fetch error:', error);
+    console.error('Fetch error:', getErrorMessage(error));
     throw error;
   }
 };
 ```
 
 ### Error: JSON parsing failed
-**Solution**: Check content type before parsing:
+**Solution**: axios automatically parses JSON responses. If you need to handle non-JSON:
 ```tsx
-// ✅ Correct
-const response = await fetch('/api/data');
-const contentType = response.headers.get('content-type');
+// ✅ Correct — axios handles JSON automatically
+const { data } = await api.get('/api/data');
 
-if (contentType && contentType.includes('application/json')) {
-  return await response.json();
-} else {
-  return await response.text();
-}
+// For non-JSON responses:
+const { data } = await api.get('/api/file', { responseType: 'text' });
 ```
 
 ## Build and Deployment Errors
