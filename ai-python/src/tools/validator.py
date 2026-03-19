@@ -98,6 +98,11 @@ def validate_commands(
         file_fixes: list[str] = []
         file_warnings: list[str] = []
 
+        # P0: Fix hooks outside component (most critical bug)
+        if cmd.file_path.endswith((".tsx", ".jsx")):
+            fixed_content, hook_fixes = _fix_hooks_outside_component(fixed_content)
+            file_fixes.extend(hook_fixes)
+
         # P0: Add missing React hook imports
         fixed_content, react_fixes = _fix_missing_react_imports(fixed_content)
         file_fixes.extend(react_fixes)
@@ -138,6 +143,82 @@ def validate_commands(
         logger.warning("validator_warning", warning=warn)
 
     return result
+
+
+def _fix_hooks_outside_component(content: str) -> tuple[str, list[str]]:
+    """Move useState/useEffect/etc calls from module scope into the component function.
+
+    Detects the pattern:
+        const [x, setX] = useState(...)   // module scope
+        export function Component() {      // component starts here
+
+    Moves hook lines inside the function body.
+    """
+    fixes: list[str] = []
+    lines = content.split("\n")
+
+    # Find the first exported component function
+    component_line_idx = None
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if re.match(r'^export\s+(default\s+)?function\s+\w+', stripped):
+            component_line_idx = i
+            break
+
+    if component_line_idx is None:
+        return content, fixes
+
+    # Find hook calls BEFORE the component function
+    hook_pattern = re.compile(r'^\s*(?:const\s+\[.*\]\s*=\s*use\w+|use\w+\s*\()')
+    hook_lines: list[int] = []
+    # Also grab computed values that depend on hook state (common pattern)
+    computed_pattern = re.compile(r'^\s*const\s+\w+\s*=\s*\w+\.')
+
+    for i in range(component_line_idx):
+        stripped = lines[i].strip()
+        if not stripped or stripped.startswith("//") or stripped.startswith("import "):
+            continue
+        if stripped.startswith("interface ") or stripped.startswith("type ") or stripped.startswith("enum "):
+            continue
+        if hook_pattern.match(lines[i]):
+            hook_lines.append(i)
+        elif computed_pattern.match(lines[i]) and hook_lines:
+            # Computed values after hooks — likely derived from hook state
+            hook_lines.append(i)
+
+    if not hook_lines:
+        return content, fixes
+
+    # Extract hook lines
+    moved_lines = [lines[i] for i in hook_lines]
+
+    # Remove from original positions (reverse order to preserve indices)
+    for i in sorted(hook_lines, reverse=True):
+        lines.pop(i)
+        # Adjust component_line_idx
+        if i < component_line_idx:
+            component_line_idx -= 1
+
+    # Find the opening brace of the component function
+    # The component function line should contain "{"
+    func_line = lines[component_line_idx]
+    brace_idx = func_line.find("{")
+    if brace_idx == -1:
+        # Opening brace might be on next line
+        if component_line_idx + 1 < len(lines) and "{" in lines[component_line_idx + 1]:
+            insert_at = component_line_idx + 2
+        else:
+            return "\n".join(lines), fixes
+    else:
+        insert_at = component_line_idx + 1
+
+    # Insert moved lines inside the component function with proper indentation
+    indented = ["  " + line.strip() for line in moved_lines if line.strip()]
+    for j, line in enumerate(indented):
+        lines.insert(insert_at + j, line)
+
+    fixes.append(f"Moved {len(hook_lines)} hook/state declarations inside component function")
+    return "\n".join(lines), fixes
 
 
 def _fix_missing_react_imports(content: str) -> tuple[str, list[str]]:

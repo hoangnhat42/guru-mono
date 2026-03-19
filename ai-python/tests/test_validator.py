@@ -93,6 +93,43 @@ def test_no_duplicate_react_import(base_context):
     assert len(result.fixes_applied) == 0
 
 
+# --- P0: Hooks outside component ---
+
+def test_fix_usestate_outside_component(base_context):
+    """useState called at module scope should be moved inside component."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Dashboard.tsx",
+        content='import { useState } from "react";\n\nconst [count, setCount] = useState(0);\n\nexport function Dashboard() {\n  return <div>{count}</div>;\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    # The useState should now be inside the function
+    lines = fixed.content.split("\n")
+    func_started = False
+    hook_inside = False
+    for line in lines:
+        if "export function Dashboard" in line or "export default function Dashboard" in line:
+            func_started = True
+        if func_started and "useState" in line and "import" not in line:
+            hook_inside = True
+    assert hook_inside, "useState should be inside the component function"
+    assert len(result.fixes_applied) > 0
+
+
+def test_no_fix_when_hooks_already_inside(base_context):
+    """Hooks already inside component — no fix needed."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Home.tsx",
+        content='import { useState } from "react";\n\nexport function Home() {\n  const [x, setX] = useState(0);\n  return <div>{x}</div>;\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    # Should have no hooks-related fixes (may have 0 total fixes)
+    hook_fixes = [f for f in result.fixes_applied if "hook" in f.lower() or "moved" in f.lower()]
+    assert len(hook_fixes) == 0
+
+
 # --- P0: Import path checker ---
 
 def test_import_from_existing_template_file(base_context):
