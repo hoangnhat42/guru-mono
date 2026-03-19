@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-9hp: Fix frontend Dockerfile bun install frozen-lockfile failure
+Last activity: 2026-03-19 - Completed quick task 260319-9n8: Fix preview showing 404 page after new project creation
 
 Progress: [██████████] 100%
 
@@ -174,9 +174,10 @@ None yet.
 | 260319-8uy | Switch npm to bun for local and production | 2026-03-19 | 41255c8 | Verified | [260319-8uy-s-a-npm-th-nh-bun-d-ng-bun-cho-local-v-p](./quick/260319-8uy-s-a-npm-th-nh-bun-d-ng-bun-cho-local-v-p/) |
 | 260319-9ay | Fix deploy.sh Docker build error (backend-go) | 2026-03-19 | 7f09eea | Verified | [260319-9ay-fix-deploy-sh-docker-build-error-backend](./quick/260319-9ay-fix-deploy-sh-docker-build-error-backend/) |
 | 260319-9hp | Fix frontend Dockerfile bun install frozen-lockfile failure | 2026-03-19 | 7a92331 | | [260319-9hp-fix-frontend-dockerfile-bun-install-froz](./quick/260319-9hp-fix-frontend-dockerfile-bun-install-froz/) |
+| 260319-9n8 | Fix preview showing 404 page after new project creation | 2026-03-19 | 0cae4e4 | | [260319-9n8-fix-preview-showing-404-page-after-new-p](./quick/260319-9n8-fix-preview-showing-404-page-after-new-p/) |
 
 ## Session Continuity
 
-Last session: 2026-03-18T23:29:43.614Z
-Stopped at: Completed quick task 260319-8uy: Switch npm to bun for local dev and docs
+Last session: 2026-03-19T00:03:01Z
+Stopped at: Completed quick task 260319-9n8: Fix preview showing 404 page after new project creation
 Resume file: None
