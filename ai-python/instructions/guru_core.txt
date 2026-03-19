@@ -25,6 +25,26 @@ date-fns, zod, react-hook-form, recharts
 - API calls MUST use the axios instance from @/lib/api (already configured with base URL).
 - State management: use React Query for server state, zustand for client state, useState for local state.
 
+## ⚠️ CRITICAL: REACT HOOKS RULES
+- **ALL useState, useEffect, useCallback, useMemo, useRef calls MUST be INSIDE a React component function body.**
+- **NEVER declare useState or any hook at module/file scope (outside a function).** This is the #1 most common error.
+- **Correct pattern:**
+```tsx
+export function Dashboard() {
+  const [data, setData] = useState<Item[]>([]);  // ✅ INSIDE function
+  useEffect(() => { ... }, []);                   // ✅ INSIDE function
+  return <div>...</div>;
+}
+```
+- **WRONG pattern (NEVER do this):**
+```tsx
+const [data, setData] = useState<Item[]>([]);  // ❌ OUTSIDE function — CRASH
+export function Dashboard() {
+  return <div>...</div>;
+}
+```
+- Computed values derived from state (filter, map, reduce) MUST also be inside the component function.
+
 ---
 
 ## SECURITY RULES
