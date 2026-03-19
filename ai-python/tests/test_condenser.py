@@ -30,7 +30,7 @@ def _make_mock_llm() -> AsyncMock:
 def _make_condenser(
     llm_client: object | None = None,
     condensation_model: str = "openai/gpt-4o-mini",
-    active_model: str = "minimax/minimax-m2.5",
+    active_model: str = "minimax/minimax-m2.7",
 ) -> Condenser:
     if llm_client is None:
         llm_client = _make_mock_llm()
@@ -75,7 +75,7 @@ def test_count_messages_tokens():
 
 def test_get_context_window_known_model():
     """Known model returns its context window."""
-    condenser = _make_condenser(active_model="minimax/minimax-m2.5")
+    condenser = _make_condenser(active_model="minimax/minimax-m2.7")
     assert condenser.get_context_window() == 1_000_000
 
 

@@ -403,7 +403,7 @@ class Settings(BaseSettings):
     # OpenRouter
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_model: str = "minimax/minimax-m2.5"  # Match Go default
+    openrouter_model: str = "minimax/minimax-m2.7"  # Match Go default
     ai_temperature: float = 1.0                       # Match Go default
 
     # Timeouts

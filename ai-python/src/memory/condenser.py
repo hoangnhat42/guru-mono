@@ -11,7 +11,7 @@ logger = structlog.get_logger()
 
 # Model context windows (OpenRouter reports these)
 MODEL_CONTEXT_WINDOWS: dict[str, int] = {
-    "minimax/minimax-m2.5": 1_000_000,
+    "minimax/minimax-m2.7": 1_000_000,
     "anthropic/claude-sonnet-4": 200_000,
     "openai/gpt-4o": 128_000,
     "openai/gpt-4o-mini": 128_000,

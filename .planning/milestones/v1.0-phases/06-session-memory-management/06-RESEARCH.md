@@ -175,7 +175,7 @@ Skip: verbose code blocks, repeated greetings, routine status messages."""
 ```python
 # Model context windows (OpenRouter reports these)
 MODEL_CONTEXT_WINDOWS = {
-    "minimax/minimax-m2.5": 1_000_000,  # 1M context
+    "minimax/minimax-m2.7": 1_000_000,  # 1M context
     "anthropic/claude-sonnet-4": 200_000,
     "openai/gpt-4o": 128_000,
     "openai/gpt-4o-mini": 128_000,  # Also used for condensation calls

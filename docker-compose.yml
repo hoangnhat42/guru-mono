@@ -76,7 +76,7 @@ services:
       - DATABASE_URL=postgresql://guru:guru@guru-ai-db:5432/guru_db
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
-      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-minimax/minimax-m2.5}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-minimax/minimax-m2.7}
       - DEBUG=false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
