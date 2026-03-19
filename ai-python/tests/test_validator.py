@@ -105,6 +105,32 @@ def test_no_comma_between_if_else(base_context):
     assert len(comma_fixes) == 0
 
 
+def test_remove_stray_comma_in_jsx_prop(base_context):
+    """Remove comma after JSX prop value: rows={3}, → rows={3}"""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Form.tsx",
+        content='export function Form() {\n  return (\n    <Textarea\n      rows={3},\n      {...register("desc")}\n    />\n  )\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    assert "rows={3}," not in fixed.content
+    assert "rows={3}" in fixed.content
+
+
+def test_no_comma_added_in_jsx_attributes(base_context):
+    """Don't add comma between JSX spread props like {...x} followed by {something}."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Form.tsx",
+        content='export function Form() {\n  return <Input value={x}\n    {...register("name")}\n  />\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    # Should NOT have added a comma after value={x}
+    assert "value={x}," not in fixed.content
+
+
 # --- P0: Missing React imports ---
 
 def test_add_missing_usestate_import(base_context):

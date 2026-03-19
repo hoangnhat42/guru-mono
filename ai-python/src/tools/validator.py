@@ -154,49 +154,78 @@ def validate_commands(
 
 
 def _fix_missing_commas(content: str) -> tuple[str, list[str]]:
-    """Fix missing commas between array elements and object properties.
+    """Fix missing commas between array elements AND remove stray commas in JSX props.
 
-    Most common pattern: LLM forgets comma between objects in an array:
+    Fix 1 — Add missing commas: LLM forgets comma between objects in an array:
         { path: '/a', element: <A /> }
         { path: '/b', element: <B /> }   ← missing comma after }
 
-    Also handles:
-        { key: value }
-        { key: value }   ← missing comma in object arrays
+    Fix 2 — Remove stray commas in JSX: LLM adds comma in JSX attribute:
+        <Textarea rows={3}, {...register("x")} />   ← comma WRONG in JSX
     """
     fixes: list[str] = []
     lines = content.split("\n")
+
+    # --- Pass 1: Fix missing commas between array elements ---
     fixed_lines: list[str] = []
-    fix_count = 0
+    add_count = 0
+
+    # Track if we're inside JSX (between < and >) to avoid adding commas there
+    jsx_depth = 0
 
     for i, line in enumerate(lines):
         fixed_lines.append(line)
+        stripped = line.rstrip()
+        trimmed = stripped.strip()
 
-        # Look ahead: current line ends with } or /> and next non-empty line starts with {
-        if i + 1 < len(lines):
-            stripped = line.rstrip()
+        # Simple JSX depth tracking: opening tags increase, closing/self-closing decrease
+        # This is approximate but good enough for our use case
+        if trimmed.startswith("<") and not trimmed.startswith("</") and not trimmed.startswith("{"):
+            jsx_depth += 1
+        if trimmed.endswith("/>") or trimmed.startswith("</"):
+            jsx_depth = max(0, jsx_depth - 1)
+        if trimmed.endswith(">") and not trimmed.endswith("/>") and not trimmed.startswith("<"):
+            # Could be closing > of opening tag
+            pass
+
+        # Only fix commas when NOT inside JSX tags
+        if i + 1 < len(lines) and jsx_depth == 0:
             next_idx = i + 1
-            # Skip blank lines to find next meaningful line
             while next_idx < len(lines) and not lines[next_idx].strip():
                 next_idx += 1
 
             if next_idx < len(lines):
                 next_stripped = lines[next_idx].strip()
 
-                # Pattern 1: } followed by { (missing comma between objects in array)
-                if (stripped.endswith("}") or stripped.endswith("/>")) and next_stripped.startswith("{"):
-                    # Don't add comma if it's already there, or if } is followed by else/catch/etc
+                # Pattern: } followed by { (missing comma between objects in array)
+                if stripped.endswith("}") and next_stripped.startswith("{"):
                     if not stripped.endswith(",") and not next_stripped.startswith(("} else", "} catch", "} finally")):
                         fixed_lines[-1] = stripped + ","
-                        fix_count += 1
+                        add_count += 1
 
-                # Pattern 2: > followed by < in JSX arrays (missing comma between JSX elements in arrays)
-                # e.g., <Route ... />   <Route ... />
-                # Skip this — JSX siblings don't need commas
+    if add_count > 0:
+        fixes.append(f"Added {add_count} missing comma(s) between array/object elements")
 
-    if fix_count > 0:
-        fixes.append(f"Added {fix_count} missing comma(s) between array/object elements")
-        return "\n".join(fixed_lines), fixes
+    content = "\n".join(fixed_lines)
+
+    # --- Pass 2: Remove stray commas in JSX props ---
+    # Pattern: prop={value}, followed by another prop or spread
+    # e.g., rows={3}, {...register("x")}  →  rows={3} {...register("x")}
+    # e.g., rows={3},\n  {...register}  →  rows={3}\n  {...register}
+    jsx_comma_pattern = re.compile(
+        r'(\w+=\{[^}]*\})\s*,\s*(\n\s*(?:\{\.\.\.|\w+=|/>|>))'
+    )
+    new_content, remove_count = jsx_comma_pattern.subn(r'\1 \2', content)
+    if remove_count == 0:
+        # Also try single-line: prop={value}, prop2= or prop={value}, {...
+        jsx_comma_inline = re.compile(
+            r'(\w+=\{[^}]*\}),(\s+(?:\{\.\.\.|\w+=))'
+        )
+        new_content, remove_count = jsx_comma_inline.subn(r'\1\2', content)
+
+    if remove_count > 0:
+        fixes.append(f"Removed {remove_count} stray comma(s) from JSX props")
+        content = new_content
 
     return content, fixes
 
