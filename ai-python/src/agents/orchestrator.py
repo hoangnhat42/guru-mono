@@ -53,6 +53,70 @@ class AgentOrchestrator:
         self._build_recovery = build_recovery
         self._phase_manager = phase_manager
 
+    # Section delimiters used by context_builder
+    _SECTION_DELIMITERS = [
+        "--- CURRENT PHASE ---",
+        "--- KNOWLEDGE BASE ---",
+        "--- RAG KNOWLEDGE ---",
+        "--- AGENT MEMORY ---",
+        "--- PROJECT FILE TREE ---",
+        "--- PROJECT FILE CONTENTS ---",
+        "--- BACKEND STATUS ---",
+    ]
+
+    # Sections to KEEP per agent role (everything else is stripped)
+    _AGENT_SECTIONS: dict[str, set[str]] = {
+        "pm": {
+            "--- CURRENT PHASE ---",
+            "--- KNOWLEDGE BASE ---",
+            "--- RAG KNOWLEDGE ---",
+            "--- AGENT MEMORY ---",
+        },
+        "architect": {
+            "--- CURRENT PHASE ---",
+            "--- KNOWLEDGE BASE ---",
+            "--- RAG KNOWLEDGE ---",
+            "--- AGENT MEMORY ---",
+            "--- PROJECT FILE TREE ---",
+            "--- BACKEND STATUS ---",
+        },
+        # engineer gets full context (no filtering)
+    }
+
+    def _filter_context_for_agent(self, context: str, agent_name: str) -> str:
+        """Filter system context to only include sections relevant to an agent role.
+
+        PM: phase context + knowledge (no file tree/contents/backend status)
+        Architect: + file tree + backend status (no file contents)
+        Engineer: full context (no filtering)
+        """
+        allowed = self._AGENT_SECTIONS.get(agent_name)
+        if allowed is None:
+            # Engineer or unknown agent -- return full context
+            return context
+
+        # Split context on section delimiters and rebuild with only allowed sections
+        parts: list[str] = []
+        current_section: str | None = None
+        current_lines: list[str] = []
+
+        for line in context.split("\n"):
+            stripped = line.strip()
+            if stripped in self._SECTION_DELIMITERS:
+                # Flush previous section
+                if current_section is None or current_section in allowed:
+                    parts.extend(current_lines)
+                current_lines = [line]
+                current_section = stripped
+            else:
+                current_lines.append(line)
+
+        # Flush last section
+        if current_section is None or current_section in allowed:
+            parts.extend(current_lines)
+
+        return "\n".join(parts)
+
     async def run_pipeline(
         self,
         agents: list[AgentConfig],
@@ -100,6 +164,11 @@ class AgentOrchestrator:
                         status=f"agent_{agent.name}",
                         message=f"{agent.display_name} is working...",
                     ),
+                )
+
+                # Filter context per agent role (PM/architect get less, engineer gets all)
+                accumulated["project_context"] = self._filter_context_for_agent(
+                    system_context, agent.name
                 )
 
                 # Build per-agent messages using template placeholders

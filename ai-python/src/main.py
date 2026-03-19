@@ -139,7 +139,7 @@ async def lifespan(app: FastAPI):
     # Create condenser
     condenser = Condenser(
         llm_client=llm_client,
-        condensation_model=settings.condensation_model,
+        condensation_model=settings.condensation_model or settings.openrouter_model,
         active_model=settings.openrouter_model,
     )
     app.state.condenser = condenser

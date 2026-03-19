@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     engineer_model: str = ""
 
     # Session memory
-    condensation_model: str = "openai/gpt-4o-mini"
+    condensation_model: str = ""
     max_sessions: int = 15
 
     # Timeouts

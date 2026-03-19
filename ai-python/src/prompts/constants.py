@@ -8,7 +8,7 @@ AI services.
 MAX_CONTEXT_CHARS = 30_000
 MAX_SINGLE_FILE_CHARS = 6_000
 MAX_FILE_TREE_CHARS = 4_000
-CONTEXT_CACHE_TTL = 30  # seconds
+CONTEXT_CACHE_TTL = 300  # seconds (write-based invalidation handles freshness)
 MAX_CONTEXT_CACHE_ITEMS = 10
 
 PRIORITY_FILES = [
