@@ -111,6 +111,11 @@ def validate_commands(
         fixed_content, react_fixes = _fix_missing_react_imports(fixed_content)
         file_fixes.extend(react_fixes)
 
+        # P0: Fix default/named export mismatch in page components
+        if cmd.file_path.endswith((".tsx", ".jsx")) and "/pages/" in cmd.file_path:
+            fixed_content, export_fixes = _fix_export_default(fixed_content, cmd.file_path)
+            file_fixes.extend(export_fixes)
+
         # P0: Check import paths exist
         path_warnings = _check_import_paths(fixed_content, all_known_files, cmd.file_path)
         file_warnings.extend(path_warnings)
@@ -151,6 +156,33 @@ def validate_commands(
         logger.warning("validator_warning", warning=warn)
 
     return result
+
+
+def _fix_export_default(content: str, file_path: str) -> tuple[str, list[str]]:
+    """Fix named export → default export for page components.
+
+    Page components (src/pages/*.tsx) are imported as default in App.tsx:
+        import Dashboard from '@/pages/Dashboard'
+
+    But LLM often generates named export:
+        export function Dashboard() { ... }
+
+    This fix converts to:
+        export default function Dashboard() { ... }
+    """
+    fixes: list[str] = []
+
+    # Check if there's already a default export
+    if re.search(r'export\s+default\s+', content):
+        return content, fixes
+
+    # Find named export function (the main component)
+    match = re.search(r'^(export\s+)(function\s+\w+)', content, re.MULTILINE)
+    if match:
+        content = content[:match.start()] + match.group(1) + "default " + match.group(2) + content[match.end():]
+        fixes.append(f"Added 'default' to export in {file_path} (required for default import in App.tsx)")
+
+    return content, fixes
 
 
 def _fix_missing_commas(content: str) -> tuple[str, list[str]]:

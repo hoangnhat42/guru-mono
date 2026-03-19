@@ -94,6 +94,20 @@ const router = createBrowserRouter([
 ```
 This applies to ALL arrays: route configs, table columns, menu items, chart data, etc.
 
+## ⚠️ CRITICAL: PAGE COMPONENTS MUST USE `export default function`
+Every component in `src/pages/` MUST use `export default function` because App.tsx imports them as default:
+```tsx
+// App.tsx uses DEFAULT imports:
+import Dashboard from '@/pages/Dashboard'
+
+// ✅ CORRECT — page component uses export default
+export default function Dashboard() { return <div>...</div> }
+
+// ❌ WRONG — named export causes runtime error "does not provide an export named 'default'"
+export function Dashboard() { return <div>...</div> }
+```
+Components in `src/components/` can use named exports. Only `src/pages/` MUST be default.
+
 ---
 
 ## SECURITY RULES

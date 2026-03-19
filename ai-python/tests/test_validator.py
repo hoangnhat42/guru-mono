@@ -53,6 +53,47 @@ def base_context():
 
 # --- P0: Missing React imports ---
 
+# --- P0: Export default for pages ---
+
+def test_fix_named_export_to_default(base_context):
+    """Page component with named export should get 'default' added."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Dashboard.tsx",
+        content='import { useState } from "react";\n\nexport function Dashboard() {\n  return <div>Hi</div>;\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    assert "export default function Dashboard" in fixed.content
+    assert len(result.fixes_applied) > 0
+
+
+def test_no_double_default_export(base_context):
+    """Already has default export — don't add another."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Dashboard.tsx",
+        content='export default function Dashboard() {\n  return <div>Hi</div>;\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    assert fixed.content.count("export default") == 1
+    export_fixes = [f for f in result.fixes_applied if "default" in f.lower()]
+    assert len(export_fixes) == 0
+
+
+def test_no_default_fix_for_non_page_files(base_context):
+    """Non-page components should NOT be auto-defaulted."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/components/Button.tsx",
+        content='export function Button() {\n  return <button>Click</button>;\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    assert "export default" not in fixed.content
+
+
 # --- P0: Missing commas ---
 
 def test_fix_missing_comma_in_router_array(base_context):
