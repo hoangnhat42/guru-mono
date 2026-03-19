@@ -257,7 +257,7 @@ export const WorkspaceDashboard = ({
           );
           if (container) {
             if (container.url) {
-              setContainerUrl(`/containers/${containerId}/preview`);
+              setContainerUrl(`/containers/${containerId}/preview/`);
               setFrontendStatus("running");
             }
             setProjectInfo({

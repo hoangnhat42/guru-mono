@@ -152,6 +152,11 @@ Users often describe what they want, not how to build it:
   ```
   Route definitions go in `src/router.tsx`. App.tsx only renders `<RouterProvider />`.
 
+**CRITICAL — Navigation links:** The app runs inside an iframe under a proxy prefix. Using raw `<a href="/">` or `window.location.href = "/"` will navigate OUTSIDE the preview and break the app. You MUST:
+- Use React Router's `<Link to="/">` or `useNavigate()` for ALL internal navigation — these respect the `basename` automatically.
+- NEVER use `<a href="/path">` for internal navigation. Only use `<a>` for external URLs (https://...).
+- NEVER use `window.location.href` or `window.location.pathname` for internal navigation.
+
 ### Environment Variables
 - Frontend env vars: `import.meta.env.VITE_*` (NEVER `process.env.*` in frontend)
 - The platform injects `BACKEND_PORT` — do NOT use it directly in frontend code

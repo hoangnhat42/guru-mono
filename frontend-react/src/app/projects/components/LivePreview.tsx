@@ -14,7 +14,7 @@ interface LivePreviewProps {
  * (React rewrite forwards /containers/:path* to the backend).
  */
 const buildPreviewUrl = (containerId: string): string => {
-  return `/containers/${containerId}/preview`;
+  return `/containers/${containerId}/preview/`;
 };
 
 export const LivePreview = ({
@@ -89,6 +89,30 @@ export const LivePreview = ({
       if (readyPollRef.current) clearInterval(readyPollRef.current);
     };
   }, [container, containerId, isServerReady]);
+
+  // Guard: if the iframe navigates outside the preview prefix (e.g. to "/"),
+  // reset it back to the correct preview URL so it doesn't show the parent app.
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe || !isServerReady) return;
+
+    const expectedPrefix = `/containers/${containerId}/preview`;
+
+    const onLoad = () => {
+      try {
+        const iframePath = iframe.contentWindow?.location.pathname;
+        if (iframePath && !iframePath.startsWith(expectedPrefix)) {
+          // Iframe escaped the preview — reset it
+          iframe.src = buildPreviewUrl(containerId);
+        }
+      } catch {
+        // cross-origin — can't inspect, that's fine
+      }
+    };
+
+    iframe.addEventListener("load", onLoad);
+    return () => iframe.removeEventListener("load", onLoad);
+  }, [containerId, isServerReady]);
 
   // Refresh iframe when file operations complete.
   // Debounced to avoid multiple reloads when batch operations fire.
