@@ -169,6 +169,20 @@ async def run_chat_pipeline(
         else:
             processed = ProcessedResponse(cleaned_content=full_response)
 
+        # 6a. Process IR if present (BA phase output)
+        if processed.has_ir and backend_client is not None:
+            from src.ir.parser import parse_ir_json
+            from src.ir.store import IRStore
+
+            ir, ir_errors = parse_ir_json(processed.ir_json)
+            if ir is not None:
+                ir_store = IRStore(backend_client)
+                await ir_store.save_ir(request.container_id, ir, auth_token)
+                await ir_store.generate_and_save_contracts(request.container_id, ir, auth_token)
+                logger.info("ir_processed", container_id=request.container_id, entities=len(ir.entities))
+            elif ir_errors:
+                logger.warning("ir_parse_failed", container_id=request.container_id, errors=ir_errors)
+
         # 7. Validate and fix commands before execution
         if processed.has_commands:
             container_ctx = ContainerContext()

@@ -113,6 +113,16 @@ class ContextBuilder:
             project_ctx = await self._build_project_context(container_id, auth_token)
             self._cache[container_id] = project_ctx
 
+        # Inject IR contracts for code generation phases
+        contract_ctx = ""
+        if self._backend is not None:
+            try:
+                from src.ir.store import IRStore
+                ir_store = IRStore(self._backend)
+                contract_ctx = await ir_store.load_contract_context(container_id, auth_token)
+            except Exception:
+                logger.warning("contract_context_load_failed", exc_info=True)
+
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         logger.info(
             "context_built",
@@ -122,11 +132,12 @@ class ContextBuilder:
             context_files=len(ctx_files),
             has_rag=bool(rag_text),
             has_memory=bool(memory_text),
+            has_contracts=bool(contract_ctx),
             elapsed_ms=elapsed_ms,
         )
 
-        # Assemble: core + memory + examples + context + project_ctx + rag
-        return core + memory_text + example_text + context_text + project_ctx + rag_text
+        # Assemble: core + memory + examples + context + project_ctx + contracts + rag
+        return core + memory_text + example_text + context_text + project_ctx + contract_ctx + rag_text
 
     def invalidate(self, container_id: str) -> None:
         """Remove cached project context for a container."""
