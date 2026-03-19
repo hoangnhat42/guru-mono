@@ -208,15 +208,16 @@ const categories: { id: string; name: string; icon: LucideIcon }[] = [
 
 const autoDetectCategory = (prompt: string): string => {
   const lower = prompt.toLowerCase();
-  if (/order|invoice|payment|checkout|cart|purchase/.test(lower)) return "orders";
-  if (/inventory|stock|warehouse|product|sku/.test(lower)) return "inventory";
-  if (/customer|client|crm|contact|lead/.test(lower)) return "crm";
-  if (/analytics|report|dashboard|chart|metric/.test(lower)) return "analytics";
+  // More specific patterns first to avoid false matches
+  if (/invoice|bill|receipt|accounting/.test(lower)) return "invoice";
+  if (/warehouse|storage|location|bin/.test(lower)) return "warehouse";
+  if (/procure|supplier|vendor|purchase order/.test(lower)) return "procurement";
   if (/manufactur|production|assembly|bom/.test(lower)) return "manufacturing";
   if (/maintenance|repair|asset|equipment/.test(lower)) return "maintenance";
-  if (/procure|supplier|vendor|purchase order/.test(lower)) return "procurement";
-  if (/warehouse|storage|location|bin/.test(lower)) return "warehouse";
-  if (/invoice|bill|receipt|accounting/.test(lower)) return "invoice";
+  if (/inventory|stock|product|sku/.test(lower)) return "inventory";
+  if (/order|payment|checkout|cart|purchase/.test(lower)) return "orders";
+  if (/customer|client|crm|contact|lead/.test(lower)) return "crm";
+  if (/analytics|report|dashboard|chart|metric/.test(lower)) return "analytics";
   return "other";
 };
 

@@ -370,7 +370,7 @@ export const ChatInput = ({
           <button
             type="button"
             onClick={handleSend}
-            disabled={(!inputValue.trim() && allFiles.length === 0) || disabled || isProcessing}
+            disabled={(!inputValue.trim() && allFiles.length === 0 && (!excelAnalyses || excelAnalyses.length === 0)) || disabled || isProcessing}
             className="shrink-0 p-2.5 btn-gradient text-white disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-all hover:shadow-[var(--glow-accent-strong)] disabled:shadow-none"
           >
             <Send className="w-4 h-4" />

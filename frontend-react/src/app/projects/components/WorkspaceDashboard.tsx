@@ -578,7 +578,7 @@ export const WorkspaceDashboard = ({
   const handleSendMessage = async (attachments?: File[]): Promise<void> => {
     const allAttachments = [...(attachments || []), ...pendingFiles];
 
-    if (!inputValue.trim() && allAttachments.length === 0) return;
+    if (!inputValue.trim() && allAttachments.length === 0 && excelAnalyses.length === 0) return;
     if (isLoading) return;
 
     const totalSize = allAttachments.reduce((sum, file) => sum + file.size, 0);
@@ -594,7 +594,8 @@ export const WorkspaceDashboard = ({
     let enrichedMessage = userInput;
     if (excelAnalyses.length > 0) {
       const analysisContext = excelAnalyses.map(a => a.analysisPrompt).join("\n\n");
-      enrichedMessage = `${userInput}\n\n<useful-context>\n${analysisContext}\n</useful-context>`;
+      const baseMessage = userInput.trim() || "Please analyze the uploaded Excel data and suggest an app to manage this data.";
+      enrichedMessage = `${baseMessage}\n\n<useful-context>\n${analysisContext}\n</useful-context>`;
       setExcelAnalyses([]);
     }
     setIsLoading(true);
@@ -606,7 +607,7 @@ export const WorkspaceDashboard = ({
     const optimisticUserMsg: Message = {
       id: `optimistic-${Date.now()}`,
       role: "user",
-      content: userInput,
+      content: userInput.trim() || "Analyze uploaded Excel data and suggest an app",
       timestamp: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimisticUserMsg]);
