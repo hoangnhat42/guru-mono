@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-d6q: Remove placeholder patching from process.go
+Last activity: 2026-03-19 - Completed quick task 260319-dfw: Fix redundant guru XML tag rendering
 
 Progress: [██████████] 100%
 
@@ -177,6 +177,7 @@ None yet.
 | 260319-9n8 | Fix preview showing 404 page after new project creation | 2026-03-19 | 0cae4e4 | | [260319-9n8-fix-preview-showing-404-page-after-new-p](./quick/260319-9n8-fix-preview-showing-404-page-after-new-p/) |
 | 260319-cse | Embed FE/BE template repos into source code | 2026-03-19 | 9129a71 | | [260319-cse-embed-fe-be-template-repos-into-source-c](./quick/260319-cse-embed-fe-be-template-repos-into-source-c/) |
 | 260319-d6q | Use env var in vite.config.ts, remove placeholder patching from process.go | 2026-03-19 | - | | [260319-d6q-use-env-var-in-vite-config-ts-instead-of](./quick/260319-d6q-use-env-var-in-vite-config-ts-instead-of/) |
+| 260319-dfw | Fix redundant guru XML tag rendering during and after streaming | 2026-03-19 | 20cd3b2 | | [260319-dfw-fix-redundant-guru-xml-tag-rendering-dur](./quick/260319-dfw-fix-redundant-guru-xml-tag-rendering-dur/) |
 
 ## Session Continuity
 
