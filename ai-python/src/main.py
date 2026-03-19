@@ -18,6 +18,7 @@ from src.pipeline.phase_manager import PhaseManager
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
 from src.recovery.build_checker import BuildRecoveryService
+from src.recovery.frontend_recovery import FrontendRecoveryService
 from src.tools.executor import ToolExecutor
 from src.tools.plugins.exec import ExecPlugin
 from src.tools.plugins.filesystem import FilesystemPlugin
@@ -91,6 +92,7 @@ async def lifespan(app: FastAPI):
 
     # Create build recovery and phase manager
     build_recovery = BuildRecoveryService(backend_client, tool_executor)
+    frontend_recovery = FrontendRecoveryService(backend_client, tool_executor)
     phase_manager = PhaseManager(backend_client)
 
     # Create tool registry and register plugins
@@ -115,6 +117,7 @@ async def lifespan(app: FastAPI):
     app.state.tool_executor = tool_executor
     app.state.instruction_loader = instruction_loader
     app.state.build_recovery = build_recovery
+    app.state.frontend_recovery = frontend_recovery
     app.state.phase_manager = phase_manager
     app.state.tool_registry = tool_registry
     app.state.agent_configs = agent_configs

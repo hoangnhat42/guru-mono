@@ -32,6 +32,7 @@ async def chat_stream(request: Request, body: ChatRequest):
     session_manager = request.app.state.session_manager
     condenser = request.app.state.condenser
     build_recovery = request.app.state.build_recovery
+    frontend_recovery = request.app.state.frontend_recovery
     phase_manager = request.app.state.phase_manager
     orchestrator = request.app.state.orchestrator
     agent_configs = request.app.state.agent_configs
@@ -45,7 +46,8 @@ async def chat_stream(request: Request, body: ChatRequest):
         return run_chat_pipeline(
             body, bus, llm_client, context_builder, tool_executor, instruction_loader,
             session_manager=session_manager, condenser=condenser,
-            build_recovery=build_recovery, phase_manager=phase_manager,
+            build_recovery=build_recovery, frontend_recovery=frontend_recovery,
+            phase_manager=phase_manager,
             auth_token=auth_token,
             backend_client=backend_client,
         )

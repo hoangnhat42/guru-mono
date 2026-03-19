@@ -19,6 +19,7 @@ from src.pipeline.phase_manager import PhaseManager
 from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
 from src.recovery.build_checker import BuildRecoveryService
+from src.recovery.frontend_recovery import FrontendRecoveryService
 from src.tools.executor import ToolExecutor
 from src.tools.models import ProcessedResponse
 from src.tools.parser import parse_guru_tags, parse_load_examples
@@ -37,6 +38,7 @@ async def run_chat_pipeline(
     session_manager: SessionManager | None = None,
     condenser: Condenser | None = None,
     build_recovery: BuildRecoveryService | None = None,
+    frontend_recovery: FrontendRecoveryService | None = None,
     phase_manager: PhaseManager | None = None,
     auth_token: str = "",
     backend_client: BackendGoClient | None = None,
@@ -236,6 +238,28 @@ async def run_chat_pipeline(
                     bus, client, request.container_id,
                     messages, full_response, auth_token,
                 )
+                # Invalidate context cache after recovery may have written more files
+                context_builder.invalidate(request.container_id)
+
+        # 7d. Frontend build recovery for TypeScript/JSX file writes
+        if frontend_recovery is not None and processed.has_commands:
+            _CODE_EXTS = (".ts", ".tsx", ".js", ".jsx")
+            has_code_writes = any(
+                cmd.type == "write"
+                and not cmd.file_path.startswith("backend/")
+                and cmd.file_path.endswith(_CODE_EXTS)
+                for cmd in processed.commands
+            )
+            if has_code_writes:
+                fe_build_result = await frontend_recovery.check_and_fix(
+                    bus, client, request.container_id,
+                    messages, full_response, auth_token,
+                )
+                if not fe_build_result.success:
+                    logger.warning(
+                        "frontend_build_degraded",
+                        container_id=request.container_id,
+                    )
                 # Invalidate context cache after recovery may have written more files
                 context_builder.invalidate(request.container_id)
 
