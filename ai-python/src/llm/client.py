@@ -101,6 +101,7 @@ class OpenRouterClient:
             "messages": messages,
             "stream": True,
             "temperature": temperature if temperature is not None else self._temperature,
+            "max_tokens": 16000,
         }
 
         async with self._client.stream("POST", url, headers=headers, json=body) as response:
