@@ -41,6 +41,9 @@ GURU_PHASE_START_RE = re.compile(
     r'<guru-phase-start\s+key="([^"]+)"\s*/>'
 )
 
+# IR tag pattern
+GURU_IR_RE = re.compile(r'<guru-ir>(.*?)</guru-ir>', re.DOTALL)
+
 # Tool call pattern (from tool_processor.go)
 LOAD_EXAMPLES_RE = re.compile(r'<load_examples>(.*?)</load_examples>', re.DOTALL)
 
@@ -164,6 +167,13 @@ def parse_guru_tags(response: str) -> ProcessedResponse:
             key=match.group(1),
         ))
 
+    # --- Extract IR JSON ---
+
+    ir_json = ""
+    ir_match = GURU_IR_RE.search(response)
+    if ir_match:
+        ir_json = ir_match.group(1).strip()
+
     # --- Clean response text ---
 
     cleaned = response
@@ -190,6 +200,9 @@ def parse_guru_tags(response: str) -> ProcessedResponse:
     # Remove load_examples tags
     cleaned = LOAD_EXAMPLES_RE.sub("", cleaned)
 
+    # Remove IR tags
+    cleaned = GURU_IR_RE.sub("", cleaned)
+
     # Collapse excessive whitespace but preserve structure
     cleaned = cleaned.strip()
 
@@ -200,6 +213,8 @@ def parse_guru_tags(response: str) -> ProcessedResponse:
         phase_plan=phase_plan,
         phase_transitions=phase_transitions,
         has_phase_plan=len(phase_plan) > 0,
+        ir_json=ir_json,
+        has_ir=bool(ir_json),
     )
 
 

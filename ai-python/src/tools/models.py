@@ -27,6 +27,8 @@ class ProcessedResponse:
     phase_plan: list["PhasePlanEntry"] = field(default_factory=list)
     phase_transitions: list["PhaseTransition"] = field(default_factory=list)
     has_phase_plan: bool = False
+    ir_json: str = ""  # Raw JSON from <guru-ir> tag
+    has_ir: bool = False
 
 
 @dataclass
