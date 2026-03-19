@@ -341,6 +341,27 @@ export default defineConfig({
 		return 0, fmt.Errorf("write .env.local: %w", err)
 	}
 
+	// Patch src/App.tsx — ensure BrowserRouter has basename for proxy routing
+	appTsxPath := filepath.Join(projectDir, "src", "App.tsx")
+	if appTsxBytes, err := os.ReadFile(appTsxPath); err == nil {
+		appTsx := string(appTsxBytes)
+		if strings.Contains(appTsx, "<BrowserRouter>") {
+			appTsx = strings.Replace(appTsx, "<BrowserRouter>", `<BrowserRouter basename={import.meta.env.BASE_URL}>`, 1)
+			if err := os.WriteFile(appTsxPath, []byte(appTsx), 0644); err != nil {
+				log.Printf("[process] warning: failed to patch App.tsx basename: %v", err)
+			}
+		}
+	}
+
+	// Also handle createBrowserRouter pattern (if template is updated)
+	routerTsxPath := filepath.Join(projectDir, "src", "router.tsx")
+	if routerBytes, err := os.ReadFile(routerTsxPath); err == nil {
+		routerTsx := string(routerBytes)
+		if strings.Contains(routerTsx, "createBrowserRouter(") && !strings.Contains(routerTsx, "basename") {
+			log.Printf("[process] warning: router.tsx uses createBrowserRouter without basename")
+		}
+	}
+
 	// Install dependencies
 	log.Printf("[process] installing frontend dependencies for %s", id)
 	installCtx, installCancel := context.WithTimeout(context.Background(), 120*time.Second)
