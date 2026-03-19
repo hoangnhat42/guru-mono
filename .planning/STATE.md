@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: "Completed quick task 260319-dfw: Fix redundant guru XML tag rendering"
-last_updated: "2026-03-19T02:46:49.890Z"
-last_activity: "2026-03-19 - Completed quick task 260319-d6q: Remove placeholder patching from process.go"
+stopped_at: "Completed quick task 260319-dkc: Update AI instructions to frontend-first"
+last_updated: "2026-03-19T02:56:24.785Z"
+last_activity: "2026-03-19 - Completed quick task 260319-dfw: Fix redundant guru XML tag rendering"
 progress:
   total_phases: 0
   completed_phases: 0
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-18)
 Phase: 9 of 9 (Sandbox & Knowledge Base)
 Plan: 4 of 4 in current phase
 Status: Complete
-Last activity: 2026-03-19 - Completed quick task 260319-dfw: Fix redundant guru XML tag rendering
+Last activity: 2026-03-19 - Completed quick task 260319-dkc: Update AI instructions to frontend-first strategy
 
 Progress: [██████████] 100%
 
@@ -178,9 +178,10 @@ None yet.
 | 260319-cse | Embed FE/BE template repos into source code | 2026-03-19 | 9129a71 | | [260319-cse-embed-fe-be-template-repos-into-source-c](./quick/260319-cse-embed-fe-be-template-repos-into-source-c/) |
 | 260319-d6q | Use env var in vite.config.ts, remove placeholder patching from process.go | 2026-03-19 | - | | [260319-d6q-use-env-var-in-vite-config-ts-instead-of](./quick/260319-d6q-use-env-var-in-vite-config-ts-instead-of/) |
 | 260319-dfw | Fix redundant guru XML tag rendering during and after streaming | 2026-03-19 | 20cd3b2 | | [260319-dfw-fix-redundant-guru-xml-tag-rendering-dur](./quick/260319-dfw-fix-redundant-guru-xml-tag-rendering-dur/) |
+| 260319-dkc | Update AI instructions to frontend-first strategy | 2026-03-19 | 95b93c5 | | [260319-dkc-update-ai-instructions-to-frontend-first](./quick/260319-dkc-update-ai-instructions-to-frontend-first/) |
 
 ## Session Continuity
 
-Last session: 2026-03-19T02:46:49.888Z
-Stopped at: Completed quick task 260319-dfw: Fix redundant guru XML tag rendering
+Last session: 2026-03-19T02:56:24.782Z
+Stopped at: Completed quick task 260319-dkc: Update AI instructions to frontend-first
 Resume file: None
