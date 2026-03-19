@@ -43,6 +43,24 @@ class ToolExecutor:
             )
             results.extend(write_results)
 
+            # Safety net: if pages/ or router written but App.tsx not updated, auto-generate router App.tsx
+            written_paths = {cmd.file_path for cmd in writes}
+            has_page_writes = any("src/pages/" in p or "src/router" in p for p in written_paths)
+            has_app_write = any(p.endswith("App.tsx") or p.endswith("App.jsx") for p in written_paths)
+            if has_page_writes and not has_app_write:
+                logger.warning("app_tsx_safety_net", container_id=container_id,
+                               msg="Pages written but App.tsx not updated — auto-generating router")
+                app_tsx = self._generate_router_app(writes)
+                if app_tsx:
+                    result = await self._client.write_file(container_id, "src/App.tsx", app_tsx, auth_token)
+                    results.append(ExecResult(
+                        command="write src/App.tsx (auto-generated router)",
+                        scope="frontend",
+                        output="Auto-generated App.tsx with router for new pages",
+                        exit_code=0 if result else 1,
+                        success=bool(result),
+                    ))
+
             # Restart backend if any write targeted backend/ files
             if any(cmd.file_path.startswith("backend/") for cmd in writes):
                 await self._restart_backend(container_id, auth_token)
@@ -146,6 +164,74 @@ class ToolExecutor:
             exit_code=1,
             success=False,
         )
+
+    def _generate_router_app(self, writes: list[GuruCommand]) -> str | None:
+        """Generate a basic App.tsx with router for written page files."""
+        import re
+
+        pages: list[tuple[str, str, str]] = []  # (component_name, import_path, route_path)
+        layout_path: str | None = None
+
+        for cmd in writes:
+            if not cmd.file_path.startswith("src/"):
+                continue
+
+            # Detect layout component
+            if "layout" in cmd.file_path.lower() and cmd.file_path.endswith(".tsx"):
+                layout_path = cmd.file_path.replace("src/", "@/").replace(".tsx", "")
+                continue
+
+            # Detect page components
+            if "src/pages/" in cmd.file_path and cmd.file_path.endswith(".tsx"):
+                filename = cmd.file_path.split("/")[-1].replace(".tsx", "")
+                import_path = cmd.file_path.replace("src/", "@/").replace(".tsx", "")
+                # Convert filename to route: Dashboard -> /, PurchaseOrders -> /purchase-orders
+                if filename.lower() == "dashboard":
+                    route = "/"
+                else:
+                    route = "/" + re.sub(r"([A-Z])", r"-\1", filename).lower().lstrip("-")
+                pages.append((filename, import_path, route))
+
+        if not pages:
+            return None
+
+        # Build imports
+        imports = ["import { createBrowserRouter, RouterProvider } from 'react-router-dom'"]
+        if layout_path:
+            imports.append(f"import Layout from '{layout_path}'")
+        for name, path, _ in pages:
+            imports.append(f"import {name} from '{path}'")
+
+        # Build routes
+        if layout_path:
+            children = []
+            for name, _, route in pages:
+                children.append(f"        {{ path: '{route}', element: <{name} /> }}")
+            routes = f"""  {{
+    path: '/',
+    element: <Layout />,
+    children: [
+{chr(10).join(children)}
+    ],
+  }}"""
+        else:
+            route_lines = []
+            for name, _, route in pages:
+                route_lines.append(f"  {{ path: '{route}', element: <{name} /> }}")
+            routes = chr(10).join(route_lines)
+
+        return f"""{chr(10).join(imports)}
+
+const router = createBrowserRouter([
+{routes}
+], {{
+  basename: import.meta.env.BASE_URL,
+}})
+
+export default function App() {{
+  return <RouterProvider router={{router}} />
+}}
+"""
 
     async def _restart_backend(
         self, container_id: str, auth_token: str
