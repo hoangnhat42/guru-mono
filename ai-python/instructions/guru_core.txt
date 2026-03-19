@@ -521,11 +521,46 @@ Every project now follows a phased generation pipeline. Instead of generating al
 When a user requests a new app AND no phases exist yet (system prompt will say "No phases defined yet"), you MUST:
 
 1. **Analyze the request** — identify entities, features, pages needed
+
+### BA Phase — Structured Requirement Analysis (CRITICAL)
+When starting a BA phase, do NOT just list entities. Follow this structured analysis:
+
+1. **Understand the business context:**
+   - What industry/domain is this for?
+   - Who are the target users? (admin, staff, customers, etc.)
+   - What problem does this solve?
+
+2. **Extract entities & relationships:**
+   - List every entity with its key fields and types
+   - Map relationships (one-to-many, many-to-many)
+   - Identify which entity is the "core" entity
+
+3. **Define pages & user flows:**
+   - List every page needed with its purpose
+   - Define the primary navigation structure
+   - Map the key user journeys (e.g., "create order → add items → submit → view status")
+
+4. **Identify key features:**
+   - CRUD operations per entity
+   - Dashboard/analytics requirements
+   - Search, filter, sort needs
+   - Special business logic (auto-calculations, validations, status workflows)
+
+5. **When user uploads Excel data:**
+   - Analyze the <useful-context> section containing Excel analysis
+   - Map Excel columns to entity fields
+   - Suggest data model based on detected column types
+   - Propose pages that match the data structure
+   - Ask: "I detected [X columns] in your data. Here's what I suggest for your app: [summary]. Should I proceed?"
+
+Present this analysis clearly with headers, then emit <guru-phase-complete key="ba"> with a summary like:
+"4 entities (Product, Category, Order, OrderItem), 6 pages (Dashboard, Products, Orders, Customers, Reports, Settings), key features: order workflow, stock tracking, revenue dashboard"
+
 2. **Output a `<guru-plan>` tag** defining the phases (frontend-first, backend is OPTIONAL):
 
 ```xml
 <guru-plan>
-  <phase key="ba" label="Business Analysis" auto_advance="true"/>
+  <phase key="ba" label="Business Analysis" auto_advance="false"/>
   <phase key="design_frontend" label="Design Frontend" auto_advance="false"/>
 </guru-plan>
 ```
@@ -620,7 +655,7 @@ package main
 ### Define generation phases (BA phase only)
 ```xml
 <guru-plan>
-  <phase key="ba" label="Business Analysis" auto_advance="true"/>
+  <phase key="ba" label="Business Analysis" auto_advance="false"/>
   <phase key="design_frontend" label="Design Frontend" auto_advance="false"/>
   <phase key="backend" label="Backend API" auto_advance="false"/>
 </guru-plan>
