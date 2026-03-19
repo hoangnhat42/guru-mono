@@ -41,6 +41,7 @@ import {
   getAuthHeaders,
 } from "../../../lib/backend/api";
 import { ChatInput } from "../../create/components/ChatInput";
+import { type ExcelAnalysis } from "@/lib/excel-analyzer";
 import { ChatMessage } from "../../create/components/ChatMessage";
 import CodeEditor from "../../editor/CodeEditor";
 import { LivePreview } from "./LivePreview";
@@ -125,6 +126,7 @@ export const WorkspaceDashboard = ({
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [excelAnalyses, setExcelAnalyses] = useState<ExcelAnalysis[]>([]);
   const [sidebarWidth, setSidebarWidth] = useState<number>(380);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
@@ -588,6 +590,13 @@ export const WorkspaceDashboard = ({
     const userInput = inputValue;
     setInputValue("");
     setPendingFiles([]);
+    // Enrich message with Excel analysis context if present
+    let enrichedMessage = userInput;
+    if (excelAnalyses.length > 0) {
+      const analysisContext = excelAnalyses.map(a => a.analysisPrompt).join("\n\n");
+      enrichedMessage = `${userInput}\n\n<useful-context>\n${analysisContext}\n</useful-context>`;
+      setExcelAnalyses([]);
+    }
     setIsLoading(true);
     setGenerationStatus("analyzing");
 
@@ -645,7 +654,7 @@ export const WorkspaceDashboard = ({
 
     const cancel = sendChatMessageStream(
       containerId,
-      userInput,
+      enrichedMessage,
       attachmentData,
       (data) => {
         try {
@@ -1367,6 +1376,9 @@ export const WorkspaceDashboard = ({
                   disabled={isLoading}
                   pendingFiles={pendingFiles}
                   onRemovePendingFile={removePendingFile}
+                  excelAnalyses={excelAnalyses}
+                  onExcelAnalysisAdd={(analysis) => setExcelAnalyses(prev => [...prev, analysis])}
+                  onExcelAnalysisRemove={(index) => setExcelAnalyses(prev => prev.filter((_, i) => i !== index))}
                 />
               </div>
             </div>
@@ -1529,6 +1541,9 @@ export const WorkspaceDashboard = ({
                       disabled={isLoading}
                       pendingFiles={pendingFiles}
                       onRemovePendingFile={removePendingFile}
+                      excelAnalyses={excelAnalyses}
+                      onExcelAnalysisAdd={(analysis) => setExcelAnalyses(prev => [...prev, analysis])}
+                      onExcelAnalysisRemove={(index) => setExcelAnalyses(prev => prev.filter((_, i) => i !== index))}
                     />
                   </div>
                 </div>
