@@ -109,6 +109,10 @@ CONTEXT_TRIGGERS: dict[str, list[str]] = {
         "system", "s\u00e0n", "platform", "qu\u1ea3n l\u00ed", "order",
         "ecommerce", "e-commerce", "inventory", "kho",
     ],
+    "allowed_deps.md": [
+        "dependency", "package", "install", "import", "library",
+        "npm", "bun add", "add-dependency",
+    ],
 }
 
 
