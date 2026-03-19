@@ -190,6 +190,61 @@ const [tasks, setTasks] = useState<Task[]>([])
 
 **This approach is faster** — no time wasted generating 50+ lines of fake data arrays. The layout and design quality is what matters.
 
+### Frontend Design Quality Standards (CRITICAL)
+
+Generate frontends that look like they were designed by a professional UI designer, not a developer. Follow these rules:
+
+#### Layout Principles
+- **Use whitespace generously** — padding of 24-32px on containers, 16-20px gaps between elements
+- **Visual hierarchy** — use font sizes (text-2xl for headings, text-sm for secondary), font weights (font-bold, font-medium, font-normal), and color contrast to guide the eye
+- **Consistent spacing** — use Tailwind's spacing scale consistently (space-y-4, gap-6, p-6)
+- **Max-width containers** — content should never stretch full width on large screens. Use max-w-7xl mx-auto
+
+#### Color & Theming
+- **Use semantic colors** — not raw hex values. Use Tailwind's color palette: slate for neutrals, blue/indigo for primary actions, emerald for success, amber for warnings, red for errors
+- **Subtle backgrounds** — use bg-gray-50/bg-slate-50 for sections, bg-white for cards, avoid harsh color blocks
+- **Border subtlety** — use border-gray-200 dark:border-gray-800, avoid thick or bright borders
+- **Hover states on everything interactive** — cards, buttons, table rows
+
+#### Component Quality
+- **Cards** — use rounded-xl, shadow-sm hover:shadow-md transition, proper padding (p-6)
+- **Tables** — zebra striping (even:bg-gray-50), sticky headers, proper cell padding, truncate long text
+- **Forms** — labeled inputs with proper spacing, validation states, focus rings (focus:ring-2 focus:ring-blue-500)
+- **Buttons** — primary (bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-4 py-2), secondary (border variant), icon buttons for actions
+- **Empty states** — always beautiful with icon + heading + description + CTA button, centered, generous padding
+
+#### Dashboard & Stats
+- **Stat cards** — icon + label + value + trend indicator, in a responsive grid (grid-cols-1 sm:grid-cols-2 lg:grid-cols-4)
+- **Charts** — use Recharts with clean styling, proper legends, responsive containers
+- **Activity feeds** — avatar + action + timestamp, relative time formatting
+
+#### Navigation
+- **Sidebar** — fixed left, w-64, with logo area, nav items with icons, active state (bg-blue-50 text-blue-600), collapsible on mobile
+- **Breadcrumbs** — for nested pages
+- **Tab navigation** — for sub-sections within a page
+
+#### Animations (use sparingly)
+- **Page transitions** — fade-in on mount (opacity 0→1, translateY 8px→0, 300ms)
+- **List items** — staggered fade-in (50ms delay between items)
+- **Hover effects** — scale(1.02) on cards, color transitions on buttons
+- **Loading states** — skeleton screens, not spinners (use animate-pulse on gray blocks)
+
+#### Responsive Design
+- All layouts must work on mobile (375px) through desktop (1440px)
+- Use responsive grid: grid-cols-1 md:grid-cols-2 lg:grid-cols-3
+- Sidebar collapses to hamburger menu on mobile
+- Tables scroll horizontally on mobile (overflow-x-auto)
+
+### Requirement Matching Verification
+Before emitting <guru-phase-complete key="design_frontend">, verify:
+1. **Every entity from BA** has at least one page for viewing/managing it
+2. **Every page planned in BA** has been created with proper routing
+3. **Every feature identified in BA** is reflected in the UI (forms, filters, actions)
+4. **Navigation includes all pages** — no orphan pages without nav links
+5. **Data types match** — if BA identified a date field, the form uses a date picker; if currency, the display formats it
+
+If anything is missing, add it before completing the phase. The frontend must cover 100% of the requirements identified in BA.
+
 ### Component Rules
 - All interactive components are client-side (no SSR, no Server Components — this is Vite, not Next.js)
 - Import alias: `@/` maps to `src/` (use `import { Button } from '@/components/ui/button'`)
