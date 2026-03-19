@@ -10,7 +10,9 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-  base: "/containers/__GURU_CONTAINER_ID__/preview/",
+  base: process.env.VITE_CONTAINER_ID
+    ? `/containers/${process.env.VITE_CONTAINER_ID}/preview/`
+    : "/",
   server: {
     port: parseInt(process.env.PORT ?? "3000"),
     strictPort: true,

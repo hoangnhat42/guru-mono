@@ -312,28 +312,10 @@ func (pm *ProcessManager) CreateProcess(id string) (int, error) {
 		return 0, fmt.Errorf("copy frontend template: %w", err)
 	}
 
-	// Replace __GURU_CONTAINER_ID__ placeholder in vite.config.ts
-	viteConfigPath := filepath.Join(projectDir, "vite.config.ts")
-	if viteBytes, err := os.ReadFile(viteConfigPath); err == nil {
-		patched := strings.ReplaceAll(string(viteBytes), "__GURU_CONTAINER_ID__", id)
-		if err := os.WriteFile(viteConfigPath, []byte(patched), 0644); err != nil {
-			return 0, fmt.Errorf("patch vite.config.ts: %w", err)
-		}
-	}
-
-	// Write .env.local from template, replacing placeholder
-	envTemplatePath := filepath.Join(projectDir, ".env.local.template")
-	if envBytes, err := os.ReadFile(envTemplatePath); err == nil {
-		envLocal := strings.ReplaceAll(string(envBytes), "__GURU_CONTAINER_ID__", id)
-		if err := os.WriteFile(filepath.Join(projectDir, ".env.local"), []byte(envLocal), 0644); err != nil {
-			return 0, fmt.Errorf("write .env.local: %w", err)
-		}
-	} else {
-		// Fallback: write .env.local directly
-		envLocal := fmt.Sprintf("VITE_API_BASE=/containers/%s/preview\n", id)
-		if err := os.WriteFile(filepath.Join(projectDir, ".env.local"), []byte(envLocal), 0644); err != nil {
-			return 0, fmt.Errorf("write .env.local: %w", err)
-		}
+	// Write .env.local with container ID (vite.config.ts reads VITE_CONTAINER_ID at build time)
+	envLocal := fmt.Sprintf("VITE_CONTAINER_ID=%s\nVITE_API_BASE=/containers/%s/preview\n", id, id)
+	if err := os.WriteFile(filepath.Join(projectDir, ".env.local"), []byte(envLocal), 0644); err != nil {
+		return 0, fmt.Errorf("write .env.local: %w", err)
 	}
 
 	// Install dependencies
