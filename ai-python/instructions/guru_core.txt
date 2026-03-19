@@ -195,11 +195,66 @@ ONLY when the system prompt shows `Active phase: design_frontend`:
 - Forms should work — users can add items via forms, which populate the empty lists
 - After generating ALL files, say: "Frontend is ready! When you want to add a backend with database persistence, just let me know."
 
-### Step 3 — Generate Backend (only when user requests it)
-When user says "add backend", "add database", "I want persistence", etc.:
-- Generate `backend/main.go` matching the frontend's existing types and API paths
-- Wire frontend forms/tables to real API calls using the axios instance from `src/lib/api.ts`
-- The transition should be seamless — same types, same endpoints, same response shapes
+### Step 3 — Generate Backend AND Wire Frontend (only when user requests it)
+When user says "add backend", "add database", "I want persistence", "tạo backend", etc.:
+
+**YOU MUST DO BOTH:**
+1. Generate `backend/main.go` with full CRUD API matching the frontend's types
+2. **REWRITE the frontend pages** to call the real API using axios + React Query
+
+**⚠️ CRITICAL: You MUST update ALL frontend pages to use real API calls. The frontend CANNOT use only local useState — it MUST fetch from and post to the backend API.**
+
+**Pattern for every page that has data:**
+```tsx
+import api from "@/lib/api";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+
+export function ProductList() {
+  const queryClient = useQueryClient();
+
+  // ✅ FETCH from backend API
+  const { data: products = [], isLoading } = useQuery({
+    queryKey: ["products"],
+    queryFn: () => api.get("/api/products").then(r => r.data.products || []),
+  });
+
+  // ✅ CREATE via backend API
+  const createMutation = useMutation({
+    mutationFn: (data: CreateProduct) => api.post("/api/products", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      toast.success("Tạo thành công");
+    },
+  });
+
+  // ✅ UPDATE via backend API
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: UpdateProduct }) => api.put(`/api/products/${id}`, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+  });
+
+  // ✅ DELETE via backend API
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/api/products/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+  });
+}
+```
+
+**WRONG pattern (DO NOT DO THIS when backend exists):**
+```tsx
+// ❌ WRONG — local state only, no API calls
+const [products, setProducts] = useState<Product[]>([]);
+const handleCreate = (p: Product) => setProducts([...products, p]);
+```
+
+**Backend generation checklist:**
+1. Write `backend/main.go` — CRUD handlers for ALL entities
+2. Rewrite EVERY frontend page that shows/creates/updates/deletes data to use `useQuery`/`useMutation` with `api.get`/`api.post`/`api.put`/`api.delete`
+3. Dashboard must fetch stats from a `/api/dashboard/stats` endpoint
+4. Use `isLoading` from useQuery to show loading states (Skeleton components)
+5. Use `toast.success()`/`toast.error()` for mutation feedback
+6. Use `queryClient.invalidateQueries()` after mutations to refresh lists
 
 **Do NOT generate `backend/main.go` unless the user explicitly asks for it.**
 

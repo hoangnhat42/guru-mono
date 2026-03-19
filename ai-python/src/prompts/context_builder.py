@@ -418,7 +418,13 @@ class ContextBuilder:
                 'When done, emit <guru-phase-complete key="design_frontend" summary="..."/>'
             ),
             "backend": (
-                '\nFOCUS: Generate ONLY Go backend code (backend/main.go). Do NOT rewrite frontend.\n'
+                '\nFOCUS: Generate Go backend code (backend/main.go) AND update frontend pages to use real API calls.\n'
+                'You MUST do BOTH:\n'
+                '1. Write backend/main.go with full CRUD handlers for all entities\n'
+                '2. Rewrite ALL frontend pages to use useQuery/useMutation with api.get/api.post/api.put/api.delete\n'
+                '   Replace local useState with React Query hooks that fetch from the backend API.\n'
+                '   Every list page must useQuery to load data. Every form must useMutation to save.\n'
+                '   Dashboard must fetch stats from /api/dashboard/stats endpoint.\n'
                 'When done, emit <guru-phase-complete key="backend" summary="..."/>'
             ),
             "testing": (
