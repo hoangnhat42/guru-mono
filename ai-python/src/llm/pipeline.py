@@ -277,6 +277,52 @@ async def run_chat_pipeline(
                 # Invalidate context cache after recovery may have written more files
                 context_builder.invalidate(request.container_id)
 
+        # 7e. Auto-wire unwired FE pages after backend generation
+        if backend_client is not None and processed.has_commands:
+            has_backend_write = any(
+                cmd.type == "write" and cmd.file_path.startswith("backend/")
+                for cmd in processed.commands
+            )
+            if has_backend_write:
+                unwired = await _find_unwired_pages(backend_client, request.container_id, auth_token)
+                if unwired:
+                    logger.info("auto_wire_pages", container_id=request.container_id, pages=unwired)
+                    await bus.emit("status", StatusEventData(
+                        status="building", message="Đang kết nối các trang còn lại..."
+                    ))
+                    wire_prompt = (
+                        f"Các trang sau chưa được kết nối API backend. "
+                        f"Hãy rewrite từng trang để dùng useQuery/useMutation với api từ @/lib/api:\n\n"
+                        + "\n".join(f"- {p}" for p in unwired)
+                        + "\n\nMỗi trang phải: import api from '@/lib/api', "
+                        "import {{ useQuery, useMutation, useQueryClient }} from '@tanstack/react-query', "
+                        "dùng useQuery để fetch data, useMutation để create/update/delete. "
+                        "Giữ nguyên UI, chỉ thay đổi data layer."
+                    )
+                    wire_messages = messages + [
+                        {"role": "assistant", "content": full_response},
+                        {"role": "user", "content": wire_prompt},
+                    ]
+                    wire_parts: list[str] = []
+                    async for token in client.stream_chat(wire_messages):
+                        wire_parts.append(token)
+                        await bus.emit("assistant", AssistantEventData(content=token))
+                    wire_response = "".join(wire_parts)
+
+                    # Parse and execute wire commands
+                    if "<guru-write" in wire_response:
+                        wire_processed = parse_guru_tags(wire_response)
+                        if wire_processed.has_commands:
+                            # Validate
+                            wire_validation = validate_commands(wire_processed.commands, container_ctx)
+                            await tool_executor.execute_commands(
+                                request.container_id, wire_validation.commands, auth_token
+                            )
+                            context_builder.invalidate(request.container_id)
+                            await bus.emit("refresh_preview", RefreshPreviewEventData(reason="files_changed"))
+                            logger.info("auto_wire_complete", container_id=request.container_id,
+                                        files=len(wire_processed.commands))
+
         # 8. Status: ready + done
         await bus.emit("status", StatusEventData(status="ready", message="Application is ready!"))
         await bus.emit_done(DoneEventData(
@@ -288,6 +334,36 @@ async def run_chat_pipeline(
     except Exception as e:
         logger.error("chat_pipeline_error", error=str(e), exc_info=True)
         await bus.emit_error(str(e))
+
+
+async def _find_unwired_pages(
+    backend_client: BackendGoClient, container_id: str, auth_token: str
+) -> list[str]:
+    """Find page components that don't use useQuery/api calls (still local state only)."""
+    unwired: list[str] = []
+    try:
+        file_tree = await backend_client.get_file_tree(container_id, auth_token)
+        if not file_tree:
+            return []
+
+        page_paths = []
+        all_paths = _extract_file_paths(file_tree)
+        for p in all_paths:
+            if "src/pages/" in p and p.endswith(".tsx"):
+                page_paths.append(p)
+
+        for page_path in page_paths:
+            content = await backend_client.get_file_content(container_id, page_path, auth_token)
+            if not content:
+                continue
+            # Check if page uses API calls
+            has_api = "useQuery" in content or "api.get" in content or "api.post" in content
+            if not has_api:
+                unwired.append(page_path)
+    except Exception:
+        logger.warning("find_unwired_pages_failed", exc_info=True)
+
+    return unwired
 
 
 def _extract_file_paths(file_tree: dict | list | str) -> set[str]:
