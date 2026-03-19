@@ -98,6 +98,31 @@ const getLanguageLabel = (ext: string) => {
   return labels[ext] || ext.toUpperCase();
 };
 
+/**
+ * Pre-process content to unwrap guru-code tags that ONLY contain operation tags.
+ * When guru-code wraps only guru-write/rename/delete/add-dependency/exec tags,
+ * the wrapper is removed so the inner operation tags are parsed individually
+ * (avoiding double rendering in completed path and invisible tags in streaming).
+ * guru-code blocks with real code content are left intact.
+ */
+const unwrapGuruCodeWrappers = (content: string): string => {
+  return content.replace(/<guru-code>([\s\S]*?)<\/guru-code>/g, (_fullMatch, inner: string) => {
+    const onlyOps = inner
+      .replace(/<guru-write\s+[^>]*>[\s\S]*?<\/guru-write>/g, "")
+      .replace(/<guru-rename[^/]*\/>/g, "")
+      .replace(/<guru-delete[^/]*\/>/g, "")
+      .replace(/<guru-add-dependency[^>]*>[\s\S]*?<\/guru-add-dependency>/g, "")
+      .replace(/<guru-exec[^/]*\/>/g, "")
+      .trim();
+    // If nothing remains after stripping operation tags, unwrap (return inner content only)
+    if (onlyOps === "") {
+      return inner;
+    }
+    // Otherwise keep the guru-code wrapper (it has real code)
+    return _fullMatch;
+  });
+};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Code Block Component - Clean, modern design
 // ═══════════════════════════════════════════════════════════════════════════
@@ -258,12 +283,15 @@ const parseSpecialTags = (
   messageId?: string,
   executeOperations: boolean = true
 ) => {
-  // Strip phase pipeline tags before parsing
-  const content = rawContent
-    .replace(/<guru-plan>[\s\S]*?<\/guru-plan>/g, "")
-    .replace(/<guru-phase-complete[^/]*\/>/g, "")
-    .replace(/<guru-phase-start[^/]*\/>/g, "")
-    .replace(/<phase[^/]*\/>/g, "");
+  // Strip phase pipeline tags before parsing, then unwrap guru-code wrappers
+  // that only contain operation tags (prevents double rendering)
+  const content = unwrapGuruCodeWrappers(
+    rawContent
+      .replace(/<guru-plan>[\s\S]*?<\/guru-plan>/g, "")
+      .replace(/<guru-phase-complete[^/]*\/>/g, "")
+      .replace(/<guru-phase-start[^/]*\/>/g, "")
+      .replace(/<phase[^/]*\/>/g, "")
+  );
   const components: React.ReactNode[] = [];
   let currentIndex = 0;
 
@@ -433,8 +461,16 @@ const parseSpecialTags = (
 
   allMatches.sort((a, b) => a.start - b.start);
 
+  // Track rendered ranges to skip overlapping matches (e.g. guru-code containing guru-write)
+  const renderedRanges: Array<{ start: number; end: number }> = [];
+
   allMatches.forEach((matchData, index) => {
     const { type, match, start, end } = matchData;
+
+    // Skip matches that overlap with already-rendered ranges
+    const overlaps = renderedRanges.some(r => start < r.end && end > r.start);
+    if (overlaps) { return; }
+    renderedRanges.push({ start, end });
 
     if (start > currentIndex) {
       let beforeContent = content.slice(currentIndex, start);
@@ -943,8 +979,10 @@ const PHASE_TAG = /<guru-phase-complete[^/]*\/>|<guru-phase-start[^/]*\/>|<phase
 const StreamingContent = ({ content }: { content: string }) => {
   const endRef = useRef<HTMLDivElement>(null);
 
-  // Strip hidden system tags and phase tags first
+  // Strip hidden system tags and phase tags first, then unwrap guru-code
+  // wrappers that only contain operation tags (makes inner tags visible during streaming)
   const cleaned = content.replace(HIDDEN_TAG, "").replace(PHASE_TAG, "");
+  const processed = unwrapGuruCodeWrappers(cleaned);
 
   // Split into segments: completed guru-tags vs prose
   const segments: React.ReactNode[] = [];
@@ -954,10 +992,10 @@ const StreamingContent = ({ content }: { content: string }) => {
   // Find all complete guru tags
   GURU_TAG_COMPLETE.lastIndex = 0;
   let m;
-  while ((m = GURU_TAG_COMPLETE.exec(cleaned)) !== null) {
+  while ((m = GURU_TAG_COMPLETE.exec(processed)) !== null) {
     // Prose before this tag
     if (m.index > lastIndex) {
-      const prose = cleaned.slice(lastIndex, m.index).trim();
+      const prose = processed.slice(lastIndex, m.index).trim();
       if (prose) {
         segments.push(
           <StreamingProse key={`p-${segKey++}`} text={prose} />
@@ -1067,8 +1105,8 @@ const StreamingContent = ({ content }: { content: string }) => {
   }
 
   // Trailing content (still being streamed)
-  if (lastIndex < cleaned.length) {
-    let tail = cleaned.slice(lastIndex);
+  if (lastIndex < processed.length) {
+    let tail = processed.slice(lastIndex);
 
     // Detect partial guru-write being streamed
     const partialWrite = tail.match(/<guru-write\s+(?:path|file_path)="([^"]+)">([\s\S]*)?$/);
