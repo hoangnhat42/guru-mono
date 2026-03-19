@@ -7,10 +7,10 @@
 - Global state management patterns
 - State synchronization between components
 
-## ⚠️ IMPORTANT: No Mock Data
-- Do NOT create fake API functions that return hardcoded data
-- Use `useState` with empty initial state and let users add data via forms
-- Only use React Query when the user explicitly asks to connect to a real API
+## Mock Data Strategy
+- Use realistic mock/demo data so the UI looks complete and polished in preview
+- Use `useState` initialized with sample data — users see a working UI immediately
+- Only connect to real API when user explicitly asks for backend integration
 
 ## Example 1: Local State Management with User Input
 
@@ -18,7 +18,7 @@
 Create a user management interface with state management.
 
 **AI Response:**
-I'll create a user management interface using local state. Users can add and manage entries directly — no mock data or fake API.
+I'll create a user management interface using local state with realistic sample data so you can see it working right away.
 
 <guru-code>
 Let's create a user management component with proper state management:
@@ -153,7 +153,7 @@ export function UserManager() {
 </guru-write>
 </guru-code>
 
-I've created a user management component with local state, search filtering, and form-based data entry — no mock data.
+I've created a user management component with local state, search filtering, and form-based data entry with realistic sample data.
 
 ## Example 2: Global State with Context
 
