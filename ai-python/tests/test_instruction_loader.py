@@ -54,11 +54,11 @@ def loader(instructions_dir):
 
 
 def test_example_triggers_count():
-    assert len(EXAMPLE_TRIGGERS) == 13
+    assert len(EXAMPLE_TRIGGERS) == 12
 
 
 def test_context_triggers_count():
-    assert len(CONTEXT_TRIGGERS) == 8
+    assert len(CONTEXT_TRIGGERS) == 12
 
 
 # ------------------------------------------------------------------
