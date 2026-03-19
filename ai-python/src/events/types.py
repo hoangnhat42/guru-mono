@@ -10,6 +10,7 @@ class EventType(StrEnum):
     STATUS = "status"
     EXEC_OUTPUT = "exec_output"
     PHASE_UPDATE = "phase_update"
+    REFRESH_PREVIEW = "refresh_preview"
     DONE = "done"
     ERROR = "error"
 
@@ -53,6 +54,10 @@ class PhaseUpdateEventData(BaseModel):
     summary: str | None = None
 
     model_config = {"populate_by_name": True}
+
+
+class RefreshPreviewEventData(BaseModel):
+    reason: str = "files_changed"
 
 
 class ErrorEventData(BaseModel):

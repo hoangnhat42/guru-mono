@@ -14,11 +14,13 @@ from src.events.types import (
     AssistantEventData,
     DoneEventData,
     ExecOutputEventData,
+    RefreshPreviewEventData,
     StatusEventData,
 )
 from src.llm.client import OpenRouterClient
 from src.prompts.context_builder import ContextBuilder
 from src.tools.executor import ToolExecutor
+from src.tools.models import ProcessedResponse
 from src.tools.parser import parse_guru_tags
 from src.tools.registry import ToolRegistry
 
@@ -212,7 +214,12 @@ class AgentOrchestrator:
 
                 # Only parse guru-tags from the LAST agent
                 if is_last:
-                    processed = parse_guru_tags(full_response)
+                    # Quick check: skip expensive regex parsing if no guru tags present
+                    has_guru_tags = "<guru-" in full_response or "<load_examples>" in full_response
+                    if has_guru_tags:
+                        processed = parse_guru_tags(full_response)
+                    else:
+                        processed = ProcessedResponse(cleaned_content=full_response)
 
                     if processed.has_commands:
                         await bus.emit(
@@ -240,6 +247,9 @@ class AgentOrchestrator:
                             )
                         # Invalidate context cache
                         self._context_builder.invalidate(request.container_id)
+
+                        # Signal frontend to refresh preview immediately
+                        await bus.emit("refresh_preview", RefreshPreviewEventData(reason="files_changed"))
 
                     # Handle phase plan creation
                     if self._phase_manager is not None and processed.has_phase_plan:

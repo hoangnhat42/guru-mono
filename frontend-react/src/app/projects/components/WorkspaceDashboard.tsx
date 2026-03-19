@@ -415,6 +415,12 @@ export const WorkspaceDashboard = ({
                         timestamp: new Date().toISOString(),
                       }]);
                       setConsoleOpen(true);
+                    } else if (data.type === "refresh_preview") {
+                      window.dispatchEvent(
+                        new CustomEvent("guru-file-op", {
+                          detail: { type: "refresh", containerId },
+                        })
+                      );
                     } else if (data.type === "phase_update") {
                       // Refresh phases from server
                       getPhases(containerId).then(setPhases).catch(() => {});
@@ -723,6 +729,12 @@ export const WorkspaceDashboard = ({
               timestamp: new Date().toISOString(),
             }]);
             setConsoleOpen(true);
+          } else if (data.type === "refresh_preview") {
+            window.dispatchEvent(
+              new CustomEvent("guru-file-op", {
+                detail: { type: "refresh", containerId },
+              })
+            );
           } else if (data.type === "phase_update") {
             // Refresh phases from server
             getPhases(containerId).then(setPhases).catch(() => {});

@@ -8,7 +8,7 @@ import structlog
 
 from src.api.models import ChatRequest
 from src.events.bus import ConversationEventBus
-from src.events.types import AssistantEventData, DoneEventData, ExecOutputEventData, StatusEventData, UserEventData
+from src.events.types import AssistantEventData, DoneEventData, ExecOutputEventData, RefreshPreviewEventData, StatusEventData, UserEventData
 from src.llm.client import OpenRouterClient
 from src.memory.condenser import Condenser
 from src.memory.session import SessionManager
@@ -17,6 +17,7 @@ from src.prompts.context_builder import ContextBuilder
 from src.prompts.instruction_loader import InstructionLoader
 from src.recovery.build_checker import BuildRecoveryService
 from src.tools.executor import ToolExecutor
+from src.tools.models import ProcessedResponse
 from src.tools.parser import parse_guru_tags, parse_load_examples
 
 logger = structlog.get_logger()
@@ -154,8 +155,12 @@ async def run_chat_pipeline(
                 # Combine responses for guru-tag parsing
                 full_response = full_response + "\n" + "".join(followup_parts)
 
-        # 6. Parse guru-tags from combined response
-        processed = parse_guru_tags(full_response)
+        # 6. Parse guru-tags from combined response (skip expensive regex if no tags)
+        has_guru_tags = "<guru-" in full_response or "<load_examples>" in full_response
+        if has_guru_tags:
+            processed = parse_guru_tags(full_response)
+        else:
+            processed = ProcessedResponse(cleaned_content=full_response)
 
         # 7. Execute commands if any
         if processed.has_commands:
@@ -179,6 +184,9 @@ async def run_chat_pipeline(
 
             # Invalidate context cache (files changed)
             context_builder.invalidate(request.container_id)
+
+            # Signal frontend to refresh preview immediately
+            await bus.emit("refresh_preview", RefreshPreviewEventData(reason="files_changed"))
 
         # 7a. Handle phase plan creation
         if phase_manager is not None and processed.has_phase_plan:
