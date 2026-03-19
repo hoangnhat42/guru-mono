@@ -202,11 +202,11 @@ class ToolExecutor:
         for name, path, _ in pages:
             imports.append(f"import {name} from '{path}'")
 
-        # Build routes
+        # Build routes (MUST have commas between entries)
         if layout_path:
             children = []
             for name, _, route in pages:
-                children.append(f"        {{ path: '{route}', element: <{name} /> }}")
+                children.append(f"        {{ path: '{route}', element: <{name} /> }},")
             routes = f"""  {{
     path: '/',
     element: <Layout />,
@@ -217,7 +217,7 @@ class ToolExecutor:
         else:
             route_lines = []
             for name, _, route in pages:
-                route_lines.append(f"  {{ path: '{route}', element: <{name} /> }}")
+                route_lines.append(f"  {{ path: '{route}', element: <{name} /> }},")
             routes = chr(10).join(route_lines)
 
         return f"""{chr(10).join(imports)}

@@ -231,6 +231,15 @@ async def run_chat_pipeline(
             # Signal frontend to refresh preview immediately
             await bus.emit("refresh_preview", RefreshPreviewEventData(reason="files_changed"))
 
+        # 7-post. Fix export default on ALL page files in container
+        if backend_client is not None and processed.has_commands:
+            has_page_writes = any(
+                cmd.type == "write" and "src/pages/" in cmd.file_path
+                for cmd in processed.commands
+            )
+            if has_page_writes:
+                await _fix_all_page_exports(backend_client, request.container_id, auth_token)
+
         # 7a. Handle phase plan creation
         if phase_manager is not None and processed.has_phase_plan:
             await phase_manager.create_phases(bus, request.container_id, processed.phase_plan, auth_token)
@@ -342,6 +351,38 @@ async def run_chat_pipeline(
     except Exception as e:
         logger.error("chat_pipeline_error", error=str(e), exc_info=True)
         await bus.emit_error(str(e))
+
+
+async def _fix_all_page_exports(
+    backend_client: BackendGoClient, container_id: str, auth_token: str
+) -> None:
+    """Scan ALL src/pages/*.tsx files and fix missing 'export default'.
+
+    This runs AFTER commands are executed, checking the actual container
+    filesystem — catches pages that the validator missed (e.g., pages
+    written by auto-wire or previous sessions).
+    """
+    from src.tools.validator import fix_export_default_in_content
+
+    try:
+        file_tree = await backend_client.get_file_tree(container_id, auth_token)
+        if not file_tree:
+            return
+
+        all_paths = _extract_file_paths(file_tree)
+        page_paths = [p for p in all_paths if "src/pages/" in p and p.endswith(".tsx")]
+
+        for page_path in page_paths:
+            content = await backend_client.get_file_content(container_id, page_path, auth_token)
+            if not content:
+                continue
+
+            fixed = fix_export_default_in_content(content)
+            if fixed != content:
+                await backend_client.write_file(container_id, page_path, fixed, auth_token)
+                logger.info("fixed_export_default", container_id=container_id, file=page_path)
+    except Exception:
+        logger.warning("fix_page_exports_failed", exc_info=True)
 
 
 async def _find_unwired_pages(

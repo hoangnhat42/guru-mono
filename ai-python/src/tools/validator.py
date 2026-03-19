@@ -185,6 +185,22 @@ def _fix_export_default(content: str, file_path: str) -> tuple[str, list[str]]:
     return content, fixes
 
 
+def fix_export_default_in_content(content: str) -> str:
+    """Standalone function to add 'export default' to a page component.
+
+    Used by the pipeline's post-execution scan to fix pages already written
+    to the container that are missing 'export default'.
+    """
+    if re.search(r'export\s+default\s+', content):
+        return content  # already has default
+
+    match = re.search(r'^(export\s+)(function\s+\w+)', content, re.MULTILINE)
+    if match:
+        return content[:match.start()] + match.group(1) + "default " + match.group(2) + content[match.end():]
+
+    return content
+
+
 def _fix_missing_commas(content: str) -> tuple[str, list[str]]:
     """Fix missing commas between array elements AND remove stray commas in JSX props.
 
