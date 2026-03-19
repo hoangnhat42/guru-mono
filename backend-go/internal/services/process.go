@@ -27,9 +27,9 @@ const (
 	fePortMax           = 59999
 	bePortMin           = 60000
 	bePortMax           = 65535
-	FrontendTemplateURL = "https://github.com/beguruuu/guru-react-template.git"
-	GolangTemplateURL   = "https://github.com/beguruuu/guru-go-template.git"
-	MaxConcurrent       = 20
+	ReactTemplateDir = "/app/templates/react"
+	GoTemplateDir    = "/app/templates/go"
+	MaxConcurrent    = 20
 	IdleTimeout         = 3 * time.Hour
 	IdleCheckInterval   = 5 * time.Minute
 )
@@ -194,86 +194,94 @@ func waitForReady(ctx context.Context, host string, port int) bool {
 	}
 }
 
-// cloneGolangTemplate clones the Go backend template from GitHub into the
-// backend directory. If the directory already has a main.go, it skips the clone
-// (no-clobber behavior — AI-written code takes precedence).
-func cloneGolangTemplate(backendDir string) error {
-	// If main.go already exists, skip clone (AI has already written backend code)
-	if _, err := os.Stat(filepath.Join(backendDir, "main.go")); err == nil {
-		log.Printf("[process] backend/main.go already exists, skipping template clone")
-		// Still ensure .air.toml and go.mod exist from template if missing
-		return cloneTemplateMissingFiles(backendDir)
+// copyTemplate recursively copies a template directory from src to dst.
+// It skips .git directories and preserves file permissions.
+func copyTemplate(src, dst string) error {
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return fmt.Errorf("read dir %s: %w", src, err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	log.Printf("[process] cloning Go template from %s into %s", GolangTemplateURL, backendDir)
-	cmd := exec.CommandContext(ctx, "git", "clone", GolangTemplateURL, ".")
-	cmd.Dir = backendDir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone Go template failed: %w, output: %s", err, strings.TrimSpace(string(out)))
+	if err := os.MkdirAll(dst, 0755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", dst, err)
 	}
 
-	// Remove .git directory — we don't want nested git repos
-	os.RemoveAll(filepath.Join(backendDir, ".git"))
+	for _, entry := range entries {
+		if entry.Name() == ".git" {
+			continue
+		}
+
+		srcPath := filepath.Join(src, entry.Name())
+		dstPath := filepath.Join(dst, entry.Name())
+
+		if entry.IsDir() {
+			if err := copyTemplate(srcPath, dstPath); err != nil {
+				return err
+			}
+			continue
+		}
+
+		data, err := os.ReadFile(srcPath)
+		if err != nil {
+			return fmt.Errorf("read file %s: %w", srcPath, err)
+		}
+
+		info, err := entry.Info()
+		if err != nil {
+			return fmt.Errorf("stat %s: %w", srcPath, err)
+		}
+
+		if err := os.WriteFile(dstPath, data, info.Mode()); err != nil {
+			return fmt.Errorf("write file %s: %w", dstPath, err)
+		}
+	}
+
 	return nil
 }
 
-// cloneTemplateMissingFiles clones the template to a temp dir and copies only
-// files that don't exist in backendDir (no-clobber merge for .air.toml, go.mod, etc.)
-func cloneTemplateMissingFiles(backendDir string) error {
-	// Check if essential files exist
-	essentialFiles := []string{".air.toml", "go.mod", "go.sum"}
-	allExist := true
-	for _, f := range essentialFiles {
-		if _, err := os.Stat(filepath.Join(backendDir, f)); err != nil {
-			allExist = false
-			break
-		}
-	}
-	if allExist {
-		return nil
-	}
-
-	// Clone to temp, copy missing files
-	tmpDir, err := os.MkdirTemp("", "guru-go-template-*")
+// copyMissingFiles copies files from srcDir to dstDir that don't already exist
+// in dstDir (no-clobber). Only copies top-level files, not directories.
+func copyMissingFiles(srcDir, dstDir string) error {
+	entries, err := os.ReadDir(srcDir)
 	if err != nil {
-		return fmt.Errorf("create temp dir: %w", err)
-	}
-	defer os.RemoveAll(tmpDir)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, "git", "clone", "--depth=1", GolangTemplateURL, ".")
-	cmd.Dir = tmpDir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone Go template (temp) failed: %w, output: %s", err, strings.TrimSpace(string(out)))
-	}
-
-	entries, err := os.ReadDir(tmpDir)
-	if err != nil {
-		return err
+		return fmt.Errorf("read dir %s: %w", srcDir, err)
 	}
 
 	for _, entry := range entries {
 		if entry.IsDir() || entry.Name() == ".git" {
 			continue
 		}
-		target := filepath.Join(backendDir, entry.Name())
+		target := filepath.Join(dstDir, entry.Name())
 		if _, err := os.Stat(target); err == nil {
 			continue // File exists, skip (no-clobber)
 		}
-		data, err := os.ReadFile(filepath.Join(tmpDir, entry.Name()))
+		data, err := os.ReadFile(filepath.Join(srcDir, entry.Name()))
 		if err != nil {
 			continue
 		}
-		os.WriteFile(target, data, 0644)
+		if err := os.WriteFile(target, data, 0644); err != nil {
+			log.Printf("[process] warning: failed to copy missing file %s: %v", entry.Name(), err)
+			continue
+		}
 		log.Printf("[process] copied missing template file: %s", entry.Name())
 	}
 
 	return nil
+}
+
+// copyGolangTemplate copies the embedded Go template into the backend directory.
+// If the directory already has a main.go, it skips the full copy (no-clobber
+// behavior — AI-written code takes precedence) and only copies missing files.
+func copyGolangTemplate(backendDir string) error {
+	// If main.go already exists, skip full copy (AI has already written backend code)
+	if _, err := os.Stat(filepath.Join(backendDir, "main.go")); err == nil {
+		log.Printf("[process] backend/main.go already exists, skipping template copy")
+		// Still ensure .air.toml and go.mod exist from template if missing
+		return copyMissingFiles(GoTemplateDir, backendDir)
+	}
+
+	log.Printf("[process] copying Go template from %s into %s", GoTemplateDir, backendDir)
+	return copyTemplate(GoTemplateDir, backendDir)
 }
 
 // ---------------------------------------------------------------------------
@@ -298,67 +306,33 @@ func (pm *ProcessManager) CreateProcess(id string) (int, error) {
 		return 0, fmt.Errorf("mkdir project dir: %w", err)
 	}
 
-	// Git clone frontend template
-	log.Printf("[process] cloning frontend template for %s", id)
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	cmd := exec.CommandContext(ctx, "git", "clone", FrontendTemplateURL, ".")
-	cmd.Dir = projectDir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return 0, fmt.Errorf("git clone failed: %w, output: %s", err, strings.TrimSpace(string(out)))
+	// Copy embedded frontend template
+	log.Printf("[process] copying frontend template for %s", id)
+	if err := copyTemplate(ReactTemplateDir, projectDir); err != nil {
+		return 0, fmt.Errorf("copy frontend template: %w", err)
 	}
 
-	// Patch vite.config.ts — keep template's path alias and tailwindcss plugin
-	viteConfig := fmt.Sprintf(`import path from "path";
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
-
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
-  base: "/containers/%s/preview/",
-  server: {
-    port: parseInt(process.env.PORT ?? "3000"),
-    strictPort: true,
-    host: "0.0.0.0",
-    allowedHosts: true,
-  },
-});
-`, id)
-	if err := os.WriteFile(filepath.Join(projectDir, "vite.config.ts"), []byte(viteConfig), 0644); err != nil {
-		return 0, fmt.Errorf("write vite.config.ts: %w", err)
-	}
-
-	// Write .env.local
-	envLocal := fmt.Sprintf("VITE_API_BASE=/containers/%s/preview\n", id)
-	if err := os.WriteFile(filepath.Join(projectDir, ".env.local"), []byte(envLocal), 0644); err != nil {
-		return 0, fmt.Errorf("write .env.local: %w", err)
-	}
-
-	// Patch src/App.tsx — ensure BrowserRouter has basename for proxy routing
-	appTsxPath := filepath.Join(projectDir, "src", "App.tsx")
-	if appTsxBytes, err := os.ReadFile(appTsxPath); err == nil {
-		appTsx := string(appTsxBytes)
-		if strings.Contains(appTsx, "<BrowserRouter>") {
-			appTsx = strings.Replace(appTsx, "<BrowserRouter>", `<BrowserRouter basename={import.meta.env.BASE_URL}>`, 1)
-			if err := os.WriteFile(appTsxPath, []byte(appTsx), 0644); err != nil {
-				log.Printf("[process] warning: failed to patch App.tsx basename: %v", err)
-			}
+	// Replace __GURU_CONTAINER_ID__ placeholder in vite.config.ts
+	viteConfigPath := filepath.Join(projectDir, "vite.config.ts")
+	if viteBytes, err := os.ReadFile(viteConfigPath); err == nil {
+		patched := strings.ReplaceAll(string(viteBytes), "__GURU_CONTAINER_ID__", id)
+		if err := os.WriteFile(viteConfigPath, []byte(patched), 0644); err != nil {
+			return 0, fmt.Errorf("patch vite.config.ts: %w", err)
 		}
 	}
 
-	// Also handle createBrowserRouter pattern (if template is updated)
-	routerTsxPath := filepath.Join(projectDir, "src", "router.tsx")
-	if routerBytes, err := os.ReadFile(routerTsxPath); err == nil {
-		routerTsx := string(routerBytes)
-		if strings.Contains(routerTsx, "createBrowserRouter(") && !strings.Contains(routerTsx, "basename") {
-			log.Printf("[process] warning: router.tsx uses createBrowserRouter without basename")
+	// Write .env.local from template, replacing placeholder
+	envTemplatePath := filepath.Join(projectDir, ".env.local.template")
+	if envBytes, err := os.ReadFile(envTemplatePath); err == nil {
+		envLocal := strings.ReplaceAll(string(envBytes), "__GURU_CONTAINER_ID__", id)
+		if err := os.WriteFile(filepath.Join(projectDir, ".env.local"), []byte(envLocal), 0644); err != nil {
+			return 0, fmt.Errorf("write .env.local: %w", err)
+		}
+	} else {
+		// Fallback: write .env.local directly
+		envLocal := fmt.Sprintf("VITE_API_BASE=/containers/%s/preview\n", id)
+		if err := os.WriteFile(filepath.Join(projectDir, ".env.local"), []byte(envLocal), 0644); err != nil {
+			return 0, fmt.Errorf("write .env.local: %w", err)
 		}
 	}
 
@@ -777,9 +751,9 @@ func (pm *ProcessManager) StartBackendProcess(id string) (int, error) {
 		return 0, fmt.Errorf("mkdir backend dir: %w", err)
 	}
 
-	// Clone Go template from GitHub (no-clobber — skips if main.go exists)
-	if err := cloneGolangTemplate(backendDir); err != nil {
-		return 0, fmt.Errorf("clone Go template: %w", err)
+	// Copy embedded Go template (no-clobber — skips if main.go exists)
+	if err := copyGolangTemplate(backendDir); err != nil {
+		return 0, fmt.Errorf("copy Go template: %w", err)
 	}
 
 	// Provision DB schema

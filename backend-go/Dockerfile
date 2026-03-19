@@ -17,5 +17,6 @@ ENV PATH="/root/.bun/bin:$PATH"
 WORKDIR /app
 COPY --from=builder /build/server .
 COPY --from=builder /build/migrations ./migrations
+COPY templates ./templates
 EXPOSE 9933
 CMD ["./server"]
