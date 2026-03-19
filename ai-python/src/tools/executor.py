@@ -35,8 +35,9 @@ class ToolExecutor:
 
         results: list[ExecResult] = []
 
-        # Execute all writes in parallel
+        # Execute all writes in parallel (frontend files first for faster HMR pickup)
         if writes:
+            writes.sort(key=lambda c: (1 if c.file_path.startswith("backend/") else 0, c.file_path))
             write_results = await asyncio.gather(
                 *[self._execute_write(container_id, cmd, auth_token) for cmd in writes]
             )

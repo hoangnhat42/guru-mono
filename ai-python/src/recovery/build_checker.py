@@ -31,6 +31,7 @@ class BuildRecoveryService:
     ) -> None:
         self._backend = backend_client
         self._executor = tool_executor
+        self._error_cache: dict[str, list[str]] = {}  # container_id -> last N errors
 
     async def attempt_recovery(
         self,
@@ -74,7 +75,15 @@ class BuildRecoveryService:
                 container_id=container_id,
                 attempt=attempt,
             )
+            # Clear error cache on successful build
+            self._error_cache.pop(container_id, None)
             return
+
+        # Cache this error for future retries (keep last 3)
+        cached = self._error_cache.setdefault(container_id, [])
+        cached.append(output)
+        if len(cached) > 3:
+            self._error_cache[container_id] = cached[-3:]
 
         # Build failed -- send error to LLM
         logger.info(
@@ -96,6 +105,17 @@ class BuildRecoveryService:
             f"Please fix the code. Only rewrite the file(s) that contain errors. "
             f"Use <guru-write> tags to write the corrected file(s)."
         )
+
+        # Inject cached previous errors so LLM avoids repeating the same fixes
+        cached_errors = self._error_cache.get(container_id, [])
+        if len(cached_errors) > 1:
+            # Exclude the current error (last entry) -- only show truly previous ones
+            previous = cached_errors[:-1]
+            error_prompt += (
+                "\n\nPrevious build errors that were already attempted:\n"
+                + "\n---\n".join(previous)
+                + "\n\nDo NOT repeat the same fixes. Try a different approach."
+            )
 
         recovery_messages = messages + [
             {"role": "assistant", "content": last_response},
