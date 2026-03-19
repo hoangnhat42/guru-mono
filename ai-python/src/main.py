@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
     # Create backend-go HTTP client (separate from LLM client)
     backend_http = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
     backend_client = BackendGoClient(backend_http, settings.backend_go_url)
+    app.state.backend_client = backend_client
 
     # Create DB pool (needed before knowledge store and session manager)
     db_pool = await create_pool(settings.database_url)

@@ -35,6 +35,7 @@ async def chat_stream(request: Request, body: ChatRequest):
     phase_manager = request.app.state.phase_manager
     orchestrator = request.app.state.orchestrator
     agent_configs = request.app.state.agent_configs
+    backend_client = request.app.state.backend_client
 
     # Forward auth token for backend-go calls
     auth_header = request.headers.get("authorization", "")
@@ -46,6 +47,7 @@ async def chat_stream(request: Request, body: ChatRequest):
             session_manager=session_manager, condenser=condenser,
             build_recovery=build_recovery, phase_manager=phase_manager,
             auth_token=auth_token,
+            backend_client=backend_client,
         )
 
     def _build_multi_pipeline(bus: ConversationEventBus) -> Awaitable:

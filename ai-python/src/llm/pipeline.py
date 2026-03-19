@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json as json_mod
 import uuid
+from dataclasses import replace
 
 import structlog
 
 from src.api.models import ChatRequest
+from src.clients.backend_go import BackendGoClient
 from src.events.bus import ConversationEventBus
 from src.events.types import AssistantEventData, DoneEventData, ExecOutputEventData, RefreshPreviewEventData, StatusEventData, UserEventData
 from src.llm.client import OpenRouterClient
@@ -19,6 +22,7 @@ from src.recovery.build_checker import BuildRecoveryService
 from src.tools.executor import ToolExecutor
 from src.tools.models import ProcessedResponse
 from src.tools.parser import parse_guru_tags, parse_load_examples
+from src.tools.validator import ContainerContext, validate_commands
 
 logger = structlog.get_logger()
 
@@ -35,6 +39,7 @@ async def run_chat_pipeline(
     build_recovery: BuildRecoveryService | None = None,
     phase_manager: PhaseManager | None = None,
     auth_token: str = "",
+    backend_client: BackendGoClient | None = None,
 ) -> None:
     """Chat pipeline: prompt -> context build -> stream -> tool calls -> guru-tags -> execute -> done.
 
@@ -162,8 +167,30 @@ async def run_chat_pipeline(
         else:
             processed = ProcessedResponse(cleaned_content=full_response)
 
-        # 7. Execute commands if any
+        # 7. Validate and fix commands before execution
         if processed.has_commands:
+            container_ctx = ContainerContext()
+            if backend_client is not None:
+                try:
+                    file_tree = await backend_client.get_file_tree(
+                        request.container_id, auth_token
+                    )
+                    if file_tree:
+                        container_ctx.existing_files = _extract_file_paths(file_tree)
+                    pkg_content = await backend_client.get_file_content(
+                        request.container_id, "package.json", auth_token
+                    )
+                    if pkg_content:
+                        try:
+                            container_ctx.package_json = json_mod.loads(pkg_content)
+                        except (json_mod.JSONDecodeError, TypeError):
+                            pass
+                except Exception:
+                    logger.warning("validator_context_fetch_failed", exc_info=True)
+
+            validation = validate_commands(processed.commands, container_ctx)
+            processed = replace(processed, commands=validation.commands, has_commands=bool(validation.commands))
+
             await bus.emit("status", StatusEventData(status="building", message="Applying changes..."))
 
             exec_results = await tool_executor.execute_commands(
@@ -223,3 +250,31 @@ async def run_chat_pipeline(
     except Exception as e:
         logger.error("chat_pipeline_error", error=str(e), exc_info=True)
         await bus.emit_error(str(e))
+
+
+def _extract_file_paths(file_tree: dict | list | str) -> set[str]:
+    """Extract flat file paths from the backend file tree response."""
+    paths: set[str] = set()
+    if isinstance(file_tree, str):
+        for line in file_tree.strip().split("\n"):
+            cleaned = line.strip()
+            for ch in ("├── ", "└── ", "│   ", "│  ", "    "):
+                cleaned = cleaned.replace(ch, "")
+            cleaned = cleaned.strip()
+            if cleaned and "." in cleaned:
+                paths.add(cleaned)
+    elif isinstance(file_tree, list):
+        for item in file_tree:
+            if isinstance(item, dict):
+                if item.get("type") == "file":
+                    paths.add(item.get("path", ""))
+                if "children" in item:
+                    paths.update(_extract_file_paths(item["children"]))
+            elif isinstance(item, str):
+                paths.add(item)
+    elif isinstance(file_tree, dict):
+        if file_tree.get("type") == "file":
+            paths.add(file_tree.get("path", ""))
+        for child in file_tree.get("children", []):
+            paths.update(_extract_file_paths(child if isinstance(child, (dict, list)) else []))
+    return {p for p in paths if p}
