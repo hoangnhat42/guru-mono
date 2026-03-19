@@ -297,7 +297,8 @@ async def run_chat_pipeline(
                         + "\n\nMỗi trang phải: import api from '@/lib/api', "
                         "import {{ useQuery, useMutation, useQueryClient }} from '@tanstack/react-query', "
                         "dùng useQuery để fetch data, useMutation để create/update/delete. "
-                        "Giữ nguyên UI, chỉ thay đổi data layer."
+                        "Giữ nguyên UI, chỉ thay đổi data layer. "
+                        "IMPORTANT: Use 'export default function' (NOT 'export function')."
                     )
                     wire_messages = messages + [
                         {"role": "assistant", "content": full_response},
@@ -313,8 +314,15 @@ async def run_chat_pipeline(
                     if "<guru-write" in wire_response:
                         wire_processed = parse_guru_tags(wire_response)
                         if wire_processed.has_commands:
-                            # Validate
-                            wire_validation = validate_commands(wire_processed.commands, container_ctx)
+                            # Validate with fresh context
+                            wire_ctx = ContainerContext()
+                            try:
+                                ft = await backend_client.get_file_tree(request.container_id, auth_token)
+                                if ft:
+                                    wire_ctx.existing_files = _extract_file_paths(ft)
+                            except Exception:
+                                pass
+                            wire_validation = validate_commands(wire_processed.commands, wire_ctx)
                             await tool_executor.execute_commands(
                                 request.container_id, wire_validation.commands, auth_token
                             )
