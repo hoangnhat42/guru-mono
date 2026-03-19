@@ -2,6 +2,8 @@ import { FileText, Image, Paperclip, Send, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-hot-toast";
 import { parseExcelFile } from "@/lib/excel";
+import { analyzeExcelFile, type ExcelAnalysis } from "@/lib/excel-analyzer";
+import { ExcelPreviewCard } from "@/app/projects/components/ExcelPreviewCard";
 
 interface ChatInputProps {
   inputValue: string;
@@ -12,6 +14,9 @@ interface ChatInputProps {
   disabled?: boolean;
   pendingFiles?: File[];
   onRemovePendingFile?: (index: number) => void;
+  excelAnalyses?: ExcelAnalysis[];
+  onExcelAnalysisAdd?: (analysis: ExcelAnalysis) => void;
+  onExcelAnalysisRemove?: (index: number) => void;
 }
 
 export const ChatInput = ({
@@ -23,6 +28,9 @@ export const ChatInput = ({
   disabled = false,
   pendingFiles = [],
   onRemovePendingFile,
+  excelAnalyses,
+  onExcelAnalysisAdd,
+  onExcelAnalysisRemove,
 }: ChatInputProps) => {
   const [attachments, setAttachments] = useState<File[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -160,17 +168,31 @@ export const ChatInput = ({
           file.name.endsWith(".xls");
 
         if (isExcel) {
-          try {
-            const parsedContent = await parseExcelFile(file);
-            console.log("FINAL PARSED CONTENT for " + file.name + ":\n", parsedContent); // Debug log
-            const newFile = new File([parsedContent], `${file.name}.txt`, {
-              type: "text/plain",
-              lastModified: new Date().getTime(),
-            });
-            processedFiles.push(newFile);
-          } catch (error) {
-            console.error("Failed to parse Excel file:", error);
-            toast.error(`Failed to parse ${file.name} content`);
+          if (onExcelAnalysisAdd) {
+            try {
+              const analysis = await analyzeExcelFile(file);
+              onExcelAnalysisAdd(analysis);
+            } catch (err) {
+              console.error("Excel analysis failed, falling back to raw parse:", err);
+              const parsed = await parseExcelFile(file);
+              const txtName = file.name.replace(/\.(xlsx|xls)$/i, ".parsed.txt");
+              const textFile = new File([parsed], txtName, { type: "text/plain" });
+              processedFiles.push(textFile);
+            }
+            continue;
+          } else {
+            try {
+              const parsedContent = await parseExcelFile(file);
+              const newFile = new File([parsedContent], `${file.name}.txt`, {
+                type: "text/plain",
+                lastModified: new Date().getTime(),
+              });
+              processedFiles.push(newFile);
+            } catch (error) {
+              console.error("Failed to parse Excel file:", error);
+              toast.error(`Failed to parse ${file.name} content`);
+            }
+            continue;
           }
         } else {
           processedFiles.push(file);
@@ -234,6 +256,18 @@ export const ChatInput = ({
 
   return (
     <div className="p-4 space-y-3">
+      {excelAnalyses && excelAnalyses.length > 0 && (
+        <div className="space-y-2">
+          {excelAnalyses.map((analysis, index) => (
+            <ExcelPreviewCard
+              key={`${analysis.fileName}-${index}`}
+              analysis={analysis}
+              onRemove={() => onExcelAnalysisRemove?.(index)}
+              compact={excelAnalyses.length > 2}
+            />
+          ))}
+        </div>
+      )}
       {allFiles.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs font-medium text-gray-700 dark:text-white/70 px-1">
