@@ -24,11 +24,21 @@ These examples demonstrate the **frontend-first** approach: generate beautiful U
 - Revenue chart (recharts) with mock monthly data
 - All interactive — click through to detail pages
 
-**Mock data pattern (src/lib/mock-data.ts):**
+**Mock data pattern (inline in Dashboard.tsx — NOT a separate file):**
 ```typescript
-import type { Product, Customer, Order } from '@/types'
+// At the top of Dashboard.tsx, define types and mock data inline:
 
-export const MOCK_PRODUCTS: Product[] = [
+interface Product {
+  id: string; name: string; sku: string; price: number; stock: number; createdAt: string; updatedAt: string
+}
+interface Customer {
+  id: string; name: string; email: string; phone: string; address: string; createdAt: string; updatedAt: string
+}
+interface Order {
+  id: string; orderNo: string; customerId: string; customerName: string; status: string; total: number; note: string; createdAt: string; updatedAt: string
+}
+
+const MOCK_PRODUCTS: Product[] = [
   { id: '1', name: 'Wireless Headphones', sku: 'WH-001', price: 79.99, stock: 42, createdAt: '2024-01-15', updatedAt: '2024-01-15' },
   { id: '2', name: 'USB-C Hub', sku: 'UC-002', price: 49.99, stock: 15, createdAt: '2024-01-14', updatedAt: '2024-01-14' },
   { id: '3', name: 'Mechanical Keyboard', sku: 'MK-003', price: 129.99, stock: 28, createdAt: '2024-01-13', updatedAt: '2024-01-13' },
@@ -36,13 +46,13 @@ export const MOCK_PRODUCTS: Product[] = [
   { id: '5', name: 'Ergonomic Mouse', sku: 'EM-005', price: 59.99, stock: 35, createdAt: '2024-01-11', updatedAt: '2024-01-11' },
 ]
 
-export const MOCK_CUSTOMERS: Customer[] = [
+const MOCK_CUSTOMERS: Customer[] = [
   { id: '1', name: 'Nguyen Van A', email: 'nguyenvana@email.com', phone: '0901234567', address: '123 Le Loi, Q1, HCM', createdAt: '2024-01-10', updatedAt: '2024-01-10' },
   { id: '2', name: 'Tran Thi B', email: 'tranthib@email.com', phone: '0912345678', address: '456 Nguyen Hue, Q1, HCM', createdAt: '2024-01-09', updatedAt: '2024-01-09' },
   { id: '3', name: 'Le Van C', email: 'levanc@email.com', phone: '0923456789', address: '789 Hai Ba Trung, Q3, HCM', createdAt: '2024-01-08', updatedAt: '2024-01-08' },
 ]
 
-export const MOCK_ORDERS: Order[] = [
+const MOCK_ORDERS: Order[] = [
   { id: '1', orderNo: 'ORD-20240115-001', customerId: '1', customerName: 'Nguyen Van A', status: 'delivered', total: 209.97, note: '', createdAt: '2024-01-15', updatedAt: '2024-01-15' },
   { id: '2', orderNo: 'ORD-20240114-002', customerId: '2', customerName: 'Tran Thi B', status: 'shipped', total: 129.99, note: 'Express delivery', createdAt: '2024-01-14', updatedAt: '2024-01-14' },
   { id: '3', orderNo: 'ORD-20240113-003', customerId: '3', customerName: 'Le Van C', status: 'pending', total: 459.98, note: '', createdAt: '2024-01-13', updatedAt: '2024-01-13' },
@@ -158,15 +168,16 @@ Backend added later only if user wants real persistence.
 When generating a frontend-first SaaS app, follow this order:
 
 ### Frontend Generation Order (ALWAYS first):
-1. `types/index.ts` — TypeScript interfaces for all entities
-2. Mock data arrays with 3-5 realistic entries per entity
-3. Layout component (Sidebar + Header)
-4. Dashboard page with stats cards + charts using mock data
-5. List pages for each entity with search/filter on local state
-6. Form components for create/edit operating on local state
-7. `router.tsx` with createBrowserRouter route definitions
-8. `App.tsx` with RouterProvider
-9. `main.tsx` entry point
+1. Layout component (Sidebar + Header)
+2. Dashboard page with stats cards + charts — inline types and mock data at top of file
+3. List pages for each entity with search/filter on local state — inline types and mock data
+4. Form components for create/edit operating on local state
+5. `router.tsx` with createBrowserRouter route definitions
+6. `App.tsx` with RouterProvider
+7. `main.tsx` entry point
+8. `types/index.ts` (OPTIONAL, only if >3 entities share types) — extract shared interfaces
+
+**NOTE:** Types and mock data go inline in each page file. Do NOT generate a separate types/index.ts as the first file.
 
 ### Backend Generation Order (only when user requests persistence):
 1. Models (plain Go structs matching frontend TypeScript interfaces EXACTLY)

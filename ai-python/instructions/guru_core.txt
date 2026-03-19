@@ -773,16 +773,18 @@ When user describes ANY application, even in the simplest terms:
 - Design realistic mock data for each entity (3-5 entries with varied, plausible values)
 
 **Step 2 — Generate Frontend with Mock Data**
+
+IMPORTANT: Define TypeScript interfaces inline at the top of each page file. Do NOT generate a separate types/index.ts as the first file — the user should see a beautiful working page as the AI's first output, not type definitions. Mock data should also be inline in each page file for simplicity.
+
 Write these files in order:
-1. `src/types/index.ts` — TypeScript interfaces for all entities
-2. `src/lib/mock-data.ts` (optional) — centralized mock data arrays, or inline in components
-3. `src/components/layout/` — Sidebar + Header layout with navigation
-4. `src/pages/Dashboard.tsx` — stats cards with mock counts + recent items from mock data + charts (recharts) with mock chart data
-5. `src/pages/{Entity}List.tsx` — DataTable with search, pagination, actions — all operating on local state with mock data
-6. `src/pages/{Entity}Form.tsx` — Create/Edit forms with validation, adding to local state
-7. `src/router.tsx` — createBrowserRouter with all routes
-8. `src/App.tsx` — RouterProvider
-9. `src/main.tsx` — entry point
+1. `src/components/layout/` — Sidebar + Header layout with navigation
+2. `src/pages/Dashboard.tsx` — stats cards + charts + recent items, ALL with mock data and inline types
+3. `src/pages/{Entity}List.tsx` — DataTable with search, pagination, actions — inline types, mock data in same file
+4. `src/pages/{Entity}Form.tsx` — Create/Edit forms with validation
+5. `src/router.tsx` — createBrowserRouter with all routes
+6. `src/App.tsx` — RouterProvider
+7. `src/main.tsx` — entry point
+8. `src/types/index.ts` (OPTIONAL, only if >3 entities share types) — extract shared interfaces
 
 **Make it beautiful:** Use shadcn/ui components, lucide-react icons, Tailwind styling, subtle animations. The UI should look production-ready with mock data.
 

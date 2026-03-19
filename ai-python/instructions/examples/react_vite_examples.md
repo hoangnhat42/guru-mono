@@ -410,23 +410,6 @@ I'll create a beautiful dashboard with mock stats, charts, and data tables — f
 
 <guru-code>
 <guru-add-dependency package="recharts" />
-<guru-write file_path="src/types/index.ts">
-export interface Project {
-  id: string
-  name: string
-  status: 'active' | 'completed' | 'on_hold'
-  progress: number
-  team: string
-  deadline: string
-}
-
-export interface DashboardStats {
-  totalProjects: number
-  activeProjects: number
-  completedProjects: number
-  teamMembers: number
-}
-</guru-write>
 <guru-write file_path="src/App.tsx">
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -435,7 +418,22 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { FolderOpen, Users, CheckCircle2, Clock, Plus, Trash2 } from 'lucide-react'
-import type { Project } from '@/types'
+
+interface Project {
+  id: string
+  name: string
+  status: 'active' | 'completed' | 'on_hold'
+  progress: number
+  team: string
+  deadline: string
+}
+
+interface DashboardStats {
+  totalProjects: number
+  activeProjects: number
+  completedProjects: number
+  teamMembers: number
+}
 
 const MOCK_PROJECTS: Project[] = [
   { id: '1', name: 'E-commerce Redesign', status: 'active', progress: 72, team: 'Frontend', deadline: '2024-03-15' },
