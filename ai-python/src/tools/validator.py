@@ -115,6 +115,10 @@ def validate_commands(
         pkg_warnings = _check_package_whitelist(fixed_content, context.package_json)
         file_warnings.extend(pkg_warnings)
 
+        # P1: Detect mock data variables
+        mock_warnings = _check_mock_data(fixed_content, cmd.file_path)
+        file_warnings.extend(mock_warnings)
+
         # P2: Merge duplicate imports
         fixed_content, dup_fixes = _merge_duplicate_imports(fixed_content)
         file_fixes.extend(dup_fixes)
@@ -219,6 +223,29 @@ def _fix_hooks_outside_component(content: str) -> tuple[str, list[str]]:
 
     fixes.append(f"Moved {len(hook_lines)} hook/state declarations inside component function")
     return "\n".join(lines), fixes
+
+
+_MOCK_PATTERN = re.compile(
+    r'\b(?:mock\w+|MOCK_\w+|fake\w+|dummy\w+|sample\w+|placeholder\w+)\b',
+    re.IGNORECASE,
+)
+
+
+def _check_mock_data(content: str, file_path: str) -> list[str]:
+    """Warn if mock/fake/dummy data variables are detected."""
+    warnings: list[str] = []
+    for i, line in enumerate(content.split("\n"), 1):
+        stripped = line.strip()
+        # Skip comments and imports
+        if stripped.startswith("//") or stripped.startswith("import "):
+            continue
+        matches = _MOCK_PATTERN.findall(stripped)
+        if matches:
+            warnings.append(
+                f"Mock data detected in {file_path} line {i}: {', '.join(set(matches))}. "
+                f"Use empty state instead (NO MOCK DATA rule)."
+            )
+    return warnings
 
 
 def _fix_missing_react_imports(content: str) -> tuple[str, list[str]]:
