@@ -206,6 +206,25 @@ const categories: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "other", name: "Other", icon: Layers },
 ];
 
+const autoDetectCategory = (prompt: string): string => {
+  const lower = prompt.toLowerCase();
+  if (/order|invoice|payment|checkout|cart|purchase/.test(lower)) return "orders";
+  if (/inventory|stock|warehouse|product|sku/.test(lower)) return "inventory";
+  if (/customer|client|crm|contact|lead/.test(lower)) return "crm";
+  if (/analytics|report|dashboard|chart|metric/.test(lower)) return "analytics";
+  if (/manufactur|production|assembly|bom/.test(lower)) return "manufacturing";
+  if (/maintenance|repair|asset|equipment/.test(lower)) return "maintenance";
+  if (/procure|supplier|vendor|purchase order/.test(lower)) return "procurement";
+  if (/warehouse|storage|location|bin/.test(lower)) return "warehouse";
+  if (/invoice|bill|receipt|accounting/.test(lower)) return "invoice";
+  return "other";
+};
+
+const suggestProjectName = (prompt: string): string => {
+  const words = prompt.trim().split(/\s+/).slice(0, 5).join(" ");
+  return words.length > 40 ? words.slice(0, 40) + "..." : words;
+};
+
 export const CreateProjectModal = ({
   isOpen,
   onClose,
@@ -341,7 +360,9 @@ export const CreateProjectModal = ({
                 setTimeout(() => {
                   onProjectCreated?.(parsed.containerId, parsed.projectId);
                   handleClose();
-                  navigate(`/projects/${parsed.containerId}`);
+                  const finalPrompt = buildFinalPrompt();
+                  const promptParam = finalPrompt ? `?prompt=${encodeURIComponent(finalPrompt)}` : "";
+                  navigate(`/projects/${parsed.containerId}${promptParam}`);
                 }, 1000);
               } else if (parsed.type === "error") {
                 throw new Error(parsed.error);
@@ -439,7 +460,7 @@ export const CreateProjectModal = ({
             </div>
           </div>
         ) : step === 1 ? (
-          /* ---- Step 1: Template Selection ---- */
+          /* ---- Step 1: Choose how to start ---- */
           <>
             <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-800">
               <div className="flex items-center gap-3">
@@ -451,46 +472,79 @@ export const CreateProjectModal = ({
                     Create New App
                   </h2>
                   <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Choose a template or describe your own idea
+                    Describe your idea or start from a template
                   </p>
                 </div>
               </div>
-              <button
-                onClick={handleClose}
-                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-              >
+              <button onClick={handleClose} className="p-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors">
                 <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
               </button>
             </div>
 
             <div className="p-6 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {appTemplates.map((template) => (
-                  <button
-                    key={template.id}
-                    onClick={() => handleTemplateSelect(template)}
-                    className="group relative bg-white dark:bg-gray-800/50 border-2 border-gray-200 dark:border-gray-700/50 rounded-xl p-5 hover:border-gray-400 dark:hover:border-gray-500 hover:shadow-lg transition-all duration-200 text-left"
-                  >
-                    <div className="flex items-start gap-4">
-                      <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white shrink-0">
-                        <template.icon className="w-6 h-6" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="font-semibold text-gray-900 dark:text-white mb-0.5">
-                          {template.name}
-                        </h3>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
-                          {template.subtitle}
-                        </p>
-                        <p className="text-sm text-gray-600 dark:text-gray-400">
-                          {template.description}
-                        </p>
-                      </div>
-                      <ArrowRight className="w-5 h-5 text-gray-300 dark:text-gray-600 group-hover:text-gray-500 dark:group-hover:text-gray-400 transition-colors shrink-0 mt-1" />
-                    </div>
-                  </button>
-                ))}
+              {/* Freeform input — primary action */}
+              <div className="mb-6">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  What do you want to build?
+                </label>
+                <textarea
+                  value={customPrompt}
+                  onChange={(e) => setCustomPrompt(e.target.value)}
+                  placeholder="e.g. An inventory management app to track products across multiple warehouses, with import/export logs and low-stock alerts..."
+                  rows={4}
+                  className="w-full px-4 py-3 border border-gray-300 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[var(--guru-accent)] resize-none text-sm"
+                  autoFocus
+                />
               </div>
+
+              {/* Quick templates — secondary action */}
+              <div>
+                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+                  Or start from a template
+                </p>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  {appTemplates.filter(t => t.id !== "custom").map((template) => (
+                    <button
+                      key={template.id}
+                      onClick={() => handleTemplateSelect(template)}
+                      className="group flex flex-col items-center gap-2 p-3 rounded-xl border border-gray-200 dark:border-gray-700/50 hover:border-gray-400 dark:hover:border-gray-500 hover:shadow-md transition-all text-center"
+                    >
+                      <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-gradient-to-br from-[var(--guru-accent)] to-[var(--guru-glow)] text-white">
+                        <template.icon className="w-5 h-5" />
+                      </div>
+                      <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {template.name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer with direct create button */}
+            <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 dark:border-gray-800">
+              <button onClick={handleClose} className="px-4 py-2 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors">
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  if (customPrompt.trim()) {
+                    setSelectedTemplate(appTemplates.find(t => t.id === "custom") || null);
+                    if (!selectedCategory) {
+                      setSelectedCategory(autoDetectCategory(customPrompt));
+                    }
+                    if (!name.trim()) {
+                      setName(suggestProjectName(customPrompt));
+                    }
+                    setStep(2);
+                  }
+                }}
+                disabled={!customPrompt.trim()}
+                className="px-6 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-lg hover:bg-gray-800 dark:hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-medium flex items-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                Next
+              </button>
             </div>
           </>
         ) : (
