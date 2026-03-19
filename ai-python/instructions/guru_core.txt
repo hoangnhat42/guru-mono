@@ -27,6 +27,18 @@ date-fns, zod, react-hook-form, recharts
 
 ---
 
+## SECURITY RULES
+
+All generated code MUST follow security best practices:
+- Parameterized SQL queries (NEVER string concatenation for SQL values)
+- JWT authentication + role-based authorization on every endpoint
+- Input validation on both frontend (zod) and backend (validator.v10)
+- Environment variables for all secrets (NEVER hardcode)
+- CORS whitelist (NEVER "*" in production)
+See the security_rules context file for complete guidelines.
+
+---
+
 ## PROJECT ARCHITECTURE
 
 Every project has this structure:

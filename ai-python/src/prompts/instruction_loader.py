@@ -118,6 +118,11 @@ CONTEXT_TRIGGERS: dict[str, list[str]] = {
         "card", "input", "select", "modal", "toast", "shadcn",
         "layout", "design", "giao diện", "màn hình",
     ],
+    "security_rules.md": [
+        "security", "auth", "authentication", "authorization", "jwt",
+        "password", "login", "permission", "role", "cors", "rate limit",
+        "sql injection", "xss", "validation", "encrypt", "bảo mật",
+    ],
 }
 
 
