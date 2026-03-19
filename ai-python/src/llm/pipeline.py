@@ -85,15 +85,28 @@ async def run_chat_pipeline(
                 {"role": "user", "content": request.message},
             ]
 
-        # Inject image attachments as vision content blocks
+        # Inject attachments into prompt
         if request.attachments:
             content_blocks: list[dict] = [{"type": "text", "text": request.message}]
+            doc_texts: list[str] = []
             for att in request.attachments:
                 if att.type == "image":
                     content_blocks.append({
                         "type": "image_url",
                         "image_url": {"url": f"data:{att.mime_type};base64,{att.data}"},
                     })
+                elif att.type == "document" and att.data:
+                    # Decode document content (base64 text) and inject as context
+                    import base64
+                    try:
+                        decoded = base64.b64decode(att.data).decode("utf-8", errors="replace")
+                        doc_texts.append(f"### Attached file: {att.name}\n```\n{decoded[:50000]}\n```")
+                    except Exception:
+                        doc_texts.append(f"### Attached file: {att.name}\n[Could not decode file content]")
+            # Prepend document content to the text block
+            if doc_texts:
+                doc_context = "\n\n".join(doc_texts)
+                content_blocks[0]["text"] = f"{request.message}\n\n---\n**User attached files:**\n{doc_context}"
             # Replace last user message content with multimodal blocks
             for i in range(len(messages) - 1, -1, -1):
                 if messages[i]["role"] == "user":

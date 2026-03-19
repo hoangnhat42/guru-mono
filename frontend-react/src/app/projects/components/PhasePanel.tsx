@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { parseExcelFile } from "@/lib/excel";
 import {
   BookOpen,
   Check,
@@ -70,7 +71,15 @@ export const PhasePanel = ({
     }
     setIsUploading(true);
     try {
-      const doc = await uploadDocument(containerId, file);
+      let uploadFile = file;
+      // Parse Excel files client-side and upload as text (server can't parse xlsx)
+      const isExcel = /\.(xlsx|xls)$/i.test(file.name);
+      if (isExcel) {
+        const parsed = await parseExcelFile(file);
+        const txtName = file.name.replace(/\.(xlsx|xls)$/i, ".parsed.txt");
+        uploadFile = new File([parsed], txtName, { type: "text/plain" });
+      }
+      const doc = await uploadDocument(containerId, uploadFile);
       onDocumentsUpdate([doc, ...documents]);
       toast.success("Document uploaded!");
     } catch (error) {
@@ -232,7 +241,7 @@ export const PhasePanel = ({
           type="file"
           className="hidden"
           onChange={handleUpload}
-          accept=".pdf,.txt,.md,.doc,.docx,.csv,.json"
+          accept=".pdf,.txt,.md,.doc,.docx,.csv,.json,.xlsx,.xls"
         />
         <button
           onClick={() => fileInputRef.current?.click()}
