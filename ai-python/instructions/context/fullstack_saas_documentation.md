@@ -1,7 +1,7 @@
 # Full-Stack SaaS Application Architecture Guide
 
 ## Overview
-This document provides architectural patterns for generating beautiful **frontend-first** SaaS applications using React 19 (Vite + shadcn/ui) with optional Go (Gin + pgx) backend and PostgreSQL 16. The frontend is always generated first with realistic mock data. Backend persistence is added only when the user requests it.
+This document provides architectural patterns for generating beautiful **frontend-first** SaaS applications using React 19 (Vite + shadcn/ui) with optional Go (Gin + pgx) backend and PostgreSQL 16. The frontend is always generated first with complete layout and proper empty states. Do NOT generate mock data — focus on layout and design. Backend persistence is added only when the user requests it.
 
 ---
 
@@ -86,14 +86,14 @@ export const router = createBrowserRouter([
 
 ---
 
-## 2. Frontend Mock Data Patterns
+## 2. Frontend Empty State & Layout Patterns
 
-Mock data makes the UI come alive immediately. Users see how the app looks with real content, not empty screens.
+Focus on complete layout with beautiful empty states. Do NOT generate mock data arrays.
 
-### Entity Mock Data
+### Entity Types (inline in page files)
 ```typescript
-// src/types/index.ts
-export interface Product {
+// Define types inline at top of each page — NOT in a separate types file
+interface Product {
   id: string
   name: string
   sku: string
@@ -104,54 +104,36 @@ export interface Product {
   updatedAt: string
 }
 
-// src/lib/mock-data.ts (or inline in components)
-export const MOCK_PRODUCTS: Product[] = [
-  { id: '1', name: 'Wireless Headphones', sku: 'WH-001', price: 79.99, stock: 42, category: 'Electronics', createdAt: '2024-01-15', updatedAt: '2024-01-15' },
-  { id: '2', name: 'USB-C Hub', sku: 'UC-002', price: 49.99, stock: 15, category: 'Accessories', createdAt: '2024-01-14', updatedAt: '2024-01-14' },
-  { id: '3', name: 'Mechanical Keyboard', sku: 'MK-003', price: 129.99, stock: 28, category: 'Electronics', createdAt: '2024-01-13', updatedAt: '2024-01-13' },
-  { id: '4', name: 'Laptop Stand', sku: 'LS-004', price: 39.99, stock: 53, category: 'Accessories', createdAt: '2024-01-12', updatedAt: '2024-01-12' },
-  { id: '5', name: 'Webcam 1080p', sku: 'WC-005', price: 69.99, stock: 19, category: 'Electronics', createdAt: '2024-01-11', updatedAt: '2024-01-11' },
-]
-
-// Usage in components:
-const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS)
+// Usage in components — EMPTY state, users add data via forms:
+const [products, setProducts] = useState<Product[]>([])
 ```
 
-### Dashboard Stats Mock Data
+### Empty State Pattern
+```tsx
+{products.length === 0 ? (
+  <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+    <Package className="h-12 w-12 mb-4 opacity-50" />
+    <h3 className="text-lg font-medium">No products yet</h3>
+    <p className="text-sm mb-4">Add your first product to get started</p>
+    <Button onClick={() => setShowForm(true)}>
+      <Plus className="h-4 w-4 mr-2" /> Add Product
+    </Button>
+  </div>
+) : (
+  <DataTable data={products} columns={columns} />
+)}
+```
+
+### Dashboard Stats (computed from real data, show 0 when empty)
 ```typescript
-// Compute stats from mock data — no separate stats API needed
 const stats = {
   totalProducts: products.length,
   totalRevenue: orders.reduce((sum, o) => sum + o.total, 0),
   activeOrders: orders.filter(o => o.status !== 'delivered').length,
   totalCustomers: customers.length,
 }
+// Stats show 0 initially — that's fine, they update when user adds data
 ```
-
-### Chart Mock Data (recharts)
-```typescript
-// Monthly revenue chart data
-const CHART_DATA = [
-  { month: 'Jan', revenue: 12400, orders: 42 },
-  { month: 'Feb', revenue: 15800, orders: 53 },
-  { month: 'Mar', revenue: 18200, orders: 61 },
-  { month: 'Apr', revenue: 14600, orders: 48 },
-  { month: 'May', revenue: 21000, orders: 72 },
-  { month: 'Jun', revenue: 19500, orders: 65 },
-]
-
-// Usage with recharts:
-<ResponsiveContainer width="100%" height={300}>
-  <BarChart data={CHART_DATA}>
-    <XAxis dataKey="month" />
-    <YAxis />
-    <Tooltip />
-    <Bar dataKey="revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-  </BarChart>
-</ResponsiveContainer>
-```
-
-**Mock data should be realistic and varied** — use real product names, plausible numbers, diverse categories, different statuses. The mock data should tell a story: some orders pending, some shipped, some delivered; varied price points; different stock levels.
 
 ---
 

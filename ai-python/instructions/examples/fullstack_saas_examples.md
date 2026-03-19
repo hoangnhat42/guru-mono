@@ -1,6 +1,6 @@
 # Full-Stack SaaS Generation Examples (Frontend-First)
 
-These examples demonstrate the **frontend-first** approach: generate beautiful UI with realistic mock data first, then add backend persistence only when the user requests it.
+These examples demonstrate the **frontend-first** approach: generate beautiful UI layout with proper empty states first, then add backend persistence only when the user requests it. Do NOT generate mock data arrays — focus on layout, design, and empty states.
 
 ---
 

@@ -2,7 +2,7 @@
 
 ## Critical Rules (read before every response)
 1. `src/App.tsx` is ALWAYS the entry point — the preview loads `/` which mounts App.tsx
-2. Use realistic mock data to showcase beautiful UI immediately
+2. Focus on beautiful layout with empty states — do NOT generate mock data unless user asks
 3. No Next.js patterns (`src/app/`, `page.tsx`, `use client`, `'use server'`)
 4. Frontend env vars: `import.meta.env.VITE_*` (never `process.env.*`)
 5. Import alias: `@/` maps to `src/`
@@ -577,9 +577,10 @@ Frontend is ready with demo data! The dashboard shows project stats, monthly pro
 
 ## Patterns to Always Follow
 
-- `useState<Type[]>(MOCK_DATA)` — start with realistic mock data for immediate visual impact
+- `useState<Type[]>([])` — start with empty state, let users add data via forms
 - `toast.success()` / `toast.error()` from `sonner` for user feedback
-- Use realistic mock data for initial state; show empty state only when user deletes all items
+- Beautiful empty states with icons and CTA buttons ("No items yet", "Add your first item")
 - `disabled={isLoading || isPending}` on submit buttons
 - Always include `onKeyDown={e => e.key === 'Enter' && handler()}` on inputs
-- Structure mock data with the same types you would use for API responses (makes backend swap seamless)
+- Structure TypeScript interfaces matching future API response shapes (makes backend swap seamless)
+- Do NOT generate mock data arrays unless user explicitly asks for sample data
