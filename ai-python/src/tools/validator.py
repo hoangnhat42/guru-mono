@@ -1,0 +1,292 @@
+"""Deterministic code validator — fixes common errors before execution.
+
+Runs between parser (guru-tag extraction) and executor (file writes).
+Fixes missing imports, validates import paths, checks dependency whitelist.
+Zero token cost, <200ms.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+import structlog
+
+from src.tools.models import GuruCommand
+
+logger = structlog.get_logger()
+
+# Packages that are always available (pre-installed in container template)
+WHITELISTED_PACKAGES: set[str] = {
+    "react", "react-dom", "react-router-dom",
+    "tailwindcss", "@tailwindcss/vite", "tailwind-merge", "clsx",
+    "lucide-react", "framer-motion", "sonner",
+    "axios", "@tanstack/react-query", "zustand",
+    "date-fns", "zod", "react-hook-form",
+    "recharts",
+}
+
+# React hooks/APIs that need import from "react"
+REACT_HOOKS: set[str] = {
+    "useState", "useEffect", "useCallback", "useMemo", "useRef",
+    "useContext", "useReducer", "useId", "useTransition",
+    "useDeferredValue", "useLayoutEffect", "useImperativeHandle",
+    "useSyncExternalStore", "useInsertionEffect",
+    "createContext", "forwardRef", "memo", "lazy", "Suspense",
+    "Fragment", "createElement", "cloneElement",
+}
+
+# Regex to extract import statements
+IMPORT_RE = re.compile(
+    r'^import\s+(?:(?:\{[^}]*\}|\*\s+as\s+\w+|\w+)\s*,?\s*)*\s*from\s+["\']([^"\']+)["\']',
+    re.MULTILINE,
+)
+
+# Regex to extract named imports: import { X, Y } from "..."
+NAMED_IMPORT_RE = re.compile(
+    r'^import\s+\{([^}]*)\}\s+from\s+["\']([^"\']+)["\']',
+    re.MULTILINE,
+)
+
+# Regex to extract default imports: import X from "..."
+DEFAULT_IMPORT_RE = re.compile(
+    r'^import\s+(\w+)\s+from\s+["\']([^"\']+)["\']',
+    re.MULTILINE,
+)
+
+
+@dataclass
+class ContainerContext:
+    """Context about the container's current state."""
+    existing_files: set[str] = field(default_factory=set)
+    package_json: dict = field(default_factory=dict)
+    template_files: set[str] = field(default_factory=set)
+
+
+@dataclass
+class ValidatorResult:
+    """Result of validation pass."""
+    commands: list[GuruCommand] = field(default_factory=list)
+    fixes_applied: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+def validate_commands(
+    commands: list[GuruCommand],
+    context: ContainerContext,
+) -> ValidatorResult:
+    """Validate and fix parsed guru-tag commands before execution.
+
+    Only modifies 'write' commands. Other command types pass through unchanged.
+    """
+    result = ValidatorResult()
+
+    # Collect all file paths being written in this batch (for cross-file resolution)
+    batch_files: set[str] = set()
+    for cmd in commands:
+        if cmd.type == "write":
+            batch_files.add(cmd.file_path)
+
+    all_known_files = context.existing_files | context.template_files | batch_files
+
+    for cmd in commands:
+        if cmd.type != "write" or not cmd.content:
+            result.commands.append(cmd)
+            continue
+
+        fixed_content = cmd.content
+        file_fixes: list[str] = []
+        file_warnings: list[str] = []
+
+        # P0: Add missing React hook imports
+        fixed_content, react_fixes = _fix_missing_react_imports(fixed_content)
+        file_fixes.extend(react_fixes)
+
+        # P0: Check import paths exist
+        path_warnings = _check_import_paths(fixed_content, all_known_files, cmd.file_path)
+        file_warnings.extend(path_warnings)
+
+        # P0: Check for non-whitelisted packages
+        pkg_warnings = _check_package_whitelist(fixed_content, context.package_json)
+        file_warnings.extend(pkg_warnings)
+
+        # P2: Merge duplicate imports
+        fixed_content, dup_fixes = _merge_duplicate_imports(fixed_content)
+        file_fixes.extend(dup_fixes)
+
+        if fixed_content != cmd.content:
+            fixed_cmd = GuruCommand(
+                type=cmd.type,
+                file_path=cmd.file_path,
+                content=fixed_content,
+                old_path=cmd.old_path,
+                new_path=cmd.new_path,
+                package=cmd.package,
+                scope=cmd.scope,
+                command=cmd.command,
+            )
+            result.commands.append(fixed_cmd)
+        else:
+            result.commands.append(cmd)
+
+        result.fixes_applied.extend(file_fixes)
+        result.warnings.extend(file_warnings)
+
+    for fix in result.fixes_applied:
+        logger.info("validator_fix", fix=fix)
+    for warn in result.warnings:
+        logger.warning("validator_warning", warning=warn)
+
+    return result
+
+
+def _fix_missing_react_imports(content: str) -> tuple[str, list[str]]:
+    """Add missing React hook/API imports."""
+    fixes: list[str] = []
+
+    # Find which React hooks are used in the code
+    used_hooks: set[str] = set()
+    for hook in REACT_HOOKS:
+        if re.search(rf'\b{re.escape(hook)}\b', content):
+            used_hooks.add(hook)
+
+    if not used_hooks:
+        return content, fixes
+
+    # Find existing React imports
+    already_imported: set[str] = set()
+    react_import_match = re.search(
+        r'^import\s+\{([^}]*)\}\s+from\s+["\']react["\']',
+        content,
+        re.MULTILINE,
+    )
+    if react_import_match:
+        already_imported = {
+            name.strip() for name in react_import_match.group(1).split(",") if name.strip()
+        }
+
+    # Also check for: import React from "react"
+    has_default_react = bool(re.search(r'^import\s+React\s+from\s+["\']react["\']', content, re.MULTILINE))
+
+    missing = used_hooks - already_imported
+    if has_default_react:
+        pass
+
+    if not missing:
+        return content, fixes
+
+    if react_import_match:
+        # Extend existing import
+        all_imports = sorted(already_imported | missing)
+        new_import_line = f'import {{ {", ".join(all_imports)} }} from "react"'
+        content = content[:react_import_match.start()] + new_import_line + content[react_import_match.end():]
+    else:
+        # Add new import at top of file
+        sorted_missing = sorted(missing)
+        new_import = f'import {{ {", ".join(sorted_missing)} }} from "react";\n'
+        content = new_import + content
+
+    fixes.append(f"Added missing React imports: {', '.join(sorted(missing))}")
+    return content, fixes
+
+
+def _check_import_paths(content: str, known_files: set[str], current_file: str) -> list[str]:
+    """Check that @/ imports point to files that exist."""
+    warnings: list[str] = []
+
+    for match in IMPORT_RE.finditer(content):
+        module_path = match.group(1)
+
+        # Only check @/ (alias) imports
+        if not module_path.startswith("@/"):
+            continue
+
+        # Convert @/components/ui/button → src/components/ui/button
+        fs_path_base = module_path.replace("@/", "src/")
+
+        # Check with common extensions
+        found = False
+        for ext in ("", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx"):
+            if f"{fs_path_base}{ext}" in known_files:
+                found = True
+                break
+
+        if not found:
+            warnings.append(
+                f"Import path '{module_path}' in {current_file} may not exist "
+                f"(checked: {fs_path_base}.ts/.tsx)"
+            )
+
+    return warnings
+
+
+def _check_package_whitelist(content: str, package_json: dict) -> list[str]:
+    """Warn about imports from non-whitelisted npm packages."""
+    warnings: list[str] = []
+    deps = set(package_json.get("dependencies", {}).keys())
+    dev_deps = set(package_json.get("devDependencies", {}).keys())
+    all_deps = deps | dev_deps | WHITELISTED_PACKAGES
+
+    for match in IMPORT_RE.finditer(content):
+        module_path = match.group(1)
+
+        # Skip relative and alias imports
+        if module_path.startswith(".") or module_path.startswith("@/"):
+            continue
+
+        # Extract package name (handle scoped packages like @tanstack/react-query)
+        if module_path.startswith("@"):
+            parts = module_path.split("/")
+            pkg_name = "/".join(parts[:2]) if len(parts) >= 2 else module_path
+        else:
+            pkg_name = module_path.split("/")[0]
+
+        if pkg_name not in all_deps:
+            warnings.append(
+                f"Package '{pkg_name}' is not in the allowed dependency whitelist. "
+                f"Use an alternative from the whitelist or implement with plain code."
+            )
+
+    return warnings
+
+
+def _merge_duplicate_imports(content: str) -> tuple[str, list[str]]:
+    """Merge duplicate import lines from the same module."""
+    fixes: list[str] = []
+    lines = content.split("\n")
+
+    # Track imports by module path
+    import_map: dict[str, list[tuple[int, set[str]]]] = {}
+
+    for i, line in enumerate(lines):
+        match = NAMED_IMPORT_RE.match(line.strip())
+        if match:
+            names = {n.strip() for n in match.group(1).split(",") if n.strip()}
+            module = match.group(2)
+            import_map.setdefault(module, []).append((i, names))
+
+    # Find modules with duplicate imports
+    lines_to_remove: set[int] = set()
+    for module, entries in import_map.items():
+        if len(entries) <= 1:
+            continue
+
+        # Merge all names into first import
+        all_names: set[str] = set()
+        for _, names in entries:
+            all_names.update(names)
+
+        # Keep first line, remove rest
+        first_line_idx = entries[0][0]
+        sorted_names = ", ".join(sorted(all_names))
+        lines[first_line_idx] = f'import {{ {sorted_names} }} from "{module}";'
+
+        for line_idx, _ in entries[1:]:
+            lines_to_remove.add(line_idx)
+
+        fixes.append(f"Merged duplicate imports from '{module}'")
+
+    if lines_to_remove:
+        content = "\n".join(line for i, line in enumerate(lines) if i not in lines_to_remove)
+
+    return content, fixes
