@@ -1,4 +1,8 @@
-# Full-Stack SaaS Generation Examples
+# Full-Stack SaaS Generation Examples (Frontend-First)
+
+These examples demonstrate the **frontend-first** approach: generate beautiful UI with realistic mock data first, then add backend persistence only when the user requests it.
+
+---
 
 ## Example 1: Order Management System
 
@@ -12,7 +16,57 @@
 
 ---
 
-### Backend: `main.go` (Complete)
+### Frontend: Generated First with Mock Data
+
+**Dashboard.tsx pattern:**
+- 4 stat cards computed from mock data: Products count, Customers count, Orders count, Revenue total
+- Recent orders table (last 5 from mock data)
+- Revenue chart (recharts) with mock monthly data
+- All interactive — click through to detail pages
+
+**Mock data pattern (src/lib/mock-data.ts):**
+```typescript
+import type { Product, Customer, Order } from '@/types'
+
+export const MOCK_PRODUCTS: Product[] = [
+  { id: '1', name: 'Wireless Headphones', sku: 'WH-001', price: 79.99, stock: 42, createdAt: '2024-01-15', updatedAt: '2024-01-15' },
+  { id: '2', name: 'USB-C Hub', sku: 'UC-002', price: 49.99, stock: 15, createdAt: '2024-01-14', updatedAt: '2024-01-14' },
+  { id: '3', name: 'Mechanical Keyboard', sku: 'MK-003', price: 129.99, stock: 28, createdAt: '2024-01-13', updatedAt: '2024-01-13' },
+  { id: '4', name: '27" 4K Monitor', sku: 'MN-004', price: 399.99, stock: 8, createdAt: '2024-01-12', updatedAt: '2024-01-12' },
+  { id: '5', name: 'Ergonomic Mouse', sku: 'EM-005', price: 59.99, stock: 35, createdAt: '2024-01-11', updatedAt: '2024-01-11' },
+]
+
+export const MOCK_CUSTOMERS: Customer[] = [
+  { id: '1', name: 'Nguyen Van A', email: 'nguyenvana@email.com', phone: '0901234567', address: '123 Le Loi, Q1, HCM', createdAt: '2024-01-10', updatedAt: '2024-01-10' },
+  { id: '2', name: 'Tran Thi B', email: 'tranthib@email.com', phone: '0912345678', address: '456 Nguyen Hue, Q1, HCM', createdAt: '2024-01-09', updatedAt: '2024-01-09' },
+  { id: '3', name: 'Le Van C', email: 'levanc@email.com', phone: '0923456789', address: '789 Hai Ba Trung, Q3, HCM', createdAt: '2024-01-08', updatedAt: '2024-01-08' },
+]
+
+export const MOCK_ORDERS: Order[] = [
+  { id: '1', orderNo: 'ORD-20240115-001', customerId: '1', customerName: 'Nguyen Van A', status: 'delivered', total: 209.97, note: '', createdAt: '2024-01-15', updatedAt: '2024-01-15' },
+  { id: '2', orderNo: 'ORD-20240114-002', customerId: '2', customerName: 'Tran Thi B', status: 'shipped', total: 129.99, note: 'Express delivery', createdAt: '2024-01-14', updatedAt: '2024-01-14' },
+  { id: '3', orderNo: 'ORD-20240113-003', customerId: '3', customerName: 'Le Van C', status: 'pending', total: 459.98, note: '', createdAt: '2024-01-13', updatedAt: '2024-01-13' },
+  { id: '4', orderNo: 'ORD-20240112-004', customerId: '1', customerName: 'Nguyen Van A', status: 'confirmed', total: 79.99, note: 'Gift wrap', createdAt: '2024-01-12', updatedAt: '2024-01-12' },
+]
+```
+
+**ProductList.tsx pattern:**
+- DataTable with columns: Name, SKU, Price, Stock, Actions
+- Search bar filtering by name on local state
+- Create/Edit dialog with form — adds to local useState array
+- Delete confirmation dialog — removes from local state
+
+**OrderList.tsx pattern:**
+- DataTable with columns: OrderNo, Customer, Items count, Total, Status, Date
+- Status filter tabs: All, Pending, Confirmed, Shipped, Delivered
+- Click row -> order detail with items list
+- All filtering/sorting operates on local mock data arrays
+
+---
+
+### Backend: Generated After User Confirms Backend Needed
+
+**`main.go` (Complete) — only generated when user asks for persistence:**
 
 ```go
 package main
@@ -34,8 +88,7 @@ import (
 
 var db *pgxpool.Pool
 
-// --- Models ---
-
+// Models match the frontend TypeScript interfaces EXACTLY
 type Product struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
@@ -46,242 +99,30 @@ type Product struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type Customer struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Email     string    `json:"email"`
-	Phone     string    `json:"phone"`
-	Address   string    `json:"address"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
-type Order struct {
-	ID         string    `json:"id"`
-	OrderNo    string    `json:"order_no"`
-	CustomerID string    `json:"customer_id"`
-	Status     string    `json:"status"`
-	Total      float64   `json:"total"`
-	Note       string    `json:"note"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
-}
-
-type OrderItem struct {
-	ID        string  `json:"id"`
-	OrderID   string  `json:"order_id"`
-	ProductID string  `json:"product_id"`
-	Quantity  int     `json:"quantity"`
-	Price     float64 `json:"price"`
-}
-
-// --- Database ---
+// ... Customer, Order, OrderItem structs match frontend types
 
 func ensureSchema() {
-	if db == nil {
-		return
-	}
-	ctx := context.Background()
-	schema := os.Getenv("DATABASE_SCHEMA")
-	if schema == "" {
-		schema = "public"
-	}
-
-	queries := []string{
-		fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %s`, schema),
-		fmt.Sprintf(`SET search_path TO %s`, schema),
-		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.products (
-			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			name VARCHAR(255) NOT NULL,
-			sku VARCHAR(100) UNIQUE,
-			price DECIMAL(10,2) NOT NULL DEFAULT 0,
-			stock INTEGER NOT NULL DEFAULT 0,
-			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-		)`, schema),
-		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.customers (
-			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			name VARCHAR(255) NOT NULL,
-			email VARCHAR(255) UNIQUE NOT NULL,
-			phone VARCHAR(50) DEFAULT '',
-			address TEXT DEFAULT '',
-			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-		)`, schema),
-		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.orders (
-			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			order_no VARCHAR(50) UNIQUE NOT NULL,
-			customer_id UUID NOT NULL REFERENCES %s.customers(id),
-			status VARCHAR(20) NOT NULL DEFAULT 'pending',
-			total DECIMAL(10,2) NOT NULL DEFAULT 0,
-			note TEXT DEFAULT '',
-			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-		)`, schema, schema),
-		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS %s.order_items (
-			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			order_id UUID NOT NULL REFERENCES %s.orders(id) ON DELETE CASCADE,
-			product_id UUID NOT NULL REFERENCES %s.products(id),
-			quantity INTEGER NOT NULL DEFAULT 1,
-			price DECIMAL(10,2) NOT NULL DEFAULT 0
-		)`, schema, schema, schema),
-	}
-
-	for _, q := range queries {
-		if _, err := db.Exec(ctx, q); err != nil {
-			log.Printf("ensureSchema warning: %v", err)
-		}
-	}
+	// CREATE TABLE IF NOT EXISTS for all tables...
 }
-
-// --- Helpers ---
-
-func paginate(c *gin.Context) (int, int, int) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
-	if page < 1 {
-		page = 1
-	}
-	if limit < 1 || limit > 100 {
-		limit = 20
-	}
-	offset := (page - 1) * limit
-	return page, limit, offset
-}
-
-func generateOrderNo() string {
-	return fmt.Sprintf("ORD-%d", time.Now().UnixMilli())
-}
-
-func getSchema() string {
-	schema := os.Getenv("DATABASE_SCHEMA")
-	if schema == "" {
-		schema = "public"
-	}
-	return schema
-}
-
-// --- Main ---
 
 func main() {
-	_ = godotenv.Load()
-	ctx := context.Background()
-
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL != "" {
-		schema := getSchema()
-		config, err := pgxpool.ParseConfig(dbURL)
-		if err == nil {
-			config.ConnConfig.RuntimeParams["search_path"] = schema
-			config.MaxConns = 5
-			pool, err := pgxpool.NewWithConfig(ctx, config)
-			if err == nil {
-				db = pool
-				defer db.Close()
-				ensureSchema()
-			}
-		}
-	}
-
-	r := gin.Default()
-	r.Use(cors.Default())
-
-	// Health
-	r.GET("/api/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{"status": "ok"})
-	})
-
-	// --- Products CRUD ---
-	r.GET("/api/products", func(c *gin.Context) {
-		schema := getSchema()
-		page, limit, offset := paginate(c)
-		var total int64
-		db.QueryRow(c.Request.Context(),
-			fmt.Sprintf(`SELECT COUNT(*) FROM %s.products`, schema)).Scan(&total)
-
-		rows, err := db.Query(c.Request.Context(),
-			fmt.Sprintf(`SELECT id, name, sku, price, stock, created_at, updated_at
-			FROM %s.products ORDER BY created_at DESC LIMIT $1 OFFSET $2`, schema), limit, offset)
-		if err != nil {
-			c.JSON(500, gin.H{"error": "Internal server error"})
-			return
-		}
-		defer rows.Close()
-
-		items := []Product{}
-		for rows.Next() {
-			var p Product
-			rows.Scan(&p.ID, &p.Name, &p.SKU, &p.Price, &p.Stock, &p.CreatedAt, &p.UpdatedAt)
-			items = append(items, p)
-		}
-		c.JSON(200, gin.H{"items": items, "meta": gin.H{"total": total, "page": page, "limit": limit}})
-	})
-
-	r.POST("/api/products", func(c *gin.Context) {
-		var input struct {
-			Name  string  `json:"name" binding:"required"`
-			SKU   string  `json:"sku"`
-			Price float64 `json:"price" binding:"required,gt=0"`
-			Stock int     `json:"stock"`
-		}
-		if err := c.ShouldBindJSON(&input); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
-			return
-		}
-		schema := getSchema()
-		var p Product
-		err := db.QueryRow(c.Request.Context(),
-			fmt.Sprintf(`INSERT INTO %s.products (name, sku, price, stock)
-			VALUES ($1, $2, $3, $4)
-			RETURNING id, name, sku, price, stock, created_at, updated_at`, schema),
-			input.Name, input.SKU, input.Price, input.Stock).
-			Scan(&p.ID, &p.Name, &p.SKU, &p.Price, &p.Stock, &p.CreatedAt, &p.UpdatedAt)
-		if err != nil {
-			c.JSON(500, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(201, p)
-	})
-
-	r.DELETE("/api/products/:id", func(c *gin.Context) {
-		schema := getSchema()
-		result, err := db.Exec(c.Request.Context(),
-			fmt.Sprintf(`DELETE FROM %s.products WHERE id = $1`, schema), c.Param("id"))
-		if err != nil || result.RowsAffected() == 0 {
-			c.JSON(404, gin.H{"error": "Product not found"})
-			return
-		}
-		c.JSON(200, gin.H{"message": "Deleted"})
-	})
-
-	// ... Customers CRUD, Orders CRUD follow the same pgx pattern
-
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "4000"
-	}
-	log.Printf("Server running on :%s", port)
-	r.Run(":" + port)
+	// DB connection, router setup, CRUD handlers
+	// API paths match what frontend was already using:
+	// GET /api/products, POST /api/products, etc.
 }
 ```
 
-### Frontend Key Pages
+**Frontend swap:** Replace `useState(MOCK_DATA)` with TanStack Query API calls:
+```typescript
+// Before (mock data):
+const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS)
 
-**Dashboard.tsx pattern:**
-- 4 stat cards: Products count, Customers count, Orders count, Revenue
-- Recent orders table (last 5)
-- Fetch from `/api/dashboard` using `api.get('/api/dashboard')`
-
-**ProductList.tsx pattern:**
-- DataTable with columns: Name, SKU, Price, Stock, Actions
-- Search bar filtering by name
-- Create/Edit dialog with form
-- Delete confirmation dialog
-
-**OrderList.tsx pattern:**
-- DataTable with columns: OrderNo, Customer, Items count, Total, Status, Date
-- Status filter tabs: All, Pending, Confirmed, Shipped, Delivered
-- Click row -> order detail with items list
+// After (API calls):
+const { data: products = [] } = useQuery({
+  queryKey: ['products'],
+  queryFn: () => api.get('/api/products').then(r => r.data.items),
+})
+```
 
 ---
 
@@ -295,41 +136,52 @@ func main() {
 - **Pages:** Home (featured), Catalog (with filters), Product detail, Cart, Checkout, Admin dashboard
 - **Special:** Cart stored in localStorage, Checkout creates Order
 
-### Key Differences from Order Management:
-1. Public-facing storefront (no auth required for browsing)
-2. Cart management in frontend state (localStorage)
-3. Category -> Product hierarchy with filters
-4. Image URL field on Product
-5. Admin section separate from customer-facing pages
+### Frontend-First Approach:
+1. Generate storefront with mock product catalog (5+ products with images, categories, prices)
+2. Cart management works entirely in frontend state (localStorage)
+3. Category filtering works on mock data arrays
+4. Product detail pages with mock reviews and ratings
+5. Admin dashboard shows mock sales stats and charts
+
+### Key: UI looks production-ready with mock data
+- Product cards with placeholder images (via picsum.photos or gradients)
+- Price formatting, stock badges, rating stars
+- Shopping cart with quantity controls
+- Checkout form with validation
+
+Backend added later only if user wants real persistence.
 
 ---
 
 ## Generation Checklist
 
-When generating a full-stack SaaS app, follow this order:
+When generating a frontend-first SaaS app, follow this order:
 
-### Backend Generation Order:
-1. Models (plain Go structs with `json` tags)
-2. `ensureSchema()` function with `CREATE TABLE IF NOT EXISTS` using pgx
-3. `main()` -- DB connect with pgxpool, router setup
-4. CORS middleware
-5. Health endpoint
-6. CRUD handlers for each entity (in dependency order) using pgx queries
-7. Helper functions
-
-### Frontend Generation Order:
-1. `lib/api.ts` -- axios instance with baseURL from VITE_API_BASE
-2. `types/index.ts` -- TypeScript interfaces matching Go structs
+### Frontend Generation Order (ALWAYS first):
+1. `types/index.ts` — TypeScript interfaces for all entities
+2. Mock data arrays with 3-5 realistic entries per entity
 3. Layout component (Sidebar + Header)
-4. Dashboard page
-5. List pages for each entity
-6. Form components for create/edit
+4. Dashboard page with stats cards + charts using mock data
+5. List pages for each entity with search/filter on local state
+6. Form components for create/edit operating on local state
 7. `router.tsx` with createBrowserRouter route definitions
 8. `App.tsx` with RouterProvider
 9. `main.tsx` entry point
 
+### Backend Generation Order (only when user requests persistence):
+1. Models (plain Go structs matching frontend TypeScript interfaces EXACTLY)
+2. `ensureSchema()` function with `CREATE TABLE IF NOT EXISTS` using pgx
+3. `main()` -- DB connect with pgxpool, router setup
+4. CORS middleware
+5. Health endpoint
+6. CRUD handlers for each entity (API paths match what frontend was using)
+7. Helper functions
+8. Swap frontend mock data for API calls (useState -> useQuery)
+
 ### Verification Steps:
-1. `go build ./...` -- backend compiles
-2. Check frontend imports resolve
-3. Verify API URLs match between FE and BE
-4. Confirm TypeScript types match Go models
+0. **Frontend renders with mock data and looks production-ready**
+1. All pages have realistic mock data (not empty states)
+2. CRUD operations work on local state (add, edit, delete)
+3. Search/filter works on mock data arrays
+4. Charts display meaningful mock chart data
+5. When backend is added: `go build ./...` compiles, API URLs match, TypeScript types match Go models
