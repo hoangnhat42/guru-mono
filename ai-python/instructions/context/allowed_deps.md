@@ -24,6 +24,7 @@ CRITICAL RULE: You may ONLY use packages from this whitelist. Any package not li
 - date-fns (date formatting/manipulation)
 - zod (schema validation)
 - react-hook-form (form state management)
+- @hookform/resolvers (zod resolver for react-hook-form)
 
 ### Charts
 - recharts (charts and graphs)

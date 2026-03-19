@@ -22,7 +22,7 @@ WHITELISTED_PACKAGES: set[str] = {
     "tailwindcss", "@tailwindcss/vite", "tailwind-merge", "clsx",
     "lucide-react", "framer-motion", "sonner",
     "axios", "@tanstack/react-query", "zustand",
-    "date-fns", "zod", "react-hook-form",
+    "date-fns", "zod", "react-hook-form", "@hookform/resolvers",
     "recharts",
 }
 
