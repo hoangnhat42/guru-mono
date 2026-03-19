@@ -54,6 +54,7 @@ import {
   ProjectPhase,
   ProjectDocument,
 } from "../../../lib/backend/api";
+import { ApprovalCard } from "@/components/ApprovalCard";
 
 
 const categoryIcons: Record<string, LucideIcon> = {
@@ -146,6 +147,13 @@ export const WorkspaceDashboard = ({
   const [phasePanelOpen, setPhasePanelOpen] = useState(true);
   // Workspace mode state
   const [workspaceMode, setWorkspaceMode] = useState<"generation" | "workspace">("generation");
+  // Approval state
+  const [pendingApproval, setPendingApproval] = useState<{
+    state: string;
+    title: string;
+    summary: string;
+    details?: string[];
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -426,6 +434,8 @@ export const WorkspaceDashboard = ({
                     } else if (data.type === "phase_update") {
                       // Refresh phases from server
                       getPhases(containerId).then(setPhases).catch(() => {});
+                    } else if (data.type === "approval_required") {
+                      setPendingApproval(data.data);
                     } else if (data.type === "error") {
                       setStreamingMessageId(null);
                       setIsLoading(false);
@@ -575,10 +585,19 @@ export const WorkspaceDashboard = ({
     return validFiles;
   };
 
-  const handleSendMessage = async (attachments?: File[]): Promise<void> => {
+  const handleSendMessage = async (attachmentsOrMessage?: File[] | string): Promise<void> => {
+    // Support being called with a direct string message (e.g. from approval handlers)
+    let directMessage: string | undefined;
+    let attachments: File[] | undefined;
+    if (typeof attachmentsOrMessage === "string") {
+      directMessage = attachmentsOrMessage;
+    } else {
+      attachments = attachmentsOrMessage;
+    }
+
     const allAttachments = [...(attachments || []), ...pendingFiles];
 
-    if (!inputValue.trim() && allAttachments.length === 0 && excelAnalyses.length === 0) return;
+    if (!directMessage && !inputValue.trim() && allAttachments.length === 0 && excelAnalyses.length === 0) return;
     if (isLoading) return;
 
     const totalSize = allAttachments.reduce((sum, file) => sum + file.size, 0);
@@ -587,8 +606,8 @@ export const WorkspaceDashboard = ({
       return;
     }
 
-    const userInput = inputValue;
-    setInputValue("");
+    const userInput = directMessage ?? inputValue;
+    if (!directMessage) setInputValue("");
     setPendingFiles([]);
     // Enrich message with Excel analysis context if present
     let enrichedMessage = userInput;
@@ -748,6 +767,8 @@ export const WorkspaceDashboard = ({
           } else if (data.type === "phase_update") {
             // Refresh phases from server
             getPhases(containerId).then(setPhases).catch(() => {});
+          } else if (data.type === "approval_required") {
+            setPendingApproval(data.data);
           } else if (data.type === "error") {
             setStreamingMessageId(null);
             setIsLoading(false);
@@ -948,6 +969,17 @@ export const WorkspaceDashboard = ({
       document.body.style.userSelect = "";
     };
   }, [handleResize, handleResizeEnd]);
+
+  const handleApprove = () => {
+    setPendingApproval(null);
+    handleSendMessage("Đồng ý, tiếp tục.");
+  };
+
+  const handleRequestChanges = () => {
+    setPendingApproval(null);
+    // Focus the chat input so the user can type their requested changes
+    setTimeout(() => textareaRef.current?.focus(), 50);
+  };
 
   const handleRefresh = () => {
     const iframe = document.querySelector("iframe");
@@ -1363,6 +1395,16 @@ export const WorkspaceDashboard = ({
                       </div>
                     </div>
                   )}
+                  {pendingApproval && (
+                    <ApprovalCard
+                      title={pendingApproval.title}
+                      summary={pendingApproval.summary}
+                      details={pendingApproval.details}
+                      onApprove={handleApprove}
+                      onRequestChanges={handleRequestChanges}
+                      isLoading={isLoading}
+                    />
+                  )}
                   <div ref={messagesEndRef} />
                 </div>
               </div>
@@ -1527,6 +1569,16 @@ export const WorkspaceDashboard = ({
                             </div>
                           </div>
                         </div>
+                      )}
+                      {pendingApproval && (
+                        <ApprovalCard
+                          title={pendingApproval.title}
+                          summary={pendingApproval.summary}
+                          details={pendingApproval.details}
+                          onApprove={handleApprove}
+                          onRequestChanges={handleRequestChanges}
+                          isLoading={isLoading}
+                        />
                       )}
                       <div ref={messagesEndRef} />
                     </div>
