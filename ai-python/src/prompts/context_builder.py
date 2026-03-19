@@ -38,10 +38,14 @@ logger = structlog.get_logger()
 # Default phase text when no phases are defined -- matches Go exactly.
 _NO_PHASES_DEFAULT = (
     'No phases defined yet. You MUST start with Business Analysis:\n'
-    '1. Analyze the user\'s request\n'
-    '2. Output a <guru-plan> with appropriate phases\n'
-    '3. Output your BA analysis\n'
-    '4. Emit <guru-phase-complete key="ba" summary="..."/>'
+    '1. Output a <guru-plan> tag FIRST (creates the phase pipeline)\n'
+    '2. Output your structured BA analysis (entities, pages, features, user flows)\n'
+    '3. Emit <guru-phase-complete key="ba" summary="..."/>\n'
+    '4. Ask the user 1-2 questions to confirm the plan before proceeding\n'
+    '\n'
+    'CRITICAL: Do NOT generate any code (<guru-write> tags) in this phase.\n'
+    'CRITICAL: Do NOT say "Frontend is ready!" — you have not written any code yet.\n'
+    'CRITICAL: <guru-plan> MUST come BEFORE <guru-phase-complete> in your response.'
 )
 
 
@@ -387,11 +391,16 @@ class ContextBuilder:
         # Phase-specific instructions
         phase_instructions = {
             "ba": (
-                '\nFOCUS: Analyze requirements. Identify entities, API endpoints, pages. Output a structured plan.\n'
+                '\nFOCUS: Analyze requirements. Identify entities, pages, features, user flows. Output a structured plan.\n'
+                'Do NOT generate any code (<guru-write> tags) in this phase — analysis ONLY.\n'
+                'Do NOT say "Frontend is ready!" — no code has been written yet.\n'
+                'End with a question asking the user to confirm the plan.\n'
                 'When done, emit <guru-phase-complete key="ba" summary="..."/>'
             ),
             "design_frontend": (
-                '\nFOCUS: Generate ONLY React/TypeScript frontend code. Do NOT write backend/Go code.\n'
+                '\nFOCUS: Generate ONLY React/TypeScript frontend code using <guru-write> tags. Do NOT write backend/Go code.\n'
+                'You MUST write ALL files (App.tsx, router, pages, components) in a SINGLE response.\n'
+                'After generating all code, say: "Frontend is ready! When you want to add a backend with database persistence, just let me know."\n'
                 'When done, emit <guru-phase-complete key="design_frontend" summary="..."/>'
             ),
             "backend": (
