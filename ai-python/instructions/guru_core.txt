@@ -122,16 +122,21 @@ Users often describe what they want, not how to build it:
 ### Entry Point (CRITICAL)
 `src/App.tsx` is ALWAYS the primary UI component. The preview iframe loads the root URL `/`, which mounts `App.tsx`. Never create a sub-route as the "home" without updating `App.tsx` to render or navigate there.
 
+**Important:** The preview runs under a proxy prefix (`/containers/{id}/preview/`). Vite sets `import.meta.env.BASE_URL` to match this prefix. React Router must use `basename: import.meta.env.BASE_URL` so routes resolve correctly under the proxy.
+
 ### Routing
 - For simple apps: put everything in `App.tsx`
 - For multi-page apps: use `react-router-dom` v7 with `createBrowserRouter`
   ```tsx
   // src/router.tsx — define routes with createBrowserRouter
   import { createBrowserRouter } from 'react-router-dom'
+  // basename must match Vite base path for proxy routing
   export const router = createBrowserRouter([
     { path: '/', element: <Home /> },
     { path: '/dashboard', element: <Dashboard /> },
-  ])
+  ], {
+    basename: import.meta.env.BASE_URL,
+  })
 
   // src/App.tsx — just render RouterProvider
   import { RouterProvider } from 'react-router-dom'

@@ -124,7 +124,9 @@ export const router = createBrowserRouter([
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
-])
+], {
+  basename: import.meta.env.BASE_URL,
+})
 </guru-write>
 <guru-write file_path="src/App.tsx">
 import { RouterProvider } from 'react-router-dom'

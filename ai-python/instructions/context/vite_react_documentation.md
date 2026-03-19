@@ -58,7 +58,9 @@ export const router = createBrowserRouter([
   { path: '/dashboard', element: <Dashboard /> },
   { path: '/items/:id', element: <ItemDetail /> },
   { path: '*', element: <Navigate to="/" replace /> },
-])
+], {
+  basename: import.meta.env.BASE_URL,
+})
 
 // src/App.tsx — just renders the RouterProvider
 import { RouterProvider } from 'react-router-dom'
@@ -78,6 +80,8 @@ const { pathname, search } = useLocation()   // current URL
 ```
 
 ---
+
+**Routing:** Vite sets `import.meta.env.BASE_URL` to the `base` value from vite.config.ts. Always pass `{ basename: import.meta.env.BASE_URL }` as the second argument to `createBrowserRouter` so React Router matches routes correctly under the proxy prefix.
 
 ## API Calls — Use the axios instance from `src/lib/api.ts`
 

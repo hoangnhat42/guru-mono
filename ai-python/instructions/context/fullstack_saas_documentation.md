@@ -180,7 +180,9 @@ export const router = createBrowserRouter([
       { path: 'orders/:id', element: <OrderDetail /> },
     ],
   },
-])
+], {
+  basename: import.meta.env.BASE_URL,
+})
 ```
 
 ---
