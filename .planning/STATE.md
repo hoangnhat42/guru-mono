@@ -178,7 +178,7 @@ None yet.
 | 260319-cse | Embed FE/BE template repos into source code | 2026-03-19 | 9129a71 | | [260319-cse-embed-fe-be-template-repos-into-source-c](./quick/260319-cse-embed-fe-be-template-repos-into-source-c/) |
 | 260319-d6q | Use env var in vite.config.ts, remove placeholder patching from process.go | 2026-03-19 | - | | [260319-d6q-use-env-var-in-vite-config-ts-instead-of](./quick/260319-d6q-use-env-var-in-vite-config-ts-instead-of/) |
 | 260319-dfw | Fix redundant guru XML tag rendering during and after streaming | 2026-03-19 | 20cd3b2 | | [260319-dfw-fix-redundant-guru-xml-tag-rendering-dur](./quick/260319-dfw-fix-redundant-guru-xml-tag-rendering-dur/) |
-| 260319-dkc | Update AI instructions to frontend-first strategy | 2026-03-19 | 95b93c5 | | [260319-dkc-update-ai-instructions-to-frontend-first](./quick/260319-dkc-update-ai-instructions-to-frontend-first/) |
+| 260319-dkc | Update AI instructions to frontend-first strategy | 2026-03-19 | 778a8f3 | Verified | [260319-dkc-update-ai-instructions-to-frontend-first](./quick/260319-dkc-update-ai-instructions-to-frontend-first/) |
 
 ## Session Continuity
 
