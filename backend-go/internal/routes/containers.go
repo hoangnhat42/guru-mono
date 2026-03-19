@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/xuri/excelize/v2"
 )
 
 // creatingUsers prevents duplicate project creation per user.
@@ -854,6 +856,11 @@ func handleUploadDocument(c *gin.Context) {
 	// Extract text content for AI context — only store valid UTF-8 text
 	contentText := ""
 	mimeType := header.Header.Get("Content-Type")
+
+	// Check for Excel files
+	isExcelFile := strings.HasSuffix(strings.ToLower(header.Filename), ".xlsx") ||
+		strings.HasSuffix(strings.ToLower(header.Filename), ".xls")
+
 	isTextFile := strings.HasPrefix(mimeType, "text/") ||
 		mimeType == "application/json" ||
 		mimeType == "application/xml" ||
@@ -865,7 +872,38 @@ func handleUploadDocument(c *gin.Context) {
 		strings.HasSuffix(header.Filename, ".yaml") ||
 		strings.HasSuffix(header.Filename, ".yml")
 
-	if isTextFile {
+	if isExcelFile {
+		f, err := excelize.OpenReader(bytes.NewReader(content))
+		if err == nil {
+			defer f.Close()
+			var sb strings.Builder
+			for _, sheetName := range f.GetSheetList() {
+				sb.WriteString(fmt.Sprintf("=== Sheet: %s ===\n", sheetName))
+				rows, err := f.GetRows(sheetName)
+				if err != nil {
+					sb.WriteString(fmt.Sprintf("[Error reading sheet: %v]\n", err))
+					continue
+				}
+				for i, row := range rows {
+					if i == 0 {
+						// Header row
+						sb.WriteString("| " + strings.Join(row, " | ") + " |\n")
+						sb.WriteString("|" + strings.Repeat(" --- |", len(row)) + "\n")
+					} else {
+						// Pad row to match header length if needed
+						for len(row) < len(rows[0]) {
+							row = append(row, "")
+						}
+						sb.WriteString("| " + strings.Join(row, " | ") + " |\n")
+					}
+				}
+				sb.WriteString("\n")
+			}
+			contentText = sb.String()
+		} else {
+			contentText = fmt.Sprintf("[Failed to parse Excel file: %s (%v)]", header.Filename, err)
+		}
+	} else if isTextFile {
 		raw := strings.ReplaceAll(string(content), "\x00", "")
 		contentText = strings.ToValidUTF8(raw, "")
 		// Strip control characters (except newline, tab, carriage return)
