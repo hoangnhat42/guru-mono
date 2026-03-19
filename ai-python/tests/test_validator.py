@@ -53,6 +53,60 @@ def base_context():
 
 # --- P0: Missing React imports ---
 
+# --- P0: Missing commas ---
+
+def test_fix_missing_comma_in_router_array(base_context):
+    """Missing comma between route objects — most common syntax error."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/App.tsx",
+        content='const router = createBrowserRouter([\n  { path: "/a", element: <A /> }\n  { path: "/b", element: <B /> }\n])',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    assert '{ path: "/a", element: <A /> },' in fixed.content
+    assert len(result.fixes_applied) > 0
+
+
+def test_fix_missing_comma_between_objects(base_context):
+    """Missing comma between objects in array."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/pages/Dashboard.tsx",
+        content='const items = [\n  { name: "a", value: 1 }\n  { name: "b", value: 2 }\n]',
+    )
+    result = validate_commands([cmd], base_context)
+    fixed = result.commands[0]
+    assert '{ name: "a", value: 1 },' in fixed.content
+
+
+def test_no_false_comma_after_last_element(base_context):
+    """Don't add comma when } is followed by ] (last element)."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/App.tsx",
+        content='const arr = [\n  { a: 1 },\n  { b: 2 }\n]',
+    )
+    result = validate_commands([cmd], base_context)
+    # No comma fixes needed — last element before ] doesn't need comma
+    comma_fixes = [f for f in result.fixes_applied if "comma" in f.lower()]
+    assert len(comma_fixes) == 0
+
+
+def test_no_comma_between_if_else(base_context):
+    """Don't add comma between } and else/catch."""
+    cmd = GuruCommand(
+        type="write",
+        file_path="src/utils.ts",
+        content='if (x) {\n  doA()\n} else {\n  doB()\n}',
+    )
+    result = validate_commands([cmd], base_context)
+    comma_fixes = [f for f in result.fixes_applied if "comma" in f.lower()]
+    assert len(comma_fixes) == 0
+
+
+# --- P0: Missing React imports ---
+
 def test_add_missing_usestate_import(base_context):
     """Code uses useState but doesn't import it."""
     cmd = GuruCommand(

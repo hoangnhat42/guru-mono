@@ -75,6 +75,25 @@ export function Dashboard() {
 ```
 - Computed values derived from state (filter, map, reduce) MUST also be inside the component function.
 
+## ⚠️ CRITICAL: ARRAY SYNTAX — DO NOT FORGET COMMAS
+The most common syntax error: missing commas between array elements.
+```tsx
+// ✅ CORRECT — comma after each element (except last)
+const router = createBrowserRouter([
+  { path: "/", element: <Dashboard /> },     // ← COMMA
+  { path: "/products", element: <Products /> },  // ← COMMA
+  { path: "/settings", element: <Settings /> }   // ← no comma (last)
+])
+
+// ❌ WRONG — missing commas = build error
+const router = createBrowserRouter([
+  { path: "/", element: <Dashboard /> }       // ← MISSING COMMA!
+  { path: "/products", element: <Products /> } // ← MISSING COMMA!
+  { path: "/settings", element: <Settings /> }
+])
+```
+This applies to ALL arrays: route configs, table columns, menu items, chart data, etc.
+
 ---
 
 ## SECURITY RULES

@@ -98,6 +98,10 @@ def validate_commands(
         file_fixes: list[str] = []
         file_warnings: list[str] = []
 
+        # P0: Fix missing commas between array/object elements (most common syntax error)
+        fixed_content, comma_fixes = _fix_missing_commas(fixed_content)
+        file_fixes.extend(comma_fixes)
+
         # P0: Fix hooks outside component (most critical bug)
         if cmd.file_path.endswith((".tsx", ".jsx")):
             fixed_content, hook_fixes = _fix_hooks_outside_component(fixed_content)
@@ -147,6 +151,54 @@ def validate_commands(
         logger.warning("validator_warning", warning=warn)
 
     return result
+
+
+def _fix_missing_commas(content: str) -> tuple[str, list[str]]:
+    """Fix missing commas between array elements and object properties.
+
+    Most common pattern: LLM forgets comma between objects in an array:
+        { path: '/a', element: <A /> }
+        { path: '/b', element: <B /> }   ← missing comma after }
+
+    Also handles:
+        { key: value }
+        { key: value }   ← missing comma in object arrays
+    """
+    fixes: list[str] = []
+    lines = content.split("\n")
+    fixed_lines: list[str] = []
+    fix_count = 0
+
+    for i, line in enumerate(lines):
+        fixed_lines.append(line)
+
+        # Look ahead: current line ends with } or /> and next non-empty line starts with {
+        if i + 1 < len(lines):
+            stripped = line.rstrip()
+            next_idx = i + 1
+            # Skip blank lines to find next meaningful line
+            while next_idx < len(lines) and not lines[next_idx].strip():
+                next_idx += 1
+
+            if next_idx < len(lines):
+                next_stripped = lines[next_idx].strip()
+
+                # Pattern 1: } followed by { (missing comma between objects in array)
+                if (stripped.endswith("}") or stripped.endswith("/>")) and next_stripped.startswith("{"):
+                    # Don't add comma if it's already there, or if } is followed by else/catch/etc
+                    if not stripped.endswith(",") and not next_stripped.startswith(("} else", "} catch", "} finally")):
+                        fixed_lines[-1] = stripped + ","
+                        fix_count += 1
+
+                # Pattern 2: > followed by < in JSX arrays (missing comma between JSX elements in arrays)
+                # e.g., <Route ... />   <Route ... />
+                # Skip this — JSX siblings don't need commas
+
+    if fix_count > 0:
+        fixes.append(f"Added {fix_count} missing comma(s) between array/object elements")
+        return "\n".join(fixed_lines), fixes
+
+    return content, fixes
 
 
 def _fix_hooks_outside_component(content: str) -> tuple[str, list[str]]:
