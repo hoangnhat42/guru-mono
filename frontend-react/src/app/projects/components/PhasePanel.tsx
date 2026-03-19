@@ -1,4 +1,5 @@
 import { useState, useRef } from "react";
+import { RequirementSummary } from "./RequirementSummary";
 import { parseExcelFile } from "@/lib/excel";
 import {
   BookOpen,
@@ -307,11 +308,13 @@ export const PhasePanel = ({
 
                   {isExpanded && (
                     <div className="px-3 pb-3">
-                      {phase.summary && (
+                      {phase.summary && phase.phaseKey === "ba" && phase.status === "completed" ? (
+                        <RequirementSummary summary={phase.summary} />
+                      ) : phase.summary ? (
                         <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2 ml-10">
                           {phase.summary}
                         </p>
-                      )}
+                      ) : null}
 
                       {isCurrentPhase && !phase.autoAdvance && (
                         <button
