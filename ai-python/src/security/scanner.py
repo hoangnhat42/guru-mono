@@ -65,8 +65,10 @@ _SECRET_PATTERNS = [
 ]
 
 # --- SQL injection patterns (Go) ---
+# Note: fmt.Sprintf with only %s for schema/table names is OK (multi-tenant pattern)
+# Only flag when %s/%v/%d are used for VALUES, WHERE conditions, etc.
 _SQL_INJECTION_PATTERNS = [
-    (re.compile(r'fmt\.Sprintf\s*\([^)]*(?:SELECT|INSERT|UPDATE|DELETE|WHERE)', re.IGNORECASE), "SQL query built with fmt.Sprintf — use parameterized queries"),
+    (re.compile(r'fmt\.Sprintf\s*\([^)]*(?:VALUES|WHERE|SET)\s*[^$]*%[svd]', re.IGNORECASE), "SQL query interpolates user values with fmt.Sprintf — use $1, $2 params"),
     (re.compile(r'(?:query|exec)\s*\(\s*["\'].*\+\s*\w+', re.IGNORECASE), "SQL query with string concatenation"),
     (re.compile(r'f".*(?:SELECT|INSERT|UPDATE|DELETE|WHERE)', re.IGNORECASE), "SQL query in f-string — use parameterized queries"),
 ]
