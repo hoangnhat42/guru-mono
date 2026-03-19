@@ -113,6 +113,11 @@ CONTEXT_TRIGGERS: dict[str, list[str]] = {
         "dependency", "package", "install", "import", "library",
         "npm", "bun add", "add-dependency",
     ],
+    "component_catalog.md": [
+        "component", "ui", "button", "dialog", "form", "table",
+        "card", "input", "select", "modal", "toast", "shadcn",
+        "layout", "design", "giao diện", "màn hình",
+    ],
 }
 
 
