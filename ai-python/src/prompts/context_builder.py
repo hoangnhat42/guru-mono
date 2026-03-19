@@ -391,10 +391,13 @@ class ContextBuilder:
         # Phase-specific instructions
         phase_instructions = {
             "ba": (
-                '\nFOCUS: Analyze requirements. Identify entities, pages, features, user flows. Output a structured plan.\n'
+                '\nFOCUS: Analyze requirements. Identify entities, pages, features, user flows.\n'
+                'Output a structured IR (Intermediate Representation) JSON inside <guru-ir> tags.\n'
+                'The IR must include: entities (with fields), screens, workflows, roles, permissions.\n'
+                'See the ir_schema context file for the exact JSON format.\n'
                 'Do NOT generate any code (<guru-write> tags) in this phase — analysis ONLY.\n'
                 'Do NOT say "Frontend is ready!" — no code has been written yet.\n'
-                'End with a question asking the user to confirm the plan.\n'
+                'After the <guru-ir> output, explain the plan in plain language and ask the user to confirm.\n'
                 'When done, emit <guru-phase-complete key="ba" summary="..."/>'
             ),
             "design_frontend": (

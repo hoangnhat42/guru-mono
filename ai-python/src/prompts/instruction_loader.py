@@ -123,6 +123,11 @@ CONTEXT_TRIGGERS: dict[str, list[str]] = {
         "password", "login", "permission", "role", "cors", "rate limit",
         "sql injection", "xss", "validation", "encrypt", "bảo mật",
     ],
+    "ir_schema.md": [
+        "ir", "schema", "entity", "entities", "workflow",
+        "quản lý", "management", "app", "ứng dụng", "hệ thống",
+        "system", "crud", "saas", "crm", "inventory", "kho",
+    ],
 }
 
 
