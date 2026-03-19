@@ -7,10 +7,10 @@
 - Global state management patterns
 - State synchronization between components
 
-## Mock Data Strategy
-- Use realistic mock/demo data so the UI looks complete and polished in preview
-- Use `useState` initialized with sample data — users see a working UI immediately
-- Only connect to real API when user explicitly asks for backend integration
+## Data Strategy
+- Use `useState` with empty initial state — focus on layout and empty state design
+- Only add mock data if user explicitly requests it
+- Connect to real API when user asks for backend integration
 
 ## Example 1: Local State Management with User Input
 

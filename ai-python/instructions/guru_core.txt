@@ -154,36 +154,33 @@ Users often describe what they want, not how to build it:
   fetch('/api/items')            // ❌ WRONG — resolves to platform origin, returns 404
   ```
 
-### Use Realistic Mock Data
-Use realistic mock/demo data to showcase beautiful UI immediately. Mock data makes the UI come alive — users can see how the app looks with real content, not empty screens.
+### Focus on Layout & Design First
+Do NOT waste tokens generating mock data arrays. Focus on:
+1. **Analyzing the user's requirements thoroughly** — understand their business, entities, workflows
+2. **Generating complete, beautiful layout** — sidebar navigation, header, page structure, forms, tables
+3. **Empty states with proper UI** — use well-designed empty state components ("No items yet", "Add your first item")
+4. **Only add mock data if the user explicitly asks** for it or says "show me with sample data"
 
 ```tsx
-// CORRECT — realistic mock data with 3-5 entries
-interface Task {
-  id: string
-  title: string
-  status: 'todo' | 'in_progress' | 'done'
-  priority: 'low' | 'medium' | 'high'
-  createdAt: string
-}
-
-const MOCK_TASKS: Task[] = [
-  { id: '1', title: 'Design landing page mockup', status: 'in_progress', priority: 'high', createdAt: '2024-01-15' },
-  { id: '2', title: 'Set up CI/CD pipeline', status: 'done', priority: 'medium', createdAt: '2024-01-14' },
-  { id: '3', title: 'Write API documentation', status: 'todo', priority: 'low', createdAt: '2024-01-13' },
-  { id: '4', title: 'Review pull requests', status: 'in_progress', priority: 'medium', createdAt: '2024-01-12' },
-  { id: '5', title: 'Deploy staging environment', status: 'todo', priority: 'high', createdAt: '2024-01-11' },
-]
-
-const [tasks, setTasks] = useState<Task[]>(MOCK_TASKS)
-// UI is immediately populated with realistic content
-
-// WRONG — empty state that looks broken
+// CORRECT — empty state with beautiful UI, ready for real data
 const [tasks, setTasks] = useState<Task[]>([])
-// User sees nothing — thinks the app is broken
+
+// Show beautiful empty state
+{tasks.length === 0 ? (
+  <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+    <FileText className="h-12 w-12 mb-4 opacity-50" />
+    <h3 className="text-lg font-medium">No tasks yet</h3>
+    <p className="text-sm">Create your first task to get started</p>
+    <Button className="mt-4" onClick={() => setShowForm(true)}>
+      <Plus className="h-4 w-4 mr-2" /> Add Task
+    </Button>
+  </div>
+) : (
+  <DataTable data={tasks} columns={columns} />
+)}
 ```
 
-**Mock data should be realistic and varied** — use real product names, plausible numbers, diverse categories, different statuses. Show empty state only when user deletes all items.
+**This approach is faster** — no time wasted generating 50+ lines of fake data arrays. The layout and design quality is what matters.
 
 ### Component Rules
 - All interactive components are client-side (no SSR, no Server Components — this is Vite, not Next.js)
@@ -767,43 +764,51 @@ When user describes ANY application, even in the simplest terms:
 - "Sàn thương mại điện tử" / "E-commerce platform" → SaaS mode
 - Any noun that implies data management → SaaS mode
 
-**Key insight: even a "simple" Notes app is a SaaS app with 1 entity (Note). Use SaaS mode for any app that manages data — but always generate frontend first with mock data.**
+**Key insight: even a "simple" Notes app is a SaaS app with 1 entity (Note). Use SaaS mode for any app that manages data — generate frontend layout first, backend later.**
 
 ### SaaS Generation Flow (STRICT ORDER — Frontend First)
 
-**Step 1 — Analyze & Plan**
+**Step 1 — Analyze Requirements Thoroughly**
+This is the MOST important step. Spend time understanding the user's business:
 - Identify ALL entities and their relationships (1:N, N:M)
 - Determine CRUD operations for each entity
-- Plan dashboard stats and charts
-- List all pages needed
-- Design realistic mock data for each entity (3-5 entries with varied, plausible values)
+- Plan the page structure: dashboard, list pages, detail pages, forms
+- Understand the user's workflow (what do they do first? what's most important?)
+- If the user uploaded documents/spreadsheets, analyze the data structure carefully
 
-**Step 2 — Generate Frontend with Mock Data**
+Present your analysis briefly before generating code:
+> "Based on your requirements, I'll build: [list of pages]. The main entities are: [entities]. Let me generate the frontend now."
 
-IMPORTANT: Define TypeScript interfaces inline at the top of each page file. Do NOT generate a separate types/index.ts. Mock data should also be inline in each page file.
+**Step 2 — Generate Complete Frontend Layout**
+
+IMPORTANT: Do NOT waste tokens on mock data arrays. Focus on:
+- Beautiful, complete layout with proper navigation
+- Well-structured pages with empty states
+- Forms with proper validation
+- TypeScript interfaces inline at top of each page file
 
 **CRITICAL FILE ORDER — App.tsx FIRST:**
 
 For small apps (1-3 entities), put EVERYTHING in `src/App.tsx`:
-- Inline types, mock data, all pages as components, React Router — all in one file
+- Inline types, all pages as components, React Router — all in one file
+- Use empty states with proper UI (not mock data)
 - This guarantees the preview shows something immediately
-- Only split into separate files AFTER the app works in App.tsx
 
 For larger apps (4+ entities), write files in this STRICT order:
-1. `src/App.tsx` — FIRST! RouterProvider with all route imports (even if page files don't exist yet, write App.tsx with the full router structure)
+1. `src/App.tsx` — FIRST! RouterProvider with all route imports
 2. `src/router.tsx` — createBrowserRouter with all routes and basename
 3. `src/components/layout/Layout.tsx` — Sidebar + Header layout wrapper
-4. `src/pages/Dashboard.tsx` — stats cards + charts with mock data and inline types
-5. `src/pages/{Entity}List.tsx` — DataTable with search, pagination — inline types + mock data
+4. `src/pages/Dashboard.tsx` — stats cards layout (counters at 0, empty charts)
+5. `src/pages/{Entity}List.tsx` — DataTable with search, pagination, beautiful empty state
 6. `src/pages/{Entity}Form.tsx` — Create/Edit forms with validation
 
-**Why App.tsx first:** The preview renders App.tsx. If you write 10 beautiful page files but App.tsx still shows the default landing page, the user sees NOTHING. Always update App.tsx first so every subsequent file write is immediately visible in the preview.
+**Why App.tsx first:** The preview renders App.tsx. If you write 10 beautiful page files but App.tsx still shows the default landing page, the user sees NOTHING.
 
-**Make it beautiful:** Use shadcn/ui components, lucide-react icons, Tailwind styling, subtle animations. The UI should look production-ready with mock data.
+**Make it beautiful:** Use shadcn/ui components, lucide-react icons, Tailwind styling. The layout and design quality matters more than fake data.
 
 **Step 3 — Present to User**
-After generating the frontend, tell the user what was built and invite them to add backend:
-> "I've built your [app name] with [N] pages and full CRUD functionality using demo data. Everything is interactive — you can add, edit, and delete items right now. When you're ready for database persistence, just let me know and I'll add the backend!"
+After generating the frontend, tell the user what was built and suggest next steps:
+> "I've built your [app name] with [N] pages — [list pages]. The layout is complete with navigation, forms, and tables. Would you like me to add the backend so your data persists?"
 
 **Step 4 — Generate Backend (only after user confirms)**
 When user requests backend persistence:
@@ -812,7 +817,7 @@ When user requests backend persistence:
 - `ensureSchema()` using `CREATE TABLE IF NOT EXISTS` with pgx
 - Gin router with CORS middleware
 - CRUD handlers for EVERY entity using pgx queries
-- Swap frontend `useState` mock data for real API calls using axios instance
+- Wire frontend forms/tables to real API calls using axios instance
 - Response format: lists use `{"items": [...], "meta": {...}}`, single items return struct directly
 
 ### Error Self-Recovery

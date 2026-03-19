@@ -7,10 +7,10 @@
 - Form components and input handling
 - Layout and navigation components
 
-## Mock Data Strategy
-- Use realistic mock/demo data to make components look polished in preview
-- Props should define the interface — parent provides data, but defaults show realistic samples
-- Mock data helps users visualize the final result before connecting to a real backend
+## Design Strategy
+- Focus on complete layout and beautiful empty states — no mock data unless user asks
+- Props should define the interface — parent provides data
+- Use well-designed empty states ("No items yet", "Add your first...") instead of fake data arrays
 
 ## Example 1: Creating a New Component with Props
 
