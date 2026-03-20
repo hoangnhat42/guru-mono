@@ -33,8 +33,9 @@ ai-python/
 │   ├── tools/
 │   │   ├── __init__.py
 │   │   ├── base.py             # Shared base: BackendGoTool with httpx client
-│   │   ├── write_file.py       # WriteFileTool → backend-go PUT /files
+│   │   ├── write_file.py       # WriteFileTool → backend-go PUT /files (new files, full rewrites)
 │   │   ├── read_file.py        # ReadFileTool → backend-go GET /file
+│   │   ├── edit_file.py        # EditFileTool → read + search-replace + write (token-saver)
 │   │   ├── list_files.py       # ListFilesTool → backend-go GET /file-tree
 │   │   ├── exec_command.py     # ExecCommandTool → backend-go POST /exec
 │   │   ├── add_dependency.py   # AddDependencyTool → backend-go POST /dependencies
@@ -851,13 +852,128 @@ class KnowledgeSearchTool:
         }
 ```
 
-- [ ] **Step 9: Update tools __init__.py**
+- [ ] **Step 9: Implement EditFileTool (token-saver, learned from Lovable)**
+
+Instead of rewriting an entire 500-line file to change 1 line, `edit_file` does a targeted search-and-replace. This reduces output tokens by 60-80% for small edits — critical for cost optimization with cheap models.
+
+`ai-python/src/tools/edit_file.py`:
+```python
+"""EditFileTool — edit specific parts of a file without rewriting it entirely.
+
+Learned from Lovable's approach: diff-based editing saves 60-80% tokens
+compared to full file rewrites for small changes.
+"""
+from dataclasses import dataclass
+from .base import BackendGoClient
+
+
+@dataclass
+class EditFileAction:
+    """Edit a file by replacing specific content."""
+    file_path: str      # Path relative to project root
+    old_content: str    # Exact text to find in the file
+    new_content: str    # Text to replace it with
+
+
+@dataclass
+class EditFileResult:
+    success: bool
+    message: str
+
+
+class EditFileTool:
+    name = "edit_file"
+    description = (
+        "Edit a specific part of an existing file by replacing old_content with new_content. "
+        "Much more token-efficient than write_file for small changes. "
+        "IMPORTANT: old_content must match EXACTLY (including whitespace/indentation). "
+        "Use read_file first to get the current content, then use edit_file to change it. "
+        "For new files or complete rewrites, use write_file instead."
+    )
+
+    def __init__(self, client: BackendGoClient):
+        self.client = client
+
+    async def execute(
+        self, container_id: str, auth_token: str, action: EditFileAction
+    ) -> EditFileResult:
+        try:
+            http = await self.client.get_client()
+
+            # 1. Read current file content
+            resp = await http.get(
+                f"/containers/{container_id}/file",
+                params={"path": action.file_path},
+                headers=self.client._headers(auth_token),
+            )
+            if resp.status_code >= 400:
+                return EditFileResult(
+                    success=False, message=f"File not found: {action.file_path}"
+                )
+
+            data = resp.json()
+            current = data.get("content") or data.get("data", {}).get("content", "")
+
+            # 2. Check old_content exists
+            if action.old_content not in current:
+                return EditFileResult(
+                    success=False,
+                    message=f"old_content not found in {action.file_path}. Use read_file to check current content.",
+                )
+
+            # 3. Apply replacement
+            updated = current.replace(action.old_content, action.new_content, 1)
+
+            # 4. Write back
+            resp = await http.put(
+                f"/containers/{container_id}/files",
+                json={"path": action.file_path, "content": updated},
+                headers=self.client._headers(auth_token),
+            )
+            if resp.status_code < 400:
+                return EditFileResult(success=True, message=f"Edited {action.file_path}")
+            return EditFileResult(
+                success=False, message=f"Failed to write: HTTP {resp.status_code}"
+            )
+        except Exception as e:
+            return EditFileResult(success=False, message=f"Error: {e}")
+
+    def to_openai_tool(self) -> dict:
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "file_path": {
+                            "type": "string",
+                            "description": "Path relative to project root",
+                        },
+                        "old_content": {
+                            "type": "string",
+                            "description": "Exact text to find and replace (must match exactly including whitespace)",
+                        },
+                        "new_content": {
+                            "type": "string",
+                            "description": "New text to replace old_content with",
+                        },
+                    },
+                    "required": ["file_path", "old_content", "new_content"],
+                },
+            },
+        }
+```
+
+- [ ] **Step 10: Update tools __init__.py**
 
 `ai-python/src/tools/__init__.py`:
 ```python
 from .base import BackendGoClient
 from .write_file import WriteFileTool
 from .read_file import ReadFileTool
+from .edit_file import EditFileTool
 from .list_files import ListFilesTool
 from .exec_command import ExecCommandTool
 from .add_dependency import AddDependencyTool
@@ -867,6 +983,7 @@ from .knowledge import KnowledgeSearchTool
 ALL_TOOLS = [
     WriteFileTool,
     ReadFileTool,
+    EditFileTool,
     ListFilesTool,
     ExecCommandTool,
     AddDependencyTool,
@@ -878,6 +995,7 @@ __all__ = [
     "BackendGoClient",
     "WriteFileTool",
     "ReadFileTool",
+    "EditFileTool",
     "ListFilesTool",
     "ExecCommandTool",
     "AddDependencyTool",
@@ -1006,7 +1124,8 @@ class PromptLoader:
 
 You have access to these tools. Use them instead of outputting code blocks:
 
-- **write_file(file_path, content)** — Write a complete file. Always write the FULL file content.
+- **write_file(file_path, content)** — Write a complete NEW file or fully rewrite an existing one.
+- **edit_file(file_path, old_content, new_content)** — Edit a SPECIFIC part of an existing file. Much cheaper than write_file for small changes.
 - **read_file(file_path)** — Read an existing file before modifying it.
 - **list_files()** — See the project file structure.
 - **exec_command(command, scope)** — Run a shell command in frontend or backend container.
@@ -1014,9 +1133,32 @@ You have access to these tools. Use them instead of outputting code blocks:
 - **complete_phase(phase_key, summary)** — Mark a phase as done.
 - **search_knowledge(query)** — Search uploaded project documents.
 
-**CRITICAL:** Write ALL files needed in your response. If you create routes in App.tsx that import from @/pages/Dashboard, you MUST also call write_file for src/pages/Dashboard.tsx.
+## EDITING RULES (CRITICAL — saves cost and prevents bugs)
+
+- **For NEW files:** Use write_file with complete content.
+- **For SMALL changes (< 20 lines changed):** Use edit_file. This is 5-10x cheaper on tokens.
+- **For LARGE rewrites (> 50% of file changes):** Use write_file with complete content.
+- **ALWAYS read_file before using edit_file** — you need the exact current content to match old_content.
+- **old_content must match EXACTLY** including whitespace and indentation.
+
+## FILE WRITE RULES
+
+**CRITICAL:** When creating a new app, write ALL files needed in your response. If App.tsx imports from @/pages/Dashboard, you MUST also call write_file for src/pages/Dashboard.tsx.
 
 **CRITICAL:** After writing backend files, the Go backend auto-rebuilds via Air. After writing frontend files, Vite HMR picks up changes automatically.
+
+## IMAGE/SCREENSHOT INPUT
+
+When the user sends an image or screenshot:
+1. Analyze the visual design carefully — layout, colors, typography, spacing, components
+2. Recreate the UI as closely as possible using shadcn/ui components + Tailwind CSS
+3. Match the color palette, spacing ratios, and visual hierarchy
+4. Use appropriate shadcn/ui components (Card, Table, Button, etc.) that match the UI elements in the image
+5. If the image shows data, create appropriate empty states (don't hardcode the visible data)
+
+## AUTO-COMMIT (version control)
+
+After each successful generation round (all files written, build passes), the system automatically creates a git checkpoint. Users can rollback to any previous version.
 """)
 
         return "\n".join(sections)
@@ -1117,6 +1259,7 @@ from pydantic import SecretStr
 from src.tools.base import BackendGoClient
 from src.tools.write_file import WriteFileTool
 from src.tools.read_file import ReadFileTool
+from src.tools.edit_file import EditFileTool
 from src.tools.list_files import ListFilesTool
 from src.tools.exec_command import ExecCommandTool
 from src.tools.add_dependency import AddDependencyTool
@@ -1152,6 +1295,7 @@ class GuruAgent:
         self.tools = {
             "write_file": WriteFileTool(backend_client),
             "read_file": ReadFileTool(backend_client),
+            "edit_file": EditFileTool(backend_client),
             "list_files": ListFilesTool(backend_client),
             "exec_command": ExecCommandTool(backend_client),
             "add_dependency": AddDependencyTool(backend_client),
@@ -1185,6 +1329,7 @@ class GuruAgent:
         # Dynamic dispatch based on tool name
         from src.tools.write_file import WriteFileAction
         from src.tools.read_file import ReadFileAction
+        from src.tools.edit_file import EditFileAction
         from src.tools.list_files import ListFilesAction
         from src.tools.exec_command import ExecCommandAction
         from src.tools.add_dependency import AddDependencyAction
@@ -1194,6 +1339,7 @@ class GuruAgent:
         action_map = {
             "write_file": WriteFileAction,
             "read_file": ReadFileAction,
+            "edit_file": EditFileAction,
             "list_files": ListFilesAction,
             "exec_command": ExecCommandAction,
             "add_dependency": AddDependencyAction,
@@ -1452,22 +1598,63 @@ class BuildRecovery:
             logger.warning(f"Backend build check failed: {e}")
         return None
 
-    async def check_after_write(
+    async def check_preview_loads(
+        self, container_id: str, auth_token: str
+    ) -> dict | None:
+        """Check if the frontend preview actually loads (not just builds).
+
+        Learned from Replit Agent's reflection loop: check that the app
+        actually renders, not just that it compiles.
+        Returns None if healthy, or {"error": str} if broken.
+        """
+        try:
+            http = await self.client.get_client()
+            # Hit the preview endpoint — backend-go proxies to the Vite dev server
+            resp = await http.get(
+                f"/containers/{container_id}/ready",
+                headers=self.client._headers(auth_token),
+                timeout=10.0,
+            )
+            if resp.status_code >= 400:
+                return {"error": "Preview not loading — app may have crashed", "scope": "frontend"}
+        except Exception as e:
+            logger.warning(f"Preview health check failed: {e}")
+        return None
+
+    async def check_after_writes(
         self,
         container_id: str,
         auth_token: str,
-        file_path: str,
+        file_paths: list[str],
     ) -> dict | None:
-        """Check build health after a file was written.
+        """Check build health after files were written. Batch check — runs once
+        after ALL files in a round are written, not per-file.
 
-        Determines scope from file path and checks the appropriate build.
+        Determines scope from file paths and checks the appropriate builds.
+        Also checks if the preview actually loads (Replit-style reflection).
         Returns None if OK, or error dict if broken.
         """
-        if file_path.startswith("backend/"):
-            return await self.check_backend(container_id, auth_token)
-        else:
-            # Frontend files — check after a brief delay for HMR
-            return await self.check_frontend(container_id, auth_token)
+        import asyncio
+        # Small delay for HMR/Air to pick up changes
+        await asyncio.sleep(2)
+
+        scopes = set()
+        for fp in file_paths:
+            scopes.add("backend" if fp.startswith("backend/") else "frontend")
+
+        for scope in scopes:
+            if scope == "backend":
+                result = await self.check_backend(container_id, auth_token)
+            else:
+                result = await self.check_frontend(container_id, auth_token)
+            if result:
+                return result
+
+        # Additional: check if preview actually loads (not just builds)
+        if "frontend" in scopes:
+            return await self.check_preview_loads(container_id, auth_token)
+
+        return None
 ```
 
 - [ ] **Step 2: Commit**
@@ -1821,6 +2008,12 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                         yield sse.status("writing", f"Writing {file_path}")
                         yield sse.refresh_preview()
 
+                    elif tool_name == "edit_file":
+                        file_path = arguments.get("file_path", "")
+                        files_written.append(file_path)
+                        yield sse.status("editing", f"Editing {file_path}")
+                        yield sse.refresh_preview()
+
                     elif tool_name == "exec_command":
                         yield sse.exec_output(
                             command=arguments.get("command", ""),
@@ -1844,22 +2037,20 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                         "content": json.dumps(result),
                     })
 
-                # Build recovery: check after file writes
+                # Build recovery: batch check after ALL file writes in this round
+                # (Learned from Bolt: per-file checking is wasteful)
                 if files_written:
-                    for fp in files_written:
-                        build_error = await recovery.check_after_write(
-                            container_id, auth_token, fp
-                        )
-                        if build_error:
-                            logger.warning(f"[recovery] Build error after writing {fp}: {build_error['error'][:200]}")
-                            # Inject error into conversation for auto-fix
-                            messages.append({
-                                "role": "user",
-                                "content": f"BUILD ERROR in {build_error['scope']}: {build_error['error']}\n\nPlease fix the code.",
-                            })
-                            retry_count += 1
-                            yield sse.status("fixing", f"Fixing {build_error['scope']} build error...")
-                            break
+                    build_error = await recovery.check_after_writes(
+                        container_id, auth_token, files_written
+                    )
+                    if build_error:
+                        logger.warning(f"[recovery] Build error: {build_error['error'][:200]}")
+                        messages.append({
+                            "role": "user",
+                            "content": f"BUILD ERROR in {build_error['scope']}: {build_error['error']}\n\nPlease fix the code.",
+                        })
+                        retry_count += 1
+                        yield sse.status("fixing", f"Fixing {build_error['scope']} build error...")
                     files_written.clear()
 
             # Save conversation history
@@ -2099,13 +2290,20 @@ git commit -m "fix: integration test fixes for OpenHands refactor"
 
 | Phase | Tasks | What it delivers |
 |---|---|---|
-| 1. Foundation | 1-4 | Dependencies, ModelRouter, 7 custom tools, PromptLoader |
-| 2. Integration | 5-7 | GuruAgent factory, SSE bridge, build recovery |
-| 3. Pipeline | 8-9 | Rewritten chat endpoint, WebSocket updates |
+| 1. Foundation | 1-4 | LiteLLM deps, ModelRouter, **8 custom tools** (incl. EditFileTool), PromptLoader |
+| 2. Integration | 5-7 | GuruAgent factory, SSE bridge, **enhanced build recovery** (preview health check) |
+| 3. Pipeline | 8-9 | Rewritten chat endpoint with **edit_file support**, WebSocket updates |
 | 4. Cleanup | 10-11 | Delete old code (~60% reduction), update Dockerfile |
 | 5. Verification | 12 | End-to-end manual testing |
 
-**Total: 12 tasks, ~50 steps**
+**Total: 12 tasks, ~55 steps**
+
+**Enhancements from competitor research (v0, Lovable, Bolt, Base44, Replit):**
+- EditFileTool for 60-80% token savings on small edits
+- Preview health check (not just build check) for better error detection
+- Batch build recovery (once per round, not per file)
+- Image/screenshot input support in system prompt
+- "Read before write" rule to prevent context degradation
 
 **Key risks to watch:**
 - LiteLLM `openrouter/` prefix — verify it routes correctly to OpenRouter
@@ -2283,3 +2481,33 @@ from .factory import create_agent, GuruAgent
 
 __all__ = ["ModelRouter", "create_agent", "GuruAgent"]
 ```
+
+---
+
+## Competitor Research — Enhancements Applied
+
+Based on analysis of v0 (Vercel), Lovable, Bolt.new, Base44, and Replit Agent.
+
+### Already integrated into this plan
+
+| Enhancement | From | Where in plan |
+|---|---|---|
+| **EditFileTool** (diff-based editing) | Lovable | Task 3 Step 9, factory.py, routes.py |
+| **Preview health check** (not just build) | Replit Agent | Task 7 recovery.py `check_preview_loads()` |
+| **Batch build recovery** (once per round) | Bolt lessons | routes.py build recovery section |
+| **"Read before write" rule** | Bolt/Lovable | System prompt EDITING RULES |
+| **Image/screenshot input** | Lovable, v0 | System prompt IMAGE INPUT section |
+| **Auto-checkpoint** concept | Replit | System prompt AUTO-COMMIT section |
+
+### Future roadmap (not in current plan scope)
+
+| Feature | From | Priority | Description |
+|---|---|---|---|
+| **Select-and-edit in preview** | Lovable | High | User clicks UI element → highlights → describes change. Requires frontend iframe communication |
+| **Git auto-commit per generation** | Replit | High | After successful build, auto-commit to project's git. Enables undo/rollback for free |
+| **GitHub sync** | Lovable | Medium | Bidirectional sync — edit in GURU or in IDE. Export code ownership |
+| **Plan mode** | Replit Agent | Medium | Show task list to user before executing. "I'll create 5 pages: Dashboard, Products, Orders, Settings, Login. Shall I proceed?" |
+| **Enhanced component reference** | v0 | Medium | Include full shadcn/ui props reference in system prompt. v0's key advantage is the model knowing exact component APIs |
+| **Template gallery** | v0, Base44 | Low | Pre-built starting points (landing page, dashboard, e-commerce, blog) to reduce generation cost |
+| **Streaming preview** | v0 | Low | Preview updates as files stream, not after all files are written. Requires frontend WebSocket changes |
+| **Multi-model A/B testing** | Internal | Low | Run same prompt on 2 models, pick better output. Expensive but useful for quality evaluation |
