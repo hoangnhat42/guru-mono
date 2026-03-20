@@ -98,9 +98,12 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
             pool = request.app.state.db_pool
             asyncio.create_task(_save_message(pool, container_id, "user", chat_req.message))
 
-            # Create OpenHands Agent
+            # Create OpenHands Agent (injects container_id + auth_token into tool executors)
             oh_agent = agent_mgr.create_agent_for_request(
-                model_id=model_tier.model_id, system_prompt=system_prompt,
+                model_id=model_tier.model_id,
+                system_prompt=system_prompt,
+                container_id=container_id,
+                auth_token=auth_token,
             )
 
             # Load history + create Conversation
