@@ -46,84 +46,45 @@ logger = logging.getLogger(__name__)
 # OpenHands-compatible Action / Observation models (Pydantic, not dataclass)
 # ---------------------------------------------------------------------------
 
+class GuruToolObservation(Observation):
+    """Shared observation for all GURU tools."""
+    content: str = ""
+
+    @property
+    def to_llm_content(self):
+        return [TextContent(text=self.content)]
+
+
 class WriteFileOHAction(Action):
     file_path: str = Field(description="Path relative to project root (e.g., 'src/App.tsx')")
     content: str = Field(description="Complete file content to write")
 
-class WriteFileOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
-
 class ReadFileOHAction(Action):
     file_path: str = Field(description="Path relative to project root")
-
-class ReadFileOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
 
 class EditFileOHAction(Action):
     file_path: str = Field(description="Path relative to project root")
     old_content: str = Field(description="Exact text to find (must match including whitespace)")
     new_content: str = Field(description="Text to replace old_content with")
 
-class EditFileOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
-
 class ListFilesOHAction(Action):
     pass
-
-class ListFilesOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
 
 class ExecCommandOHAction(Action):
     command: str = Field(description="Shell command to execute")
     scope: str = Field(default="frontend", description="'frontend' or 'backend'")
-
-class ExecCommandOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
 
 class AddDependencyOHAction(Action):
     package: str = Field(description="Package name to install")
     scope: str = Field(default="frontend", description="'frontend' or 'backend'")
     is_dev: bool = Field(default=False, description="Install as dev dependency")
 
-class AddDependencyOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
-
 class CompletePhaseOHAction(Action):
     phase_key: str = Field(description="Phase to complete: ba, design_frontend, backend, testing")
     summary: str = Field(description="Brief summary of what was accomplished")
 
-class CompletePhaseOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
-
 class KnowledgeSearchOHAction(Action):
     query: str = Field(description="Search query")
-
-class KnowledgeSearchOHObservation(Observation):
-    content: str = ""
-    @property
-    def to_llm_content(self):
-        return [TextContent(text=self.content)]
 
 # ---------------------------------------------------------------------------
 # Generic executor that bridges OpenHands ToolExecutor → GURU's async tools
@@ -166,29 +127,12 @@ class GuruToolExecutor(ToolExecutor):
                     self.guru_tool.execute(self.container_id, self.auth_token, guru_action)
                 )
         except Exception as e:
-            # Return error as observation
-            obs_cls = type(action).__name__.replace("Action", "Observation").replace("OH", "OH")
-            return type('ErrorObs', (Observation,), {
-                'content': f"Error: {e}",
-                'is_error': True,
-                'to_llm_content': property(lambda self: [TextContent(text=self.content)])
-            })()
+            return GuruToolObservation(content=f"Error: {e}", is_error=True)
 
         # Convert result dataclass → string for observation
         result_dict = dataclasses.asdict(result)
         result_str = "\n".join(f"{k}: {v}" for k, v in result_dict.items())
-
-        # Return appropriate observation type
-        return self._make_observation(result_str)
-
-    def _make_observation(self, content: str):
-        """Create a generic observation with the result content."""
-        # We need to return a proper Observation subclass
-        obs = type('ToolObs', (Observation,), {
-            '__annotations__': {'content': str},
-            'to_llm_content': property(lambda self: [TextContent(text=self.content)])
-        })(content=content)
-        return obs
+        return GuruToolObservation(content=result_str)
 
 
 # ---------------------------------------------------------------------------
@@ -197,25 +141,25 @@ class GuruToolExecutor(ToolExecutor):
 
 GURU_TOOLS = [
     ("write_file", "Write a complete file to the project. Always write FULL content.",
-     WriteFileOHAction, WriteFileOHObservation, WriteFileTool, WriteFileAction),
+     WriteFileOHAction, GuruToolObservation, WriteFileTool, WriteFileAction),
     ("read_file", "Read a file from the project. Use before editing.",
-     ReadFileOHAction, ReadFileOHObservation, ReadFileTool, ReadFileAction),
+     ReadFileOHAction, GuruToolObservation, ReadFileTool, ReadFileAction),
     ("edit_file", "Edit specific part of a file (search-replace). Much cheaper than write_file for small changes.",
-     EditFileOHAction, EditFileOHObservation, EditFileTool, EditFileAction),
+     EditFileOHAction, GuruToolObservation, EditFileTool, EditFileAction),
     ("list_files", "List all files in the project as a tree structure.",
-     ListFilesOHAction, ListFilesOHObservation, ListFilesTool, ListFilesAction),
+     ListFilesOHAction, GuruToolObservation, ListFilesTool, ListFilesAction),
     ("exec_command", "Execute a shell command in the project container.",
-     ExecCommandOHAction, ExecCommandOHObservation, ExecCommandTool, ExecCommandAction),
+     ExecCommandOHAction, GuruToolObservation, ExecCommandTool, ExecCommandAction),
     ("add_dependency", "Add a package dependency (frontend only, from approved list).",
-     AddDependencyOHAction, AddDependencyOHObservation, AddDependencyTool, AddDependencyAction),
+     AddDependencyOHAction, GuruToolObservation, AddDependencyTool, AddDependencyAction),
     ("complete_phase", "Mark a project generation phase as complete.",
-     CompletePhaseOHAction, CompletePhaseOHObservation, CompletePhaseTool, CompletePhaseAction),
+     CompletePhaseOHAction, GuruToolObservation, CompletePhaseTool, CompletePhaseAction),
 ]
 
 # Knowledge tool handled separately (different constructor)
 KNOWLEDGE_TOOL = (
     "search_knowledge", "Search the project's uploaded knowledge base documents.",
-    KnowledgeSearchOHAction, KnowledgeSearchOHObservation, KnowledgeSearchTool, KnowledgeSearchAction
+    KnowledgeSearchOHAction, GuruToolObservation, KnowledgeSearchTool, KnowledgeSearchAction
 )
 
 
