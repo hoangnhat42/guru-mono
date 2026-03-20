@@ -204,12 +204,21 @@ class GuruAgentManager:
 
         tools = [Tool(name=name) for name in self.tool_names]
 
-        # Pass guru_core system prompt as system_message
-        # This gets prepended to OpenHands' default system prompt
-        return Agent(
+        # Create a custom Agent subclass that uses guru_core as system prompt
+        # instead of OpenHands' default system_prompt.j2 template
+        _guru_prompt = system_prompt
+
+        class GuruAgent(Agent):
+            """Agent with guru_core.txt as system prompt instead of OpenHands default."""
+
+            @property
+            def static_system_message(self) -> str:
+                return _guru_prompt
+
+        return GuruAgent(
             llm=llm,
             tools=tools,
-            system_message=system_prompt,
+            include_default_tools=[],  # Disable FinishTool/ThinkTool — we use our own tools only
             condenser=LLMSummarizingCondenser(llm=llm),
         )
 
