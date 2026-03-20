@@ -261,22 +261,25 @@ class GuruAgentManager:
             self.executors[name] = executor
             self.tool_names.append(name)
 
-            # Create a concrete ToolDefinition subclass with create() implemented
-            _desc, _action, _obs, _exec = desc, oh_action, oh_obs, executor
-
-            class ConcreteToolDef(ToolDefinition):
-                @classmethod
-                def create(cls, *args, **kwargs):
-                    return [cls(
+            # Register with OpenHands SDK using factory function
+            # (avoids need for concrete ToolDefinition subclass)
+            def _make_factory(_desc, _action, _obs, _exec, _name):
+                """Create a factory function that returns ToolDefinition instances."""
+                # Dynamically create a unique ToolDefinition subclass per tool
+                cls_name = f"{_name.title().replace('_', '')}ToolDef"
+                tool_def_cls = type(cls_name, (ToolDefinition,), {
+                    'create': classmethod(lambda cls, *args, **kwargs: [cls(
                         description=_desc,
                         action_type=_action,
                         observation_type=_obs,
                         executor=_exec,
-                    )]
+                    )])
+                })
+                return tool_def_cls
 
-            # Register with OpenHands SDK (use factory function form)
             try:
-                register_tool(name, ConcreteToolDef.create)
+                tool_def_cls = _make_factory(desc, oh_action, oh_obs, executor, name)
+                register_tool(name, tool_def_cls)
             except Exception:
                 pass  # Already registered
 
