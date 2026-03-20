@@ -49,6 +49,8 @@ class CompletePhaseTool:
             return CompletePhaseResult(success=True, next_phase=next_phase)
         except Exception as e:
             return CompletePhaseResult(success=False, next_phase=None)
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:

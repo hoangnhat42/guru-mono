@@ -53,6 +53,8 @@ class AddDependencyTool:
             )
         except Exception as e:
             return AddDependencyResult(success=False, output=str(e))
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:

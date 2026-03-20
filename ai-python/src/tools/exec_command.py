@@ -55,6 +55,8 @@ class ExecCommandTool:
             return ExecCommandResult(
                 stdout="", stderr=str(e), exit_code=1, success=False
             )
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:

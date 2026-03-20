@@ -45,6 +45,8 @@ class WriteFileTool:
             return WriteFileResult(success=True, message=f"Wrote {action.file_path}")
         except Exception as e:
             return WriteFileResult(success=False, message=str(e))
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:

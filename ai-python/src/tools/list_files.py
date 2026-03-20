@@ -44,6 +44,8 @@ class ListFilesTool:
             return ListFilesResult(tree=json.dumps(tree, indent=2))
         except Exception as e:
             return ListFilesResult(tree=json.dumps({"error": str(e)}))
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:

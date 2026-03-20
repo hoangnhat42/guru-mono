@@ -39,41 +39,44 @@ class EditFileTool:
         http = await self.client.get_client()
         headers = self.client._headers(auth_token)
 
-        # Step 1: Read current file content
         try:
-            resp = await http.get(
-                f"/containers/{container_id}/file",
-                params={"path": action.file_path},
-                headers=headers,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            current = data.get("content") or data.get("data", {}).get("content", "")
-        except Exception as e:
-            return EditFileResult(success=False, message=f"Failed to read file: {e}")
+            # Step 1: Read current file content
+            try:
+                resp = await http.get(
+                    f"/containers/{container_id}/file",
+                    params={"path": action.file_path},
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                current = data.get("content") or data.get("data", {}).get("content", "")
+            except Exception as e:
+                return EditFileResult(success=False, message=f"Failed to read file: {e}")
 
-        # Step 2: Verify old_content exists
-        if action.old_content not in current:
-            return EditFileResult(
-                success=False,
-                message=(
-                    "old_content not found in file. Make sure it matches exactly "
-                    "(including whitespace and indentation)."
-                ),
-            )
+            # Step 2: Verify old_content exists
+            if action.old_content not in current:
+                return EditFileResult(
+                    success=False,
+                    message=(
+                        "old_content not found in file. Make sure it matches exactly "
+                        "(including whitespace and indentation)."
+                    ),
+                )
 
-        # Step 3: Replace once and write back
-        updated = current.replace(action.old_content, action.new_content, 1)
-        try:
-            resp = await http.put(
-                f"/containers/{container_id}/files",
-                headers=headers,
-                json={"path": action.file_path, "content": updated},
-            )
-            resp.raise_for_status()
-            return EditFileResult(success=True, message=f"Edited {action.file_path}")
-        except Exception as e:
-            return EditFileResult(success=False, message=f"Failed to write file: {e}")
+            # Step 3: Replace once and write back
+            updated = current.replace(action.old_content, action.new_content, 1)
+            try:
+                resp = await http.put(
+                    f"/containers/{container_id}/files",
+                    headers=headers,
+                    json={"path": action.file_path, "content": updated},
+                )
+                resp.raise_for_status()
+                return EditFileResult(success=True, message=f"Edited {action.file_path}")
+            except Exception as e:
+                return EditFileResult(success=False, message=f"Failed to write file: {e}")
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:

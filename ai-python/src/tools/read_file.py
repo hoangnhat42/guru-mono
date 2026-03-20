@@ -45,6 +45,8 @@ class ReadFileTool:
             return ReadFileResult(content=content, exists=True)
         except Exception:
             return ReadFileResult(content="", exists=False)
+        finally:
+            await http.aclose()
 
     @staticmethod
     def to_openai_tool() -> dict:
