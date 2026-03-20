@@ -114,18 +114,11 @@ class GuruToolExecutor(ToolExecutor):
 
         # Run async tool in event loop
         try:
-            loop = asyncio.get_event_loop()
-            if loop.is_running():
-                import concurrent.futures
-                with concurrent.futures.ThreadPoolExecutor() as pool:
-                    result = pool.submit(
-                        asyncio.run,
-                        self.guru_tool.execute(self.container_id, self.auth_token, guru_action)
-                    ).result()
-            else:
-                result = loop.run_until_complete(
-                    self.guru_tool.execute(self.container_id, self.auth_token, guru_action)
-                )
+            # We're called from a thread (Conversation.run() runs in ThreadPoolExecutor).
+            # Use asyncio.run() which creates its own event loop for this thread.
+            result = asyncio.run(
+                self.guru_tool.execute(self.container_id, self.auth_token, guru_action)
+            )
         except Exception as e:
             return GuruToolObservation(content=f"Error: {e}", is_error=True)
 
