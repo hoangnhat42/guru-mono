@@ -247,41 +247,38 @@ class GuruAgentManager:
         self.executors: dict[str, GuruToolExecutor] = {}
         self.tool_names: list[str] = []
 
-        for name, desc, oh_action, oh_obs, guru_cls, guru_action_cls in GURU_TOOLS:
-            guru_tool = guru_cls(backend_client)
-            executor = GuruToolExecutor(guru_tool, guru_action_cls)
-            self.executors[name] = executor
-            self.tool_names.append(name)
-
-            # Register with OpenHands SDK
-            tool_def = ToolDefinition(
-                description=desc,
-                action_type=oh_action,
-                observation_type=oh_obs,
-                executor=executor,
-            )
-            try:
-                register_tool(name, tool_def)
-            except Exception:
-                pass  # Already registered from a previous request
-
-        # Knowledge tool (optional)
+        all_tools = list(GURU_TOOLS)
         if knowledge_store:
-            name, desc, oh_action, oh_obs, guru_cls, guru_action_cls = KNOWLEDGE_TOOL
-            guru_tool = guru_cls(knowledge_store)
+            all_tools.append(KNOWLEDGE_TOOL)
+
+        for name, desc, oh_action, oh_obs, guru_cls, guru_action_cls in all_tools:
+            if name == "search_knowledge":
+                guru_tool = guru_cls(knowledge_store)
+            else:
+                guru_tool = guru_cls(backend_client)
+
             executor = GuruToolExecutor(guru_tool, guru_action_cls)
             self.executors[name] = executor
             self.tool_names.append(name)
-            tool_def = ToolDefinition(
-                description=desc,
-                action_type=oh_action,
-                observation_type=oh_obs,
-                executor=executor,
-            )
+
+            # Create a concrete ToolDefinition subclass with create() implemented
+            _desc, _action, _obs, _exec = desc, oh_action, oh_obs, executor
+
+            class ConcreteToolDef(ToolDefinition):
+                @classmethod
+                def create(cls, *args, **kwargs):
+                    return [cls(
+                        description=_desc,
+                        action_type=_action,
+                        observation_type=_obs,
+                        executor=_exec,
+                    )]
+
+            # Register with OpenHands SDK (use factory function form)
             try:
-                register_tool(name, tool_def)
+                register_tool(name, ConcreteToolDef.create)
             except Exception:
-                pass
+                pass  # Already registered
 
     def set_request_context(self, container_id: str, auth_token: str):
         """Set per-request context on all tool executors."""
