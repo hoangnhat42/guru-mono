@@ -1,7 +1,8 @@
 """GURU AI Python Service — FastAPI application.
 
-Uses OpenHands SDK for agent loop + condenser + stuck detection.
-Custom tools proxy to backend-go. Multi-model routing via OpenRouter.
+LiteLLM for multi-provider LLM access via OpenRouter.
+Custom tools proxy to backend-go. Multi-model routing (Gemini Flash / Claude).
+Real-time SSE streaming with native function calling.
 """
 import os
 import logging
@@ -38,7 +39,7 @@ async def lifespan(app: FastAPI):
             pool = None
 
     agent_mgr = create_agent_manager(backend_url=backend_url, knowledge_store=knowledge_store)
-    logger.info("[startup] GURU agent manager created (OpenHands SDK)")
+    logger.info("[startup] GURU agent manager created")
 
     app.state.agent_mgr = agent_mgr
     app.state.db_pool = pool

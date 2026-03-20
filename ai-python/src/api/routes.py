@@ -1,21 +1,23 @@
-"""API routes — chat streaming endpoint using OpenHands SDK agent loop.
+"""API routes — chat streaming with LiteLLM native function calling.
 
-OpenHands Conversation.run() is blocking and manages the agent loop internally.
-After it completes, we extract the final response from conversation state
-and stream it back to the frontend as SSE events.
+Uses LiteLLM acompletion(stream=True) for real-time token streaming.
+Tools are defined as OpenAI function-calling schema and executed via
+GURU's async tools that proxy to backend-go.
+
+Flow:
+  Frontend → backend-go (SSE proxy) → ai-python (this file) →
+    LiteLLM acompletion(stream=True) → stream tokens as SSE events →
+    parse tool calls → execute via backend-go → loop
 """
 import json
 import logging
 import asyncio
-import os
-from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-
-from openhands.sdk import Conversation
+from litellm import acompletion
 
 from src.bridge.sse import SSEBridge
 from src.bridge.recovery import BuildRecovery
@@ -24,7 +26,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _active_streams: dict[str, asyncio.Event] = {}
-_thread_pool = ThreadPoolExecutor(max_workers=4)
 MAX_HISTORY = 50
 
 
@@ -66,84 +67,6 @@ def _get_auth_token(request: Request) -> str:
     return auth[7:] if auth.startswith("Bearer ") else ""
 
 
-def _extract_response_from_conversation(conversation) -> dict:
-    """Extract the agent's response and tool actions from conversation state.
-
-    Returns dict with:
-    - text: str (agent's text response)
-    - tool_calls: list of {name, arguments, result}
-    - files_written: list of file paths
-    """
-    text_parts = []
-    tool_calls = []
-    files_written = []
-
-    try:
-        state = conversation.state
-        if state and hasattr(state, "events"):
-            for event in state.events:
-                event_type = type(event).__name__
-                event_str = str(event)[:300]
-
-                # Extract text from MessageEvent with role="assistant" or "(agent)"
-                if "MessageEvent" in event_type:
-                    source = getattr(event, "source", "")
-                    if source == "agent" or "(agent)" in event_str:
-                        llm_msg = getattr(event, "llm_message", None)
-                        if llm_msg:
-                            msg_content = getattr(llm_msg, "content", None)
-                            if isinstance(msg_content, list):
-                                for item in msg_content:
-                                    # item is TextContent with .text attribute
-                                    text = getattr(item, "text", None)
-                                    if text:
-                                        text_parts.append(text)
-                            elif isinstance(msg_content, str) and msg_content:
-                                text_parts.append(msg_content)
-
-                # Extract tool call info from Action events
-                elif "Action" in event_type and "System" not in event_type:
-                    # Get tool name from various possible attributes
-                    tool_name = ""
-                    for attr in ("tool_name", "name", "kind"):
-                        val = getattr(event, attr, "")
-                        if val and val not in ("think", "finish", "ThinkAction", "FinishAction"):
-                            tool_name = val
-                            break
-
-                    # Extract from kind if it's like "WriteFileOHAction"
-                    kind = getattr(event, "kind", "")
-                    if not tool_name and "OH" in kind:
-                        # WriteFileOHAction → write_file
-                        tool_name = kind.replace("OHAction", "").lower()
-                        # CamelCase to snake_case
-                        import re
-                        tool_name = re.sub(r'(?<!^)(?=[A-Z])', '_', tool_name).lower()
-
-                    if tool_name and tool_name not in ("think", "finish"):
-                        args = {}
-                        if hasattr(event, "model_dump"):
-                            try:
-                                args = event.model_dump(exclude_none=True)
-                                args.pop("kind", None)
-                            except Exception:
-                                pass
-                        tool_calls.append({"name": tool_name, "arguments": args})
-                        if tool_name in ("write_file", "edit_file"):
-                            fp = args.get("file_path", "")
-                            if fp:
-                                files_written.append(fp)
-
-    except Exception as e:
-        logger.warning(f"[extract] Error extracting response: {e}", exc_info=True)
-
-    return {
-        "text": "\n".join(text_parts),
-        "tool_calls": tool_calls,
-        "files_written": files_written,
-    }
-
-
 @router.get("/health")
 async def health():
     return {"status": "ok", "service": "guru-ai", "version": "2.0.0"}
@@ -151,19 +74,18 @@ async def health():
 
 @router.post("/api/chat/stream")
 async def chat_stream(chat_req: ChatRequest, request: Request):
-    """Main chat endpoint using OpenHands Conversation.
+    """Main chat endpoint — real-time streaming with function calling.
 
-    Flow:
-    1. Build context + select model
-    2. Create OpenHands Agent + Conversation
-    3. Run conversation.run() in a thread (blocking)
-    4. Extract response from conversation state
-    5. Stream SSE events (text, tool actions, done) to frontend
+    Uses LiteLLM acompletion(stream=True) for token-by-token streaming.
+    LLM can call tools (write_file, read_file, etc.) via native function calling.
+    Tool results are fed back for multi-turn agent loop.
     """
     agent_mgr = request.app.state.agent_mgr
     auth_token = _get_auth_token(request)
     container_id = chat_req.container_id
+    cancel_event = asyncio.Event()
     stream_key = chat_req.session_id or container_id
+    _active_streams[stream_key] = cancel_event
 
     async def generate():
         sse = SSEBridge()
@@ -171,117 +93,194 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
         try:
             yield sse.status("thinking", "Analyzing your request...")
 
-            # 1. Build context + select model
+            # 1. Build system prompt with project context
             system_prompt, file_count = await agent_mgr.build_context(
                 container_id, auth_token, chat_req.message
             )
+
+            # 2. Select model tier
             model_tier = agent_mgr.model_router.select(
                 message=chat_req.message, file_count=file_count,
             )
-            logger.info(f"[chat] Model: {model_tier.model_id} for {container_id}")
+            model_id = f"openrouter/{model_tier.model_id}"
+            logger.info(f"[chat] Model: {model_id} for {container_id}")
 
-            yield sse.status("generating", f"Using {model_tier.name} model...")
-
-            # 2. Persist user message
+            # 3. Load conversation history + add user message
             pool = request.app.state.db_pool
+            history = await _load_history(pool, container_id)
+            history.append({"role": "user", "content": chat_req.message})
             asyncio.create_task(_save_message(pool, container_id, "user", chat_req.message))
 
-            # 3. Create OpenHands Agent
-            oh_agent = agent_mgr.create_agent_for_request(
-                model_id=model_tier.model_id,
-                system_prompt=system_prompt,
-                container_id=container_id,
-                auth_token=auth_token,
-            )
+            # 4. Build messages array with system prompt
+            messages = [
+                {"role": "system", "content": system_prompt},
+                *history[-MAX_HISTORY:],
+            ]
 
-            # 4. Create Conversation
-            workspace_dir = f"/tmp/guru-sessions/{container_id}"
-            os.makedirs(workspace_dir, exist_ok=True)
+            # 5. Get tool definitions from agent manager
+            tools = agent_mgr.dispatcher.get_openai_tools()
 
-            conversation = Conversation(
-                agent=oh_agent,
-                workspace=workspace_dir,
-                max_iteration_per_run=20,
-                stuck_detection=True,
-                delete_on_close=False,
-            )
+            # 6. Agent loop: LLM → stream text / call tools → repeat
+            retry_count = 0
+            max_iterations = 15
+            files_written = []
+            full_content = ""
 
-            conversation.send_message(chat_req.message)
+            for iteration in range(max_iterations):
+                if cancel_event.is_set():
+                    yield sse.status("cancelled", "Stream cancelled")
+                    break
 
-            # 5. Run agent in thread (blocking)
-            yield sse.status("running", "AI agent is working...")
+                # Escalate model on retry
+                if retry_count > 0:
+                    model_tier = agent_mgr.model_router.select(
+                        message=chat_req.message,
+                        file_count=file_count,
+                        retry_count=retry_count,
+                    )
+                    model_id = f"openrouter/{model_tier.model_id}"
 
-            loop = asyncio.get_event_loop()
-            try:
-                await asyncio.wait_for(
-                    loop.run_in_executor(_thread_pool, conversation.run),
-                    timeout=300,  # 5 minute timeout
-                )
-            except asyncio.TimeoutError:
-                logger.warning(f"[chat] Conversation timed out for {container_id}")
-                yield sse.error("Generation timed out after 5 minutes")
-            except Exception as e:
-                logger.error(f"[chat] Conversation.run() error: {e}")
-                yield sse.error(f"AI agent error: {e}")
+                # Call LLM with streaming
+                try:
+                    response = await acompletion(
+                        model=model_id,
+                        messages=messages,
+                        tools=tools if tools else None,
+                        api_key=agent_mgr.api_key,
+                        stream=True,
+                        max_tokens=16000,
+                        temperature=0.1,
+                    )
+                except Exception as e:
+                    logger.error(f"[chat] LLM error: {e}")
+                    retry_count += 1
+                    if retry_count >= 3:
+                        yield sse.error(f"AI service error: {e}")
+                        break
+                    continue
 
-            # 6. Extract response from conversation state
-            response = _extract_response_from_conversation(conversation)
+                # Collect streamed response
+                iter_content = ""
+                tool_calls_data = {}  # id -> {name, arguments}
 
-            # 7. Stream the response as SSE events
+                async for chunk in response:
+                    if cancel_event.is_set():
+                        break
 
-            # Stream tool call statuses
-            for tc in response["tool_calls"]:
-                tool_name = tc["name"]
-                args = tc.get("arguments", {})
+                    delta = chunk.choices[0].delta if chunk.choices else None
+                    if not delta:
+                        continue
 
-                if tool_name in ("write_file", "edit_file"):
-                    fp = args.get("file_path", "")
-                    action_word = "Writing" if tool_name == "write_file" else "Editing"
-                    yield sse.status("writing", f"{action_word} {fp}")
+                    # Stream text content token-by-token
+                    if delta.content:
+                        iter_content += delta.content
+                        yield sse.assistant(delta.content)
 
-                elif tool_name == "exec_command":
-                    cmd = args.get("command", "")
-                    yield sse.exec_output(
-                        command=cmd,
-                        scope=args.get("scope", "frontend"),
-                        output="Command executed",
-                        exit_code=0,
-                        success=True,
+                    # Collect tool calls (arrive in chunks)
+                    if delta.tool_calls:
+                        for tc in delta.tool_calls:
+                            if tc.id:
+                                tool_calls_data[tc.id] = {
+                                    "name": tc.function.name or "",
+                                    "arguments": tc.function.arguments or "",
+                                }
+                            else:
+                                # Continuation chunk — append to last tool call
+                                last_id = list(tool_calls_data.keys())[-1] if tool_calls_data else None
+                                if last_id and tc.function and tc.function.arguments:
+                                    tool_calls_data[last_id]["arguments"] += tc.function.arguments
+
+                # No tool calls → agent finished with text response
+                if not tool_calls_data:
+                    full_content += iter_content
+                    break
+
+                # Execute tool calls
+                assistant_msg = {
+                    "role": "assistant",
+                    "content": iter_content or None,
+                    "tool_calls": [
+                        {
+                            "id": tc_id,
+                            "type": "function",
+                            "function": {
+                                "name": tc_data["name"],
+                                "arguments": tc_data["arguments"],
+                            },
+                        }
+                        for tc_id, tc_data in tool_calls_data.items()
+                    ],
+                }
+                messages.append(assistant_msg)
+                full_content += iter_content
+
+                for tc_id, tc_data in tool_calls_data.items():
+                    tool_name = tc_data["name"]
+                    try:
+                        arguments = json.loads(tc_data["arguments"])
+                    except json.JSONDecodeError:
+                        arguments = {}
+
+                    yield sse.status("executing", f"Running {tool_name}...")
+
+                    # Execute tool via dispatcher → backend-go
+                    result = await agent_mgr.dispatcher.execute(
+                        tool_name=tool_name,
+                        arguments=arguments,
+                        container_id=container_id,
+                        auth_token=auth_token,
                     )
 
-                elif tool_name == "complete_phase":
-                    yield sse.phase_update(
-                        action="complete",
-                        key=args.get("phase_key"),
-                        summary=args.get("summary"),
+                    # Emit tool-specific SSE events
+                    if tool_name in ("write_file", "edit_file"):
+                        fp = arguments.get("file_path", "")
+                        files_written.append(fp)
+                        action = "Writing" if tool_name == "write_file" else "Editing"
+                        yield sse.status("writing", f"{action} {fp}")
+                        yield sse.refresh_preview()
+
+                    elif tool_name == "exec_command":
+                        yield sse.exec_output(
+                            command=arguments.get("command", ""),
+                            scope=arguments.get("scope", "frontend"),
+                            output=result.get("stdout", "") + result.get("stderr", ""),
+                            exit_code=result.get("exit_code", 0),
+                            success=result.get("success", False),
+                        )
+
+                    elif tool_name == "complete_phase":
+                        yield sse.phase_update(
+                            action="complete",
+                            key=arguments.get("phase_key"),
+                            summary=arguments.get("summary"),
+                        )
+
+                    # Add tool result to messages for next LLM call
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc_id,
+                        "content": json.dumps(result),
+                    })
+
+                # Build recovery: batch check after all writes
+                if files_written:
+                    recovery = BuildRecovery(agent_mgr.backend_client)
+                    build_error = await recovery.check_after_writes(
+                        container_id, auth_token, files_written
                     )
+                    if build_error:
+                        logger.warning(f"[recovery] Build error: {build_error['error'][:200]}")
+                        messages.append({
+                            "role": "user",
+                            "content": f"BUILD ERROR in {build_error['scope']}: {build_error['error']}\n\nPlease fix the code.",
+                        })
+                        retry_count += 1
+                        yield sse.status("fixing", f"Fixing {build_error['scope']} build error...")
+                    files_written.clear()
 
-            # Stream text response
-            if response["text"]:
-                yield sse.assistant(response["text"])
-
-            # Refresh preview if files were written
-            if response["files_written"]:
-                yield sse.refresh_preview()
-
-                # Build recovery check
-                recovery = BuildRecovery(agent_mgr.backend_client)
-                build_error = await recovery.check_after_writes(
-                    container_id, auth_token, response["files_written"]
-                )
-                if build_error:
-                    logger.warning(f"[recovery] Build error: {build_error['error'][:200]}")
-                    yield sse.status("warning", f"Build error in {build_error['scope']}")
-
-            # Persist assistant response
-            if response["text"]:
-                asyncio.create_task(_save_message(pool, container_id, "assistant", response["text"]))
-
-            # Close conversation
-            try:
-                conversation.close()
-            except Exception:
-                pass
+            # Persist full assistant response
+            if full_content:
+                asyncio.create_task(_save_message(pool, container_id, "assistant", full_content))
 
             yield sse.done(chat_req.session_id)
             yield sse.done_marker()
