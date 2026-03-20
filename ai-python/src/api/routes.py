@@ -94,9 +94,11 @@ def _extract_response_from_conversation(conversation) -> dict:
                 # Extract text from MessageEvent with role="assistant" or "(agent)"
                 if "MessageEvent" in event_type:
                     source = getattr(event, "source", "")
+                    logger.info(f"[extract] MessageEvent source={source}, has llm_message={hasattr(event, 'llm_message')}, llm_message type={type(getattr(event, 'llm_message', None))}")
                     if source == "agent" or "(agent)" in event_str:
                         # OpenHands stores text in llm_message.content[].text
                         llm_msg = getattr(event, "llm_message", None)
+                        logger.info(f"[extract] Agent llm_msg={str(llm_msg)[:300] if llm_msg else 'None'}")
                         if llm_msg and isinstance(llm_msg, dict):
                             msg_content = llm_msg.get("content", [])
                             if isinstance(msg_content, list):
