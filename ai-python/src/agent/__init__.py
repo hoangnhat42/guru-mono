@@ -1,3 +1,4 @@
-# Imports added incrementally as modules are created.
-# After Task 2: ModelRouter available
-# After Task 5: create_agent_manager available
+from .router import ModelRouter
+from .factory import create_agent_manager, GuruAgentManager
+
+__all__ = ["ModelRouter", "create_agent_manager", "GuruAgentManager"]
