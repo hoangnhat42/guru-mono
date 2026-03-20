@@ -80,24 +80,15 @@ def _extract_response_from_conversation(conversation) -> dict:
 
     try:
         state = conversation.state
-        logger.info(f"[extract] State type: {type(state)}, has events: {hasattr(state, 'events')}")
         if state and hasattr(state, "events"):
-            events_list = list(state.events)
-            logger.info(f"[extract] Found {len(events_list)} events")
-            for event in events_list:
+            for event in state.events:
                 event_type = type(event).__name__
                 event_str = str(event)[:300]
-                # Debug all attributes
-                event_attrs = {k: str(getattr(event, k, ''))[:50] for k in dir(event) if not k.startswith('_') and k in ('role', 'source', 'sender', 'agent', 'content')}
-                logger.info(f"[extract] Event: {event_type} | attrs={event_attrs} | str={event_str[:100]}")
 
                 # Extract text from MessageEvent with role="assistant" or "(agent)"
                 if "MessageEvent" in event_type:
                     source = getattr(event, "source", "")
-                    logger.info(f"[extract] MessageEvent source={source}, has llm_message={hasattr(event, 'llm_message')}, llm_message type={type(getattr(event, 'llm_message', None))}")
                     if source == "agent" or "(agent)" in event_str:
-                        # OpenHands stores text in llm_message.content[].text
-                        # llm_message is a Pydantic Message object, not a dict
                         llm_msg = getattr(event, "llm_message", None)
                         if llm_msg:
                             msg_content = getattr(llm_msg, "content", None)
