@@ -80,10 +80,14 @@ def _extract_response_from_conversation(conversation) -> dict:
 
     try:
         state = conversation.state
+        logger.info(f"[extract] State type: {type(state)}, has events: {hasattr(state, 'events')}")
         if state and hasattr(state, "events"):
-            for event in state.events:
+            events_list = list(state.events)
+            logger.info(f"[extract] Found {len(events_list)} events")
+            for event in events_list:
                 event_type = type(event).__name__
-                event_str = str(event)
+                event_str = str(event)[:300]
+                logger.info(f"[extract] Event: {event_type} | role={getattr(event, 'role', 'N/A')} | {event_str[:100]}")
 
                 # Extract text from MessageEvent with role="assistant" or "(agent)"
                 if "MessageEvent" in event_type:
