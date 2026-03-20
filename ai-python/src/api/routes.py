@@ -97,23 +97,18 @@ def _extract_response_from_conversation(conversation) -> dict:
                     logger.info(f"[extract] MessageEvent source={source}, has llm_message={hasattr(event, 'llm_message')}, llm_message type={type(getattr(event, 'llm_message', None))}")
                     if source == "agent" or "(agent)" in event_str:
                         # OpenHands stores text in llm_message.content[].text
+                        # llm_message is a Pydantic Message object, not a dict
                         llm_msg = getattr(event, "llm_message", None)
-                        logger.info(f"[extract] Agent llm_msg={str(llm_msg)[:300] if llm_msg else 'None'}")
-                        if llm_msg and isinstance(llm_msg, dict):
-                            msg_content = llm_msg.get("content", [])
+                        if llm_msg:
+                            msg_content = getattr(llm_msg, "content", None)
                             if isinstance(msg_content, list):
                                 for item in msg_content:
-                                    if isinstance(item, dict) and item.get("text"):
-                                        text_parts.append(item["text"])
+                                    # item is TextContent with .text attribute
+                                    text = getattr(item, "text", None)
+                                    if text:
+                                        text_parts.append(text)
                             elif isinstance(msg_content, str) and msg_content:
                                 text_parts.append(msg_content)
-                        # Fallback: check extended_content or string repr
-                        if not text_parts:
-                            ext = getattr(event, "extended_content", [])
-                            if ext:
-                                for item in ext:
-                                    if hasattr(item, "text"):
-                                        text_parts.append(item.text)
 
                 # Extract tool call info from Action events
                 elif "Action" in event_type and "System" not in event_type:
