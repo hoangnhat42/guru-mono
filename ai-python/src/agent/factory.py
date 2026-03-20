@@ -11,8 +11,7 @@ import dataclasses
 from typing import Optional
 
 from pydantic import SecretStr
-from openhands.sdk import Agent, LLM, Tool
-from openhands.sdk.condenser import LLMSummarizingCondenser
+from openhands.sdk import Agent, LLM, Tool, LLMSummarizingCondenser
 
 from src.tools.base import BackendGoClient
 from src.tools.write_file import WriteFileTool, WriteFileAction
