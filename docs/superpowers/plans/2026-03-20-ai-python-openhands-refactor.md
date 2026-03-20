@@ -28,7 +28,7 @@ ai-python/
 ├── src/
 │   ├── agent/
 │   │   ├── __init__.py
-│   │   ├── factory.py          # Creates OpenHands Agent with tools + system prompt
+│   │   ├── factory.py          # Creates GURU Agent with tools + system prompt
 │   │   └── router.py           # Multi-model routing logic (fast/default/premium)
 │   ├── tools/
 │   │   ├── __init__.py
@@ -43,7 +43,7 @@ ai-python/
 │   │   └── knowledge.py        # KnowledgeSearchTool → pgvector search
 │   ├── bridge/
 │   │   ├── __init__.py
-│   │   ├── sse.py              # OpenHands events → SSE stream (backward-compatible)
+│   │   ├── sse.py              # Agent events → SSE stream (backward-compatible)
 │   │   └── recovery.py         # Build recovery: post-tool-exec error detection
 │   └── prompts/
 │       └── loader.py           # Load guru_core.txt + dynamic context per request
@@ -59,7 +59,7 @@ ai-python/
 ├── src/
 │   ├── main.py                 # Simplified lifespan, new dependency wiring
 │   ├── api/
-│   │   └── routes.py           # Rewrite to use OpenHands Conversation
+│   │   └── routes.py           # Rewrite to use LiteLLM agent loop
 │   └── api/
 │       └── websocket.py        # Keep, minor updates for new stream registry
 ```
@@ -83,7 +83,7 @@ ai-python/
 
 ```
 ai-python/src/
-├── llm/                        # Entire directory (OpenHands LLM replaces)
+├── llm/                        # Entire directory (LiteLLM replaces)
 │   └── client.py
 ├── agents/                     # Entire directory (single agent replaces pipeline)
 │   ├── orchestrator.py
@@ -99,7 +99,7 @@ ai-python/src/
 │       ├── filesystem.py
 │       ├── exec_plugin.py
 │       └── sandbox.py
-├── memory/                     # Entire directory (OpenHands Conversation replaces)
+├── memory/                     # Entire directory (DB-backed conversation replaces)
 │   ├── session.py
 │   └── condenser.py
 ├── ir/                         # Entire directory (over-engineered, removed)
@@ -130,7 +130,7 @@ Build the core components that everything else depends on.
 cat ai-python/pyproject.toml
 ```
 
-- [ ] **Step 2: Update pyproject.toml — add OpenHands SDK, add model env vars**
+- [ ] **Step 2: Update pyproject.toml — add LiteLLM, add model env vars**
 
 Add to `[project.dependencies]`:
 ```toml
@@ -1023,7 +1023,7 @@ print('All tools OK')
 
 ```bash
 git add ai-python/src/tools/
-git commit -m "feat: add custom OpenHands tools proxying to backend-go"
+git commit -m "feat: add custom tools proxying to backend-go (write/read/edit/exec/phase/knowledge)"
 ```
 
 ---
@@ -1038,7 +1038,7 @@ git commit -m "feat: add custom OpenHands tools proxying to backend-go"
 
 `ai-python/src/prompts/loader.py`:
 ```python
-"""Load guru_core.txt and dynamic context for OpenHands agent system prompt."""
+"""Load guru_core.txt and dynamic context for agent system prompt."""
 import os
 from pathlib import Path
 from typing import Optional
@@ -1232,7 +1232,7 @@ git commit -m "feat: add PromptLoader for guru_core system prompt + dynamic cont
 
 ## Phase 2: Agent & Integration (Tasks 5-7)
 
-Wire OpenHands Agent, SSE bridge, and build recovery together.
+Wire GURU Agent, SSE bridge, and build recovery together.
 
 ### Task 5: Agent Factory
 
@@ -1243,11 +1243,11 @@ Wire OpenHands Agent, SSE bridge, and build recovery together.
 
 `ai-python/src/agent/factory.py`:
 ```python
-"""Factory to create the GURU OpenHands agent with tools and system prompt.
+"""Factory to create the GURU agent with tools and system prompt.
 
-This is the central wiring point. It creates an LLM client via LiteLLM
-(supporting OpenRouter and 100+ providers), attaches custom tools that
-proxy to backend-go, and loads the guru_core system prompt.
+Central wiring point: LiteLLM for multi-provider LLM access (via OpenRouter),
+custom tools that proxy file/exec operations to backend-go, and guru_core
+system prompt for code generation quality.
 """
 import os
 import json
@@ -1319,12 +1319,6 @@ class GuruAgent:
         tool = self.tools.get(tool_name)
         if not tool:
             return {"error": f"Unknown tool: {tool_name}"}
-
-        # Build action from arguments
-        action_class = {
-            "write_file": lambda args: WriteFileTool.__module__,
-            "read_file": lambda args: ReadFileTool.__module__,
-        }
 
         # Dynamic dispatch based on tool name
         from src.tools.write_file import WriteFileAction
@@ -1703,7 +1697,7 @@ cat ai-python/src/main.py
 ```python
 """GURU AI Python Service — FastAPI application.
 
-Simplified architecture using OpenHands-style tools with multi-model routing.
+Simplified architecture using LiteLLM + native tool-use with multi-model routing.
 """
 import os
 import logging
@@ -1812,6 +1806,8 @@ router = APIRouter()
 # Active streams for cancellation
 _active_streams: dict[str, asyncio.Event] = {}
 
+MAX_HISTORY = 50
+
 
 class ChatRequest(BaseModel):
     container_id: str
@@ -1821,10 +1817,34 @@ class ChatRequest(BaseModel):
     pipeline: str = "single"  # kept for backward compat, ignored
 
 
-# In-memory conversation history per container (simple approach)
-# TODO: Replace with persistent storage if needed
-_conversations: dict[str, list[dict]] = {}
-MAX_HISTORY = 50
+async def _load_history(pool, container_id: str) -> list[dict]:
+    """Load conversation history from PostgreSQL."""
+    if not pool:
+        return []
+    try:
+        rows = await pool.fetch(
+            """SELECT role, content FROM chat_messages
+               WHERE container_id = $1
+               ORDER BY created_at DESC LIMIT $2""",
+            container_id, MAX_HISTORY,
+        )
+        return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+    except Exception:
+        return []
+
+
+async def _save_message(pool, container_id: str, role: str, content: str):
+    """Persist a message to PostgreSQL (fire-and-forget)."""
+    if not pool:
+        return
+    try:
+        await pool.execute(
+            """INSERT INTO chat_messages (container_id, role, content, created_at)
+               VALUES ($1, $2, $3, NOW())""",
+            container_id, role, content,
+        )
+    except Exception as e:
+        logger.warning(f"Failed to persist message: {e}")
 
 
 def _get_auth_token(request: Request) -> str:
@@ -1866,28 +1886,35 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
             # 1. Status: starting
             yield sse.status("thinking", "Analyzing your request...")
 
-            # 2. Build context
-            system_prompt = await agent.build_context(
-                container_id, auth_token, chat_req.message
-            )
+            # 2. Build context (file_tree fetched in step 4, but prompt built here first pass;
+            # on subsequent iterations file_tree is already available)
+            keyword_context = agent.prompt_loader.get_keyword_context(chat_req.message)
 
-            # 3. Get conversation history
-            history = _conversations.get(container_id, [])
+            # 3. Get conversation history from DB
+            pool = request.app.state.db_pool
+            history = await _load_history(pool, container_id)
 
-            # Add user message to history
+            # Add user message to history + persist
             history.append({"role": "user", "content": chat_req.message})
+            asyncio.create_task(_save_message(pool, container_id, "user", chat_req.message))
 
-            # 4. Select model
-            file_tree = await agent.tools["list_files"].execute(
-                container_id, auth_token,
-                __import__("src.tools.list_files", fromlist=["ListFilesAction"]).ListFilesAction()
+            # 4. Select model (reuse file_tree from context building)
+            from src.tools.list_files import ListFilesAction
+            file_tree_result = await agent.tools["list_files"].execute(
+                container_id, auth_token, ListFilesAction()
             )
-            file_count = file_tree.tree.count('"name"')
+            file_count = file_tree_result.tree.count('"name"')
             model_tier = agent.model_router.select(
                 message=chat_req.message,
                 file_count=file_count,
             )
             logger.info(f"[chat] Model: {model_tier.model_id} for container {container_id}")
+
+            # 4b. Build system prompt with pre-fetched file tree
+            system_prompt = agent.prompt_loader.build_system_prompt(
+                file_tree=file_tree_result.tree,
+                extra_context=keyword_context,
+            )
 
             # 5. LLM loop: call LLM → execute tools → repeat until text response
             messages = [
@@ -1951,7 +1978,7 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                     # Collect tool calls
                     if delta.tool_calls:
                         for tc in delta.tool_calls:
-                            tc_id = tc.id or list(tool_calls_data.keys())[-1] if tool_calls_data else "0"
+                            tc_id = tc.id or (list(tool_calls_data.keys())[-1] if tool_calls_data else "0")
                             if tc.id:
                                 tc_id = tc.id
                                 tool_calls_data[tc_id] = {
@@ -2053,8 +2080,9 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                         yield sse.status("fixing", f"Fixing {build_error['scope']} build error...")
                     files_written.clear()
 
-            # Save conversation history
-            _conversations[container_id] = history[-MAX_HISTORY:]
+            # Persist assistant response
+            if full_content:
+                asyncio.create_task(_save_message(pool, container_id, "assistant", full_content))
 
             # Done
             yield sse.done(chat_req.session_id)
@@ -2198,7 +2226,7 @@ cat ai-python/Dockerfile
 - [ ] **Step 2: Update Dockerfile**
 
 Key changes:
-- Ensure `pip install` picks up new dependencies (openhands-sdk, openhands-tools)
+- Ensure `pip install` picks up new dependencies (litellm)
 - Remove any references to tiktoken/tenacity if they were explicitly installed
 - Add `MODEL_*` environment variables as defaults
 - Keep the instructions/ mount and EXPOSE 8000
@@ -2207,7 +2235,7 @@ Key changes:
 
 ```bash
 git add ai-python/Dockerfile
-git commit -m "chore: update Dockerfile for OpenHands SDK dependencies"
+git commit -m "chore: update Dockerfile for LiteLLM dependencies"
 ```
 
 ---
@@ -2281,7 +2309,7 @@ Open http://localhost:3399, create a project, send a message. Verify:
 
 ```bash
 git add -A
-git commit -m "fix: integration test fixes for OpenHands refactor"
+git commit -m "fix: integration test fixes for ai-python refactor"
 ```
 
 ---
@@ -2316,29 +2344,13 @@ git commit -m "fix: integration test fixes for OpenHands refactor"
 
 The following fixes MUST be applied during implementation. They address issues found in the code review.
 
-### Fix 1: Remove dead code in `factory.py` execute_tool
+### Fixes 1-3: APPLIED INLINE
 
-Delete the unused `action_class` dict:
-```python
-# DELETE THIS — dead code
-action_class = {
-    "write_file": lambda args: WriteFileTool.__module__,
-    "read_file": lambda args: ReadFileTool.__module__,
-}
-```
+- Fix 1 (dead code): Removed `action_class` dict directly in factory.py code above
+- Fix 2 (operator precedence): Fixed `tc_id` line directly in routes.py code above
+- Fix 3 (conversation persistence): Replaced `_conversations` dict with `_load_history()`/`_save_message()` DB functions directly in routes.py code above
 
-### Fix 2: Operator precedence bug in `routes.py` tool call streaming
-
-Change:
-```python
-tc_id = tc.id or list(tool_calls_data.keys())[-1] if tool_calls_data else "0"
-```
-To:
-```python
-tc_id = tc.id or (list(tool_calls_data.keys())[-1] if tool_calls_data else "0")
-```
-
-### Fix 3: Add conversation persistence to PostgreSQL
+### Fix 3 (reference): Conversation persistence to PostgreSQL
 
 Replace the in-memory `_conversations` dict in `routes.py` with DB-backed storage. Use the existing `asyncpg` pool from `app.state.db_pool`:
 
