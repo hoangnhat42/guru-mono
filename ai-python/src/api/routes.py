@@ -83,11 +83,13 @@ def _extract_response_from_conversation(conversation) -> dict:
         if state and hasattr(state, "events"):
             for event in state.events:
                 event_type = type(event).__name__
+                event_str = str(event)
 
-                # Extract text from MessageEvent
-                if "Message" in event_type and hasattr(event, "role"):
+                # Extract text from MessageEvent with role="assistant" or "(agent)"
+                if "MessageEvent" in event_type:
                     role = getattr(event, "role", "")
-                    if role == "assistant" or "agent" in str(role).lower():
+                    # OpenHands uses "assistant" or events show "(agent)"
+                    if role in ("assistant",) or "(agent)" in event_str:
                         content = getattr(event, "content", "")
                         if isinstance(content, list):
                             for item in content:
@@ -97,12 +99,32 @@ def _extract_response_from_conversation(conversation) -> dict:
                             text_parts.append(content)
 
                 # Extract tool call info from Action events
-                elif "Action" in event_type:
-                    tool_name = getattr(event, "tool_name", "") or getattr(event, "name", "")
+                elif "Action" in event_type and "System" not in event_type:
+                    # Get tool name from various possible attributes
+                    tool_name = ""
+                    for attr in ("tool_name", "name", "kind"):
+                        val = getattr(event, attr, "")
+                        if val and val not in ("think", "finish", "ThinkAction", "FinishAction"):
+                            tool_name = val
+                            break
+
+                    # Extract from kind if it's like "WriteFileOHAction"
+                    kind = getattr(event, "kind", "")
+                    if not tool_name and "OH" in kind:
+                        # WriteFileOHAction → write_file
+                        tool_name = kind.replace("OHAction", "").lower()
+                        # CamelCase to snake_case
+                        import re
+                        tool_name = re.sub(r'(?<!^)(?=[A-Z])', '_', tool_name).lower()
+
                     if tool_name and tool_name not in ("think", "finish"):
                         args = {}
                         if hasattr(event, "model_dump"):
-                            args = event.model_dump(exclude_none=True)
+                            try:
+                                args = event.model_dump(exclude_none=True)
+                                args.pop("kind", None)
+                            except Exception:
+                                pass
                         tool_calls.append({"name": tool_name, "arguments": args})
                         if tool_name in ("write_file", "edit_file"):
                             fp = args.get("file_path", "")
@@ -110,7 +132,7 @@ def _extract_response_from_conversation(conversation) -> dict:
                                 files_written.append(fp)
 
     except Exception as e:
-        logger.warning(f"[extract] Error extracting response: {e}")
+        logger.warning(f"[extract] Error extracting response: {e}", exc_info=True)
 
     return {
         "text": "\n".join(text_parts),
