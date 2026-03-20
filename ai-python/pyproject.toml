@@ -11,12 +11,12 @@ dependencies = [
     "python-dotenv>=1.0",
     "httpx>=0.28",
     "sse-starlette>=3.2",
-    "tenacity>=9.1",
     "cachetools>=5.5",
     "asyncpg>=0.30",
-    "tiktoken>=0.9",
     "docker>=7.0,<8.0",
     "pgvector>=0.3,<1.0",
+    "openhands-sdk>=1.14.0",
+    "openhands-tools>=1.14.0",
 ]
 
 [project.optional-dependencies]
