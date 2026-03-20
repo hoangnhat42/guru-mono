@@ -3,10 +3,6 @@
 Uses OpenHands for: agent loop, condenser, stuck detection, event system.
 Uses custom tools for: backend-go proxy (write/read/edit/exec files in containers).
 Uses ModelRouter for: cost-optimized multi-model selection via OpenRouter.
-
-OpenHands SDK requires tools to be registered via register_tool() with proper
-ToolDefinition (Action, Observation, ToolExecutor). Our tools proxy to backend-go,
-so we need to inject container_id and auth_token per-request into the executors.
 """
 import os
 import asyncio
@@ -43,7 +39,7 @@ from src.agent.router import ModelRouter
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# OpenHands-compatible Action / Observation models (Pydantic, not dataclass)
+# OpenHands-compatible Action / Observation models
 # ---------------------------------------------------------------------------
 
 class GuruToolObservation(Observation):
@@ -87,49 +83,39 @@ class KnowledgeSearchOHAction(Action):
     query: str = Field(description="Search query")
 
 # ---------------------------------------------------------------------------
-# Generic executor that bridges OpenHands ToolExecutor → GURU's async tools
+# ToolExecutor bridge: OpenHands sync → GURU async tools
 # ---------------------------------------------------------------------------
 
 class GuruToolExecutor(ToolExecutor):
-    """Bridges OpenHands sync ToolExecutor to GURU's async backend-go proxy tools.
-
-    Per-request state (container_id, auth_token) is set before the agent runs.
-    The executor runs the async tool.execute() in an event loop.
-    """
+    """Bridges OpenHands sync ToolExecutor to GURU's async backend-go proxy tools."""
 
     def __init__(self, guru_tool, action_dataclass):
         self.guru_tool = guru_tool
         self.action_dataclass = action_dataclass
-        # Per-request state — set by GuruAgentManager before each request
         self.container_id: str = ""
         self.auth_token: str = ""
 
     def __call__(self, action, conversation=None):
-        """Called by OpenHands Agent when it wants to execute this tool."""
         # Convert OpenHands Action (Pydantic) → GURU Action (dataclass)
         action_dict = action.model_dump(exclude_none=True)
         valid_fields = {f.name for f in dataclasses.fields(self.action_dataclass)}
         filtered = {k: v for k, v in action_dict.items() if k in valid_fields}
         guru_action = self.action_dataclass(**filtered)
 
-        # Run async tool in event loop
         try:
-            # We're called from a thread (Conversation.run() runs in ThreadPoolExecutor).
-            # Use asyncio.run() which creates its own event loop for this thread.
             result = asyncio.run(
                 self.guru_tool.execute(self.container_id, self.auth_token, guru_action)
             )
         except Exception as e:
             return GuruToolObservation(content=f"Error: {e}", is_error=True)
 
-        # Convert result dataclass → string for observation
         result_dict = dataclasses.asdict(result)
         result_str = "\n".join(f"{k}: {v}" for k, v in result_dict.items())
         return GuruToolObservation(content=result_str)
 
 
 # ---------------------------------------------------------------------------
-# Tool registration map
+# Tool registration
 # ---------------------------------------------------------------------------
 
 GURU_TOOLS = [
@@ -149,7 +135,6 @@ GURU_TOOLS = [
      CompletePhaseOHAction, GuruToolObservation, CompletePhaseTool, CompletePhaseAction),
 ]
 
-# Knowledge tool handled separately (different constructor)
 KNOWLEDGE_TOOL = (
     "search_knowledge", "Search the project's uploaded knowledge base documents.",
     KnowledgeSearchOHAction, GuruToolObservation, KnowledgeSearchTool, KnowledgeSearchAction
@@ -161,26 +146,13 @@ KNOWLEDGE_TOOL = (
 # ---------------------------------------------------------------------------
 
 class GuruAgentManager:
-    """Manages GURU agent lifecycle with OpenHands SDK.
-
-    Creates per-request agents with properly registered tools.
-    Tools proxy operations to backend-go containers.
-    """
-
-    def __init__(
-        self,
-        backend_client: BackendGoClient,
-        prompt_loader: PromptLoader,
-        model_router: ModelRouter,
-        knowledge_store=None,
-    ):
+    def __init__(self, backend_client, prompt_loader, model_router, knowledge_store=None):
         self.backend_client = backend_client
         self.prompt_loader = prompt_loader
         self.model_router = model_router
         self.api_key = os.getenv("OPENROUTER_API_KEY", "")
         self.knowledge_store = knowledge_store
 
-        # Create GURU tool instances + executors
         self.executors: dict[str, GuruToolExecutor] = {}
         self.tool_names: list[str] = []
 
@@ -198,18 +170,13 @@ class GuruAgentManager:
             self.executors[name] = executor
             self.tool_names.append(name)
 
-            # Register with OpenHands SDK using factory function
-            # (avoids need for concrete ToolDefinition subclass)
-            def _make_factory(_desc, _action, _obs, _exec, _name):
-                """Create a factory function that returns ToolDefinition instances."""
-                # Dynamically create a unique ToolDefinition subclass per tool
-                cls_name = f"{_name.title().replace('_', '')}ToolDef"
+            _desc, _action, _obs, _exec = desc, oh_action, oh_obs, executor
+
+            def _make_factory(d, a, o, e, n):
+                cls_name = f"{n.title().replace('_', '')}ToolDef"
                 tool_def_cls = type(cls_name, (ToolDefinition,), {
                     'create': classmethod(lambda cls, *args, **kwargs: [cls(
-                        description=_desc,
-                        action_type=_action,
-                        observation_type=_obs,
-                        executor=_exec,
+                        description=d, action_type=a, observation_type=o, executor=e,
                     )])
                 })
                 return tool_def_cls
@@ -218,23 +185,14 @@ class GuruAgentManager:
                 tool_def_cls = _make_factory(desc, oh_action, oh_obs, executor, name)
                 register_tool(name, tool_def_cls)
             except Exception:
-                pass  # Already registered
+                pass
 
     def set_request_context(self, container_id: str, auth_token: str):
-        """Set per-request context on all tool executors."""
         for executor in self.executors.values():
             executor.container_id = container_id
             executor.auth_token = auth_token
 
-    def create_agent_for_request(
-        self,
-        model_id: str,
-        system_prompt: str,
-        container_id: str,
-        auth_token: str,
-    ) -> Agent:
-        """Create an OpenHands Agent for a single chat request."""
-        # Inject per-request context into executors
+    def create_agent_for_request(self, model_id, system_prompt, container_id, auth_token):
         self.set_request_context(container_id, auth_token)
 
         llm = LLM(
@@ -246,6 +204,8 @@ class GuruAgentManager:
 
         tools = [Tool(name=name) for name in self.tool_names]
 
+        # Pass guru_core system prompt as system_message
+        # This gets prepended to OpenHands' default system prompt
         return Agent(
             llm=llm,
             tools=tools,
@@ -253,16 +213,13 @@ class GuruAgentManager:
             condenser=LLMSummarizingCondenser(llm=llm),
         )
 
-    async def build_context(
-        self, container_id: str, auth_token: str, message: str
-    ) -> tuple[str, int]:
-        """Build system prompt + return file count for model routing."""
-        list_tool = self.executors.get("list_files")
-        if list_tool:
-            list_tool.container_id = container_id
-            list_tool.auth_token = auth_token
+    async def build_context(self, container_id, auth_token, message):
+        list_tool_executor = self.executors.get("list_files")
+        if list_tool_executor:
+            list_tool_executor.container_id = container_id
+            list_tool_executor.auth_token = auth_token
 
-        guru_tool = list_tool.guru_tool if list_tool else None
+        guru_tool = list_tool_executor.guru_tool if list_tool_executor else None
         if guru_tool:
             list_result = await guru_tool.execute(container_id, auth_token, ListFilesAction())
             file_tree = list_result.tree
@@ -271,18 +228,13 @@ class GuruAgentManager:
 
         keyword_context = self.prompt_loader.get_keyword_context(message)
         system_prompt = self.prompt_loader.build_system_prompt(
-            file_tree=file_tree,
-            extra_context=keyword_context,
+            file_tree=file_tree, extra_context=keyword_context,
         )
         file_count = file_tree.count('"name"')
         return system_prompt, file_count
 
 
-def create_agent_manager(
-    backend_url: str,
-    knowledge_store=None,
-) -> GuruAgentManager:
-    """Create a fully configured GURU agent manager."""
+def create_agent_manager(backend_url, knowledge_store=None):
     return GuruAgentManager(
         backend_client=BackendGoClient(backend_url),
         prompt_loader=PromptLoader(os.getenv("INSTRUCTIONS_DIR", "/app/instructions")),
