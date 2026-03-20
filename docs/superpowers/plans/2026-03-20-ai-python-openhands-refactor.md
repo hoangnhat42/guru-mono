@@ -1168,6 +1168,37 @@ When the user sends an image or screenshot:
 ## AUTO-COMMIT (version control)
 
 After each successful generation round (all files written, build passes), the system automatically creates a git checkpoint. Users can rollback to any previous version.
+
+## CONTEXT MANAGEMENT (CRITICAL — keeps you fast and accurate)
+
+Your context window is large but not infinite. Follow these rules to stay efficient:
+
+### Reading files
+- Use list_files() FIRST to see the project structure — it's cheap (~1K tokens).
+- Use read_file() to read ONLY the files you need to modify or understand.
+- Do NOT read every file in the project. Only read what's relevant to the current task.
+- When user says "sửa sidebar" → read Layout.tsx only, not all 20 page files.
+- When user says "thêm trang mới" → read App.tsx (routes) + one existing page (as pattern).
+
+### Writing files
+- For NEW files: use write_file with complete content.
+- For SMALL changes (< 20 lines): read_file first, then edit_file. Saves 80% tokens.
+- For LARGE rewrites (> 50% of file): use write_file with complete content.
+- NEVER output file contents you haven't read — you might overwrite user's manual edits.
+
+### Prioritize what to include
+When the project grows large (20+ files), focus context on:
+1. Files the user is asking about (highest priority)
+2. Files that import/depend on the target files
+3. Type definitions and interfaces shared across files
+4. App.tsx / router (to understand navigation structure)
+Skip: unrelated pages, utility files, CSS, config files.
+
+### Pattern: Read one, apply to many
+When creating multiple similar pages:
+1. Read ONE existing page as a pattern template
+2. Generate all new pages following that pattern
+3. Do NOT read all existing pages — one is enough to learn the pattern
 """)
 
         return "\n".join(sections)
