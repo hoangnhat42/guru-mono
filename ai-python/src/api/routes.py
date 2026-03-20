@@ -107,7 +107,7 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
             history = await _load_history(pool, container_id)
             conversation = Conversation(
                 agent=oh_agent,
-                workspace=LocalWorkspace(path=f"/tmp/guru-sessions/{container_id}"),
+                workspace=LocalWorkspace(working_dir=f"/tmp/guru-sessions/{container_id}"),
                 max_iteration_per_run=20,
                 stuck_detection=True,
             )
