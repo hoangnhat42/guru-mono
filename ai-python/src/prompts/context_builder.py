@@ -113,15 +113,8 @@ class ContextBuilder:
             project_ctx = await self._build_project_context(container_id, auth_token)
             self._cache[container_id] = project_ctx
 
-        # Inject IR contracts for code generation phases
+        # IR contract injection removed (module deleted in openhands refactor)
         contract_ctx = ""
-        if self._backend is not None:
-            try:
-                from src.ir.store import IRStore
-                ir_store = IRStore(self._backend)
-                contract_ctx = await ir_store.load_contract_context(container_id, auth_token)
-            except Exception:
-                logger.warning("contract_context_load_failed", exc_info=True)
 
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         logger.info(
