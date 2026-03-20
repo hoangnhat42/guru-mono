@@ -14,15 +14,15 @@ class ModelRouter:
     def __init__(self):
         self.fast = ModelTier(
             name="fast",
-            model_id=os.getenv("MODEL_FAST", "google/gemini-2.0-flash-001"),
+            model_id=os.getenv("MODEL_FAST") or "google/gemini-2.0-flash-001",
         )
         self.default = ModelTier(
             name="default",
-            model_id=os.getenv("MODEL_DEFAULT", "google/gemini-2.5-flash"),
+            model_id=os.getenv("MODEL_DEFAULT") or "google/gemini-2.5-flash",
         )
         self.premium = ModelTier(
             name="premium",
-            model_id=os.getenv("MODEL_PREMIUM", "anthropic/claude-sonnet-4"),
+            model_id=os.getenv("MODEL_PREMIUM") or "anthropic/claude-sonnet-4",
         )
 
     _EDIT_KEYWORDS = [
