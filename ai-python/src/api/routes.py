@@ -93,16 +93,25 @@ def _extract_response_from_conversation(conversation) -> dict:
 
                 # Extract text from MessageEvent with role="assistant" or "(agent)"
                 if "MessageEvent" in event_type:
-                    role = getattr(event, "role", "")
-                    # OpenHands uses "assistant" or events show "(agent)"
-                    if role in ("assistant",) or "(agent)" in event_str:
-                        content = getattr(event, "content", "")
-                        if isinstance(content, list):
-                            for item in content:
-                                if hasattr(item, "text"):
-                                    text_parts.append(item.text)
-                        elif isinstance(content, str) and content:
-                            text_parts.append(content)
+                    source = getattr(event, "source", "")
+                    if source == "agent" or "(agent)" in event_str:
+                        # OpenHands stores text in llm_message.content[].text
+                        llm_msg = getattr(event, "llm_message", None)
+                        if llm_msg and isinstance(llm_msg, dict):
+                            msg_content = llm_msg.get("content", [])
+                            if isinstance(msg_content, list):
+                                for item in msg_content:
+                                    if isinstance(item, dict) and item.get("text"):
+                                        text_parts.append(item["text"])
+                            elif isinstance(msg_content, str) and msg_content:
+                                text_parts.append(msg_content)
+                        # Fallback: check extended_content or string repr
+                        if not text_parts:
+                            ext = getattr(event, "extended_content", [])
+                            if ext:
+                                for item in ext:
+                                    if hasattr(item, "text"):
+                                        text_parts.append(item.text)
 
                 # Extract tool call info from Action events
                 elif "Action" in event_type and "System" not in event_type:
