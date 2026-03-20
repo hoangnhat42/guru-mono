@@ -87,7 +87,9 @@ def _extract_response_from_conversation(conversation) -> dict:
             for event in events_list:
                 event_type = type(event).__name__
                 event_str = str(event)[:300]
-                logger.info(f"[extract] Event: {event_type} | role={getattr(event, 'role', 'N/A')} | {event_str[:100]}")
+                # Debug all attributes
+                event_attrs = {k: str(getattr(event, k, ''))[:50] for k in dir(event) if not k.startswith('_') and k in ('role', 'source', 'sender', 'agent', 'content')}
+                logger.info(f"[extract] Event: {event_type} | attrs={event_attrs} | str={event_str[:100]}")
 
                 # Extract text from MessageEvent with role="assistant" or "(agent)"
                 if "MessageEvent" in event_type:
