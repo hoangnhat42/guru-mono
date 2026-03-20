@@ -2,18 +2,26 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace ai-python's custom infrastructure (LLM client, multi-agent pipeline, guru-tags parser, session management) with LiteLLM + native function calling, add multi-model routing via OpenRouter, while maintaining exact backward compatibility with frontend SSE events and backend-go API calls.
+**Goal:** Replace ai-python's custom infrastructure (LLM client, multi-agent pipeline, guru-tags parser, session management) with OpenHands SDK, add multi-model routing via OpenRouter, while maintaining exact backward compatibility with frontend SSE events and backend-go API calls. Build a platform comparable to v0/Lovable/Bolt for non-tech users to create web apps via chat.
 
-**Architecture:** Single agent loop using LiteLLM for multi-provider LLM access with native tool-use (function calling). Custom tools proxy to backend-go. FastAPI server streams SSE events to frontend. ModelRouter selects LLM tier (fast/default/premium) per request. Conversation history persisted to PostgreSQL.
+**Architecture:** OpenHands Agent handles the agent loop (LLM → tool calls → observe → repeat), condenser, and stuck detection. Custom tools proxy file/exec operations to backend-go containers. FastAPI server maps OpenHands events to SSE stream for the frontend. ModelRouter selects LLM tier (fast/default/premium) per request.
 
-**Tech Stack:** Python 3.12+, LiteLLM, FastAPI, httpx, asyncpg, pgvector
+**Tech Stack:** Python 3.12+, openhands-sdk (includes LiteLLM), FastAPI, httpx, asyncpg, pgvector
 
-**Design Decision — LiteLLM directly vs OpenHands SDK:**
-The original spec mentioned OpenHands SDK. After review, we use LiteLLM directly because:
-1. OpenHands SDK adds abstraction layers (Agent, Conversation, Workspace) designed for generic coding agents — GURU's use case is more specific (tools proxy to backend-go, not local filesystem)
-2. LiteLLM IS what OpenHands uses internally for LLM access — we get the same multi-provider support
-3. Fewer dependencies = simpler deployment, less surface for breaking changes
-4. Our custom tool dispatch is straightforward (~50 lines) and doesn't need OpenHands' Pydantic Action/Observation machinery
+**Design Decision — Standing on OpenHands SDK:**
+OpenHands SDK (77.6% SWE-bench) provides battle-tested agent infrastructure that GURU
+needs but shouldn't rebuild from scratch:
+- **Agent loop**: LLM → tool call → observe → loop. Handles streaming, tool call parsing across models (Gemini/Claude/GPT), parallel tool execution
+- **Condenser**: Auto-summarizes long conversations when approaching context limit — critical for non-tech users who chat a lot
+- **Stuck detection**: Detects when agent loops infinitely (especially with cheaper models) — pattern matching, not just retry count
+- **Event system**: Type-safe events for streaming results to frontend
+
+What GURU adds on top:
+- **Custom tools** that proxy to backend-go (not local filesystem)
+- **ModelRouter** for cost-optimized multi-model routing
+- **SSE bridge** mapping OpenHands events to frontend's expected format
+- **Build recovery** detecting compile/runtime errors after file writes
+- **guru_core.txt** system prompt for high-quality React+Go+PostgreSQL generation
 
 **Spec:** `docs/superpowers/specs/2026-03-20-ai-python-openhands-refactor-design.md`
 
@@ -130,14 +138,15 @@ Build the core components that everything else depends on.
 cat ai-python/pyproject.toml
 ```
 
-- [ ] **Step 2: Update pyproject.toml — add LiteLLM, add model env vars**
+- [ ] **Step 2: Update pyproject.toml — add OpenHands SDK, add model env vars**
 
 Add to `[project.dependencies]`:
 ```toml
-"litellm>=1.40.0",
+"openhands-sdk>=1.14.0",
+"openhands-tools>=1.14.0",
 ```
 
-Remove (LiteLLM handles retries internally, token counting not needed):
+Remove (OpenHands handles these internally):
 ```toml
 "tiktoken",
 "tenacity",
@@ -162,7 +171,7 @@ MODEL_PREMIUM=anthropic/claude-sonnet-4
 cd ai-python && pip install -e .
 ```
 
-Verify: `python -c "from litellm import acompletion; print('OK')"`
+Verify: `python -c "from openhands.sdk import Agent, LLM; from litellm import acompletion; print('OK')"`
 
 - [ ] **Step 5: Commit**
 
@@ -1234,48 +1243,158 @@ git commit -m "feat: add PromptLoader for guru_core system prompt + dynamic cont
 
 Wire GURU Agent, SSE bridge, and build recovery together.
 
-### Task 5: Agent Factory
+### Task 5: Agent Factory (OpenHands SDK)
 
 **Files:**
 - Create: `ai-python/src/agent/factory.py`
 
-- [ ] **Step 1: Implement agent factory**
+This is the core integration point with OpenHands SDK. We create OpenHands `Agent` + `LLM`
+instances, register our custom tools, and provide the Conversation factory that routes.py uses.
+
+**IMPORTANT:** The OpenHands SDK API may evolve. Before implementing, read the latest docs at
+https://docs.openhands.dev/sdk and verify the exact import paths and constructor signatures.
+The code below captures the correct architecture — adapt import paths as needed.
+
+- [ ] **Step 1: Implement agent factory with OpenHands SDK**
 
 `ai-python/src/agent/factory.py`:
 ```python
-"""Factory to create the GURU agent with tools and system prompt.
+"""Factory to create GURU agent using OpenHands SDK.
 
-Central wiring point: LiteLLM for multi-provider LLM access (via OpenRouter),
-custom tools that proxy file/exec operations to backend-go, and guru_core
-system prompt for code generation quality.
+Uses OpenHands for: agent loop, condenser, stuck detection, event system.
+Uses custom tools for: backend-go proxy (write/read/edit/exec files in containers).
+Uses ModelRouter for: cost-optimized multi-model selection via OpenRouter.
 """
 import os
 import json
 import logging
+import dataclasses
 from typing import Optional
 
 from pydantic import SecretStr
+from openhands.sdk import Agent, LLM, Tool
+from openhands.sdk.condenser import LLMSummarizingCondenser
 
 from src.tools.base import BackendGoClient
-from src.tools.write_file import WriteFileTool
-from src.tools.read_file import ReadFileTool
-from src.tools.edit_file import EditFileTool
-from src.tools.list_files import ListFilesTool
-from src.tools.exec_command import ExecCommandTool
-from src.tools.add_dependency import AddDependencyTool
-from src.tools.complete_phase import CompletePhaseTool
-from src.tools.knowledge import KnowledgeSearchTool
+from src.tools.write_file import WriteFileTool, WriteFileAction
+from src.tools.read_file import ReadFileTool, ReadFileAction
+from src.tools.edit_file import EditFileTool, EditFileAction
+from src.tools.list_files import ListFilesTool, ListFilesAction
+from src.tools.exec_command import ExecCommandTool, ExecCommandAction
+from src.tools.add_dependency import AddDependencyTool, AddDependencyAction
+from src.tools.complete_phase import CompletePhaseTool, CompletePhaseAction
+from src.tools.knowledge import KnowledgeSearchTool, KnowledgeSearchAction
 from src.prompts.loader import PromptLoader
-from src.agent.router import ModelRouter, ModelTier
+from src.agent.router import ModelRouter
 
 logger = logging.getLogger(__name__)
 
+# Maps tool name → (ToolClass, ActionClass) for dispatch
+TOOL_REGISTRY = {
+    "write_file": (WriteFileTool, WriteFileAction),
+    "read_file": (ReadFileTool, ReadFileAction),
+    "edit_file": (EditFileTool, EditFileAction),
+    "list_files": (ListFilesTool, ListFilesAction),
+    "exec_command": (ExecCommandTool, ExecCommandAction),
+    "add_dependency": (AddDependencyTool, AddDependencyAction),
+    "complete_phase": (CompletePhaseTool, CompletePhaseAction),
+    "search_knowledge": (KnowledgeSearchTool, KnowledgeSearchAction),
+}
 
-class GuruAgent:
-    """GURU's AI agent — wraps tool execution and LLM interaction.
 
-    Uses OpenRouter via LiteLLM for model-agnostic LLM calls.
-    Tools proxy all file/exec operations to backend-go.
+class GuruToolDispatcher:
+    """Dispatches OpenHands tool calls to GURU's custom backend-go proxy tools.
+
+    OpenHands Agent calls tools via function calling. This dispatcher receives
+    the tool name + arguments, creates the appropriate Action dataclass, and
+    executes against backend-go.
+    """
+
+    def __init__(self, backend_client: BackendGoClient, knowledge_store=None):
+        self.tools = {}
+        for name, (tool_cls, _) in TOOL_REGISTRY.items():
+            if name == "search_knowledge" and knowledge_store:
+                self.tools[name] = tool_cls(knowledge_store)
+            elif name != "search_knowledge":
+                self.tools[name] = tool_cls(backend_client)
+
+    async def execute(
+        self,
+        tool_name: str,
+        arguments: dict,
+        container_id: str,
+        auth_token: str,
+    ) -> dict:
+        """Execute a tool and return result as dict."""
+        tool = self.tools.get(tool_name)
+        if not tool:
+            return {"error": f"Unknown tool: {tool_name}"}
+
+        _, action_cls = TOOL_REGISTRY.get(tool_name, (None, None))
+        if not action_cls:
+            return {"error": f"No action class for: {tool_name}"}
+
+        # Build action from arguments, filtering to valid fields
+        valid_fields = {f.name for f in dataclasses.fields(action_cls)}
+        filtered = {k: v for k, v in arguments.items() if k in valid_fields}
+        action = action_cls(**filtered)
+
+        result = await tool.execute(container_id, auth_token, action)
+        return dataclasses.asdict(result)
+
+    def get_openai_tools(self) -> list[dict]:
+        """Get all tool definitions in OpenAI function-calling format."""
+        return [tool.to_openai_tool() for tool in self.tools.values()]
+
+
+def create_openhands_llm(model_id: str, api_key: str) -> LLM:
+    """Create an OpenHands LLM instance for a specific model.
+
+    OpenHands LLM wraps LiteLLM internally, giving us:
+    - Automatic retries with backoff
+    - Token counting and cost tracking
+    - Streaming support
+    - Model-specific format handling (Gemini vs Claude vs GPT)
+    """
+    return LLM(
+        model=f"openrouter/{model_id}",
+        api_key=SecretStr(api_key),
+        temperature=0.1,
+        timeout=120,
+    )
+
+
+def create_openhands_agent(
+    llm: LLM,
+    system_message: str,
+    tool_definitions: list[dict],
+) -> Agent:
+    """Create an OpenHands Agent with GURU's tools and system prompt.
+
+    The Agent handles:
+    - The LLM → tool call → observe → repeat loop
+    - Context condensation when conversation gets long
+    - Stuck detection when agent loops infinitely
+    """
+    # Convert our tool defs to OpenHands Tool objects
+    tools = [Tool(name=td["function"]["name"]) for td in tool_definitions]
+
+    return Agent(
+        llm=llm,
+        tools=tools,
+        system_message=system_message,
+        condenser=LLMSummarizingCondenser(llm=llm),
+    )
+
+
+class GuruAgentManager:
+    """Manages GURU agent lifecycle — creates agents, dispatches tools, builds context.
+
+    This is the top-level class that routes.py interacts with. It:
+    1. Uses ModelRouter to select the right LLM tier
+    2. Uses PromptLoader to build the system prompt with project context
+    3. Creates OpenHands Agent instances per request
+    4. Dispatches tool calls via GuruToolDispatcher
     """
 
     def __init__(
@@ -1284,127 +1403,75 @@ class GuruAgent:
         prompt_loader: PromptLoader,
         model_router: ModelRouter,
         knowledge_store=None,
-        api_key: Optional[str] = None,
     ):
         self.backend_client = backend_client
         self.prompt_loader = prompt_loader
         self.model_router = model_router
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY", "")
+        self.api_key = os.getenv("OPENROUTER_API_KEY", "")
+        self.dispatcher = GuruToolDispatcher(backend_client, knowledge_store)
 
-        # Initialize tools
-        self.tools = {
-            "write_file": WriteFileTool(backend_client),
-            "read_file": ReadFileTool(backend_client),
-            "edit_file": EditFileTool(backend_client),
-            "list_files": ListFilesTool(backend_client),
-            "exec_command": ExecCommandTool(backend_client),
-            "add_dependency": AddDependencyTool(backend_client),
-            "complete_phase": CompletePhaseTool(backend_client),
-        }
-        if knowledge_store:
-            self.tools["search_knowledge"] = KnowledgeSearchTool(knowledge_store)
-
-    def get_tool_definitions(self) -> list[dict]:
-        """Get OpenAI-compatible tool definitions for all registered tools."""
-        return [tool.to_openai_tool() for tool in self.tools.values()]
-
-    async def execute_tool(
+    def create_agent_for_request(
         self,
-        tool_name: str,
-        arguments: dict,
-        container_id: str,
-        auth_token: str,
-    ) -> dict:
-        """Execute a tool call from the LLM and return the result."""
-        tool = self.tools.get(tool_name)
-        if not tool:
-            return {"error": f"Unknown tool: {tool_name}"}
-
-        # Dynamic dispatch based on tool name
-        from src.tools.write_file import WriteFileAction
-        from src.tools.read_file import ReadFileAction
-        from src.tools.edit_file import EditFileAction
-        from src.tools.list_files import ListFilesAction
-        from src.tools.exec_command import ExecCommandAction
-        from src.tools.add_dependency import AddDependencyAction
-        from src.tools.complete_phase import CompletePhaseAction
-        from src.tools.knowledge import KnowledgeSearchAction
-
-        action_map = {
-            "write_file": WriteFileAction,
-            "read_file": ReadFileAction,
-            "edit_file": EditFileAction,
-            "list_files": ListFilesAction,
-            "exec_command": ExecCommandAction,
-            "add_dependency": AddDependencyAction,
-            "complete_phase": CompletePhaseAction,
-            "search_knowledge": KnowledgeSearchAction,
-        }
-
-        action_cls = action_map.get(tool_name)
-        if not action_cls:
-            return {"error": f"No action class for tool: {tool_name}"}
-
-        # Filter arguments to match dataclass fields
-        import dataclasses
-        valid_fields = {f.name for f in dataclasses.fields(action_cls)}
-        filtered_args = {k: v for k, v in arguments.items() if k in valid_fields}
-        action = action_cls(**filtered_args)
-
-        result = await tool.execute(container_id, auth_token, action)
-        return dataclasses.asdict(result)
+        model_id: str,
+        system_prompt: str,
+    ) -> Agent:
+        """Create a fresh OpenHands Agent for a single chat request."""
+        llm = create_openhands_llm(model_id, self.api_key)
+        return create_openhands_agent(
+            llm=llm,
+            system_message=system_prompt,
+            tool_definitions=self.dispatcher.get_openai_tools(),
+        )
 
     async def build_context(
         self,
         container_id: str,
         auth_token: str,
         message: str,
-    ) -> str:
-        """Build system prompt with dynamic project context."""
-        # Fetch project context from backend-go
-        from src.tools.list_files import ListFilesAction
-        list_result = await self.tools["list_files"].execute(
+    ) -> tuple[str, int]:
+        """Build system prompt + return file count for model routing.
+
+        Returns: (system_prompt, file_count)
+        """
+        list_result = await self.dispatcher.tools["list_files"].execute(
             container_id, auth_token, ListFilesAction()
         )
-
-        # Get keyword-triggered extra context
         keyword_context = self.prompt_loader.get_keyword_context(message)
-
-        return self.prompt_loader.build_system_prompt(
+        system_prompt = self.prompt_loader.build_system_prompt(
             file_tree=list_result.tree,
             extra_context=keyword_context,
         )
+        file_count = list_result.tree.count('"name"')
+        return system_prompt, file_count
 
 
-def create_agent(
+def create_agent_manager(
     backend_url: str,
     knowledge_store=None,
-) -> GuruAgent:
-    """Create a fully configured GURU agent.
-
-    Args:
-        backend_url: URL of the backend-go service
-        knowledge_store: Optional pgvector knowledge store instance
-    """
-    backend_client = BackendGoClient(backend_url)
-    prompt_loader = PromptLoader(
-        os.getenv("INSTRUCTIONS_DIR", "/app/instructions")
-    )
-    model_router = ModelRouter()
-
-    return GuruAgent(
-        backend_client=backend_client,
-        prompt_loader=prompt_loader,
-        model_router=model_router,
+) -> GuruAgentManager:
+    """Create a fully configured GURU agent manager."""
+    return GuruAgentManager(
+        backend_client=BackendGoClient(backend_url),
+        prompt_loader=PromptLoader(os.getenv("INSTRUCTIONS_DIR", "/app/instructions")),
+        model_router=ModelRouter(),
         knowledge_store=knowledge_store,
     )
 ```
 
-- [ ] **Step 2: Commit**
+- [ ] **Step 2: Update agent/__init__.py**
+
+```python
+from .router import ModelRouter
+from .factory import create_agent_manager, GuruAgentManager
+
+__all__ = ["ModelRouter", "create_agent_manager", "GuruAgentManager"]
+```
+
+- [ ] **Step 3: Commit**
 
 ```bash
-git add ai-python/src/agent/factory.py
-git commit -m "feat: add GuruAgent factory with tool wiring and context building"
+git add ai-python/src/agent/
+git commit -m "feat: add GuruAgentManager using OpenHands SDK Agent + Condenser"
 ```
 
 ---
@@ -1672,12 +1739,18 @@ Replace the chat endpoint with the new agent pipeline.
 
 This is the most critical task. The new chat route must:
 1. Accept the same request format as before
-2. Use ModelRouter to select LLM
-3. Build system prompt with PromptLoader
-4. Call LLM with tool definitions via LiteLLM
-5. Execute tool calls via GuruAgent
-6. Stream SSE events via SSEBridge
-7. Handle build recovery after file writes
+2. Use ModelRouter to select LLM tier
+3. Build system prompt with PromptLoader (guru_core.txt + project context)
+4. Create OpenHands Agent for this request
+5. Use OpenHands Conversation to run the agent loop (LLM → tools → repeat)
+6. Map OpenHands events to SSE events via SSEBridge
+7. Dispatch tool calls through GuruToolDispatcher to backend-go
+8. Handle build recovery after file writes
+
+**KEY CHANGE from previous plan:** Instead of manually calling `litellm.acompletion()`
+in a for loop and parsing tool call chunks ourselves, we use OpenHands `Conversation.run()`
+which handles the entire agent loop including streaming, tool execution, condensation,
+and stuck detection.
 
 - [ ] **Step 1: Read current routes.py to understand the exact interface**
 
@@ -1697,7 +1770,8 @@ cat ai-python/src/main.py
 ```python
 """GURU AI Python Service — FastAPI application.
 
-Simplified architecture using LiteLLM + native tool-use with multi-model routing.
+Uses OpenHands SDK for agent loop + condenser + stuck detection.
+Custom tools proxy to backend-go. Multi-model routing via OpenRouter.
 """
 import os
 import logging
@@ -1706,8 +1780,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.agent.factory import create_agent, GuruAgent
-from src.agent.router import ModelRouter
+from src.agent.factory import create_agent_manager
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -1740,15 +1813,15 @@ async def lifespan(app: FastAPI):
     else:
         pool = None
 
-    # Create agent
-    agent = create_agent(
+    # Create agent manager (OpenHands SDK)
+    agent_mgr = create_agent_manager(
         backend_url=backend_url,
         knowledge_store=knowledge_store,
     )
-    logger.info("[startup] GURU agent created")
+    logger.info("[startup] GURU agent manager created (OpenHands SDK)")
 
     # Store in app state
-    app.state.agent = agent
+    app.state.agent_mgr = agent_mgr
     app.state.db_pool = pool
 
     logger.info("[startup] GURU AI service ready")
@@ -1756,7 +1829,7 @@ async def lifespan(app: FastAPI):
 
     # Cleanup
     logger.info("[shutdown] Cleaning up...")
-    await agent.backend_client.close()
+    await agent_mgr.backend_client.close()
     if pool:
         await pool.close()
     logger.info("[shutdown] Done")
@@ -1781,11 +1854,13 @@ app.include_router(router)
 
 `ai-python/src/api/routes.py` — new version:
 ```python
-"""API routes — chat streaming endpoint using new agent pipeline.
+"""API routes — chat streaming endpoint using OpenHands SDK agent loop.
+
+OpenHands handles: agent loop, streaming, tool call parsing, condenser, stuck detection.
+GURU adds: custom tools (→ backend-go), SSE bridge (→ frontend), build recovery, model routing.
 
 Maintains EXACT backward compatibility with frontend SSE event format.
 """
-import os
 import json
 import logging
 import asyncio
@@ -1793,9 +1868,9 @@ from typing import Optional
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-
-from litellm import acompletion
 from pydantic import BaseModel
+
+from openhands.sdk import Conversation, LocalWorkspace
 
 from src.bridge.sse import SSEBridge
 from src.bridge.recovery import BuildRecovery
@@ -1848,11 +1923,8 @@ async def _save_message(pool, container_id: str, role: str, content: str):
 
 
 def _get_auth_token(request: Request) -> str:
-    """Extract Bearer token from request."""
     auth = request.headers.get("Authorization", "")
-    if auth.startswith("Bearer "):
-        return auth[7:]
-    return ""
+    return auth[7:] if auth.startswith("Bearer ") else ""
 
 
 @router.get("/health")
@@ -1864,15 +1936,20 @@ async def health():
 async def chat_stream(chat_req: ChatRequest, request: Request):
     """Main chat endpoint — streams SSE events to frontend.
 
-    Flow:
-    1. Select model via ModelRouter
-    2. Build system prompt with project context
-    3. Call LLM with tools via LiteLLM
-    4. Execute tool calls, stream results
-    5. Check builds after file writes
-    6. Loop until LLM responds with text (no more tool calls)
+    Uses OpenHands Conversation to run the agent loop. The Conversation handles:
+    - LLM calls with streaming
+    - Tool call parsing (works across Gemini/Claude/GPT formats)
+    - Agent loop (LLM → tool → observe → repeat)
+    - Context condensation when conversation gets long
+    - Stuck detection when agent loops infinitely
+
+    GURU adds on top:
+    - Custom tool dispatch to backend-go containers
+    - SSE event mapping for frontend compatibility
+    - Build recovery after file writes
+    - Model routing (fast/default/premium)
     """
-    agent = request.app.state.agent
+    agent_mgr = request.app.state.agent_mgr
     auth_token = _get_auth_token(request)
     container_id = chat_req.container_id
     cancel_event = asyncio.Event()
@@ -1880,165 +1957,86 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
 
     async def generate():
         sse = SSEBridge()
-        recovery = BuildRecovery(agent.backend_client)
+        recovery = BuildRecovery(agent_mgr.backend_client)
+        files_written = []
+        full_content = ""
 
         try:
-            # 1. Status: starting
             yield sse.status("thinking", "Analyzing your request...")
 
-            # 2. Build context (file_tree fetched in step 4, but prompt built here first pass;
-            # on subsequent iterations file_tree is already available)
-            keyword_context = agent.prompt_loader.get_keyword_context(chat_req.message)
+            # 1. Build context + select model
+            system_prompt, file_count = await agent_mgr.build_context(
+                container_id, auth_token, chat_req.message
+            )
+            model_tier = agent_mgr.model_router.select(
+                message=chat_req.message, file_count=file_count,
+            )
+            logger.info(f"[chat] Model: {model_tier.model_id} for {container_id}")
 
-            # 3. Get conversation history from DB
+            # 2. Persist user message
             pool = request.app.state.db_pool
-            history = await _load_history(pool, container_id)
-
-            # Add user message to history + persist
-            history.append({"role": "user", "content": chat_req.message})
             asyncio.create_task(_save_message(pool, container_id, "user", chat_req.message))
 
-            # 4. Select model (reuse file_tree from context building)
-            from src.tools.list_files import ListFilesAction
-            file_tree_result = await agent.tools["list_files"].execute(
-                container_id, auth_token, ListFilesAction()
-            )
-            file_count = file_tree_result.tree.count('"name"')
-            model_tier = agent.model_router.select(
-                message=chat_req.message,
-                file_count=file_count,
-            )
-            logger.info(f"[chat] Model: {model_tier.model_id} for container {container_id}")
-
-            # 4b. Build system prompt with pre-fetched file tree
-            system_prompt = agent.prompt_loader.build_system_prompt(
-                file_tree=file_tree_result.tree,
-                extra_context=keyword_context,
+            # 3. Create OpenHands Agent for this request
+            oh_agent = agent_mgr.create_agent_for_request(
+                model_id=model_tier.model_id,
+                system_prompt=system_prompt,
             )
 
-            # 5. LLM loop: call LLM → execute tools → repeat until text response
-            messages = [
-                {"role": "system", "content": system_prompt},
-                *history[-MAX_HISTORY:],
-            ]
-            tools = agent.get_tool_definitions()
-            retry_count = 0
-            max_iterations = 20
-            files_written = []
+            # 4. Create Conversation with history
+            history = await _load_history(pool, container_id)
+            conversation = Conversation(
+                agent=oh_agent,
+                workspace=LocalWorkspace(path=f"/tmp/guru-sessions/{container_id}"),
+                max_iteration_per_run=20,
+                stuck_detection=True,
+            )
 
-            for iteration in range(max_iterations):
+            # 5. Send message and run agent loop
+            #    OpenHands handles: LLM call → tool parsing → loop → condense
+            #    We handle: tool dispatch to backend-go, SSE events, build recovery
+            conversation.send_message(chat_req.message)
+
+            for event in conversation.run():
                 if cancel_event.is_set():
                     yield sse.status("cancelled", "Stream cancelled")
                     break
 
-                # Re-select model on retry escalation
-                if retry_count > 0:
-                    model_tier = agent.model_router.select(
-                        message=chat_req.message,
-                        file_count=file_count,
-                        retry_count=retry_count,
-                    )
+                # NOTE: Exact event types depend on OpenHands SDK version.
+                # Adapt these match arms to match the actual event classes.
+                # The pattern is: MessageEvent → text, ActionEvent → tool call,
+                # ObservationEvent → tool result, AgentErrorEvent → error.
 
-                try:
-                    response = await acompletion(
-                        model=f"openrouter/{model_tier.model_id}",
-                        messages=messages,
-                        tools=tools,
-                        api_key=agent.api_key,
-                        stream=True,
-                        max_tokens=16000,
-                        temperature=0.1,
-                    )
-                except Exception as e:
-                    logger.error(f"[chat] LLM error: {e}")
-                    # Escalate model on LLM failure
-                    retry_count += 1
-                    if retry_count >= 3:
-                        yield sse.error(f"AI service error: {e}")
-                        break
-                    continue
+                event_type = type(event).__name__
 
-                # Collect streamed response
-                full_content = ""
-                tool_calls_data = {}  # id -> {name, arguments_str}
+                if event_type == "MessageEvent":
+                    # Agent is speaking — stream text to frontend
+                    full_content += event.content
+                    yield sse.assistant(event.content)
 
-                async for chunk in response:
-                    if cancel_event.is_set():
-                        break
-
-                    delta = chunk.choices[0].delta if chunk.choices else None
-                    if not delta:
-                        continue
-
-                    # Stream text content
-                    if delta.content:
-                        full_content += delta.content
-                        yield sse.assistant(delta.content)
-
-                    # Collect tool calls
-                    if delta.tool_calls:
-                        for tc in delta.tool_calls:
-                            tc_id = tc.id or (list(tool_calls_data.keys())[-1] if tool_calls_data else "0")
-                            if tc.id:
-                                tc_id = tc.id
-                                tool_calls_data[tc_id] = {
-                                    "name": tc.function.name or "",
-                                    "arguments": tc.function.arguments or "",
-                                }
-                            elif tc_id in tool_calls_data:
-                                tool_calls_data[tc_id]["arguments"] += tc.function.arguments or ""
-
-                # If no tool calls, we're done — LLM gave a text response
-                if not tool_calls_data:
-                    if full_content:
-                        history.append({"role": "assistant", "content": full_content})
-                    break
-
-                # Execute tool calls
-                assistant_msg = {
-                    "role": "assistant",
-                    "content": full_content or None,
-                    "tool_calls": [
-                        {
-                            "id": tc_id,
-                            "type": "function",
-                            "function": {
-                                "name": tc_data["name"],
-                                "arguments": tc_data["arguments"],
-                            },
-                        }
-                        for tc_id, tc_data in tool_calls_data.items()
-                    ],
-                }
-                messages.append(assistant_msg)
-
-                for tc_id, tc_data in tool_calls_data.items():
-                    tool_name = tc_data["name"]
-                    try:
-                        arguments = json.loads(tc_data["arguments"])
-                    except json.JSONDecodeError:
-                        arguments = {}
+                elif event_type == "ActionEvent":
+                    # Agent wants to call a tool — dispatch to backend-go
+                    tool_name = event.tool_name
+                    arguments = event.arguments
 
                     yield sse.status("executing", f"Running {tool_name}...")
 
-                    result = await agent.execute_tool(
+                    result = await agent_mgr.dispatcher.execute(
                         tool_name=tool_name,
                         arguments=arguments,
                         container_id=container_id,
                         auth_token=auth_token,
                     )
 
-                    # Emit tool-specific SSE events
-                    if tool_name == "write_file":
-                        file_path = arguments.get("file_path", "")
-                        files_written.append(file_path)
-                        yield sse.status("writing", f"Writing {file_path}")
-                        yield sse.refresh_preview()
+                    # Feed result back to OpenHands conversation
+                    conversation.add_observation(result)
 
-                    elif tool_name == "edit_file":
-                        file_path = arguments.get("file_path", "")
-                        files_written.append(file_path)
-                        yield sse.status("editing", f"Editing {file_path}")
+                    # Emit tool-specific SSE events
+                    if tool_name in ("write_file", "edit_file"):
+                        fp = arguments.get("file_path", "")
+                        files_written.append(fp)
+                        action = "writing" if tool_name == "write_file" else "editing"
+                        yield sse.status(action, f"{action.title()} {fp}")
                         yield sse.refresh_preview()
 
                     elif tool_name == "exec_command":
@@ -2057,34 +2055,32 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                             summary=arguments.get("summary"),
                         )
 
-                    # Add tool result to messages
-                    messages.append({
-                        "role": "tool",
-                        "tool_call_id": tc_id,
-                        "content": json.dumps(result),
-                    })
+                elif event_type == "AgentErrorEvent":
+                    yield sse.error(str(event.error))
 
-                # Build recovery: batch check after ALL file writes in this round
-                # (Learned from Bolt: per-file checking is wasteful)
-                if files_written:
+                elif event_type == "CondensationSummaryEvent":
+                    # Conversation was condensed — normal for long chats
+                    logger.info(f"[chat] Conversation condensed for {container_id}")
+
+                # Build recovery: batch check after tool execution rounds
+                # Only check when we have written files and the agent is about
+                # to call the LLM again (not during tool execution)
+                if files_written and event_type in ("MessageEvent", "ActionEvent"):
                     build_error = await recovery.check_after_writes(
                         container_id, auth_token, files_written
                     )
                     if build_error:
                         logger.warning(f"[recovery] Build error: {build_error['error'][:200]}")
-                        messages.append({
-                            "role": "user",
-                            "content": f"BUILD ERROR in {build_error['scope']}: {build_error['error']}\n\nPlease fix the code.",
-                        })
-                        retry_count += 1
-                        yield sse.status("fixing", f"Fixing {build_error['scope']} build error...")
+                        conversation.send_message(
+                            f"BUILD ERROR in {build_error['scope']}: {build_error['error']}\n\nPlease fix the code."
+                        )
+                        yield sse.status("fixing", f"Fixing {build_error['scope']} error...")
                     files_written.clear()
 
             # Persist assistant response
             if full_content:
                 asyncio.create_task(_save_message(pool, container_id, "assistant", full_content))
 
-            # Done
             yield sse.done(chat_req.session_id)
             yield sse.done_marker()
 
@@ -2105,6 +2101,18 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
         },
     )
 ```
+
+**IMPORTANT — SDK Adaptation Notes:**
+The exact OpenHands event class names and `Conversation` API may differ from the code above.
+When implementing, check:
+1. `from openhands.sdk import Conversation` — verify exact import path
+2. `conversation.run()` — may be async iterator, sync iterator, or callback-based
+3. Event types — may be `MessageEvent`, `ActionEvent`, etc. or different names
+4. `conversation.add_observation(result)` — verify how tool results are fed back
+5. `conversation.send_message()` — may accept string or structured message
+
+Read https://docs.openhands.dev/sdk and the source at https://github.com/OpenHands/software-agent-sdk
+to get the exact API. The architecture above is correct — adapt the API surface as needed.
 
 - [ ] **Step 5: Test the server starts**
 
@@ -2226,7 +2234,7 @@ cat ai-python/Dockerfile
 - [ ] **Step 2: Update Dockerfile**
 
 Key changes:
-- Ensure `pip install` picks up new dependencies (litellm)
+- Ensure `pip install` picks up new dependencies (openhands-sdk, openhands-tools)
 - Remove any references to tiktoken/tenacity if they were explicitly installed
 - Add `MODEL_*` environment variables as defaults
 - Keep the instructions/ mount and EXPOSE 8000
@@ -2318,20 +2326,27 @@ git commit -m "fix: integration test fixes for ai-python refactor"
 
 | Phase | Tasks | What it delivers |
 |---|---|---|
-| 1. Foundation | 1-4 | LiteLLM deps, ModelRouter, **8 custom tools** (incl. EditFileTool), PromptLoader |
-| 2. Integration | 5-7 | GuruAgent factory, SSE bridge, **enhanced build recovery** (preview health check) |
-| 3. Pipeline | 8-9 | Rewritten chat endpoint with **edit_file support**, WebSocket updates |
+| 1. Foundation | 1-4 | OpenHands SDK deps, ModelRouter, **8 custom tools** (incl. EditFileTool), PromptLoader |
+| 2. Integration | 5-7 | **GuruAgentManager (OpenHands Agent + Condenser + Stuck Detection)**, SSE bridge, enhanced build recovery |
+| 3. Pipeline | 8-9 | Rewritten chat endpoint using **OpenHands Conversation** (no manual agent loop), WebSocket updates |
 | 4. Cleanup | 10-11 | Delete old code (~60% reduction), update Dockerfile |
 | 5. Verification | 12 | End-to-end manual testing |
 
 **Total: 12 tasks, ~55 steps**
 
+**Standing on giants — what OpenHands SDK gives us free:**
+- Battle-tested agent loop (77.6% SWE-bench) — no manual `acompletion()` loop
+- LLM Condenser — auto-summarize long conversations (critical for non-tech users)
+- Stuck detection — detect infinite loops (especially with cheap models)
+- Tool call format normalization — Gemini/Claude/GPT differences handled automatically
+- Event system — type-safe events for clean SSE bridge
+
 **Enhancements from competitor research (v0, Lovable, Bolt, Base44, Replit):**
-- EditFileTool for 60-80% token savings on small edits
-- Preview health check (not just build check) for better error detection
-- Batch build recovery (once per round, not per file)
-- Image/screenshot input support in system prompt
-- "Read before write" rule to prevent context degradation
+- EditFileTool for 60-80% token savings on small edits (Lovable)
+- Preview health check (not just build check) for better error detection (Replit)
+- Batch build recovery (once per round, not per file) (Bolt)
+- Image/screenshot input support in system prompt (Lovable/v0)
+- "Read before write" rule to prevent context degradation (all platforms)
 
 **Key risks to watch:**
 - LiteLLM `openrouter/` prefix — verify it routes correctly to OpenRouter
@@ -2479,9 +2494,9 @@ if files_written:
 
 ### Fix 10: Update Dockerfile references
 
-Change all references from `openhands-sdk` to `litellm`:
+Ensure Dockerfile installs OpenHands SDK:
 ```dockerfile
-RUN pip install litellm
+RUN pip install openhands-sdk openhands-tools
 ```
 
 ### Fix 11: Update agent/__init__.py in Task 5
