@@ -30,6 +30,21 @@ async def lifespan(app: FastAPI):
         try:
             import asyncpg
             pool = await asyncpg.create_pool(db_url, min_size=1, max_size=5)
+            # Ensure chat_messages table exists for LLM conversation history
+            await pool.execute("""
+                CREATE TABLE IF NOT EXISTS chat_messages (
+                    id SERIAL PRIMARY KEY,
+                    container_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    created_at TIMESTAMPTZ DEFAULT NOW()
+                )
+            """)
+            await pool.execute("""
+                CREATE INDEX IF NOT EXISTS idx_chat_messages_container
+                ON chat_messages (container_id, created_at DESC)
+            """)
+            logger.info("[startup] chat_messages table ensured")
             from src.knowledge.store import KnowledgeStore
             knowledge_store = KnowledgeStore(pool)
             await knowledge_store.initialize()

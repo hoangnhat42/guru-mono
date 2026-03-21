@@ -109,7 +109,7 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
             pool = request.app.state.db_pool
             history = await _load_history(pool, container_id)
             history.append({"role": "user", "content": chat_req.message})
-            asyncio.create_task(_save_message(pool, container_id, "user", chat_req.message))
+            await _save_message(pool, container_id, "user", chat_req.message)
 
             # 4. Build messages array with system prompt
             messages = [
@@ -280,7 +280,7 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
 
             # Persist full assistant response
             if full_content:
-                asyncio.create_task(_save_message(pool, container_id, "assistant", full_content))
+                await _save_message(pool, container_id, "assistant", full_content)
 
             yield sse.done(chat_req.session_id)
             yield sse.done_marker()

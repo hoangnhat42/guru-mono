@@ -1,8 +1,32 @@
 """EditFileTool — token-efficient partial file editing."""
+import re
 from dataclasses import dataclass
 from typing import Optional
 
 from .base import BackendGoClient
+
+
+def _normalize_ws(text: str) -> str:
+    """Collapse all whitespace runs to a single space for fuzzy comparison."""
+    return re.sub(r"\s+", " ", text.strip())
+
+
+def _fuzzy_replace(original: str, old_content: str, new_content: str) -> Optional[str]:
+    """Replace old_content in original using whitespace-normalized matching.
+
+    Finds the region in *original* whose normalised form matches normalised
+    *old_content*, then replaces that exact region with *new_content*.
+    """
+    norm_old = _normalize_ws(old_content)
+    # Slide a window over original lines to find the matching region
+    old_lines = old_content.splitlines()
+    orig_lines = original.splitlines(keepends=True)
+    window = len(old_lines)
+    for i in range(len(orig_lines) - window + 1):
+        candidate = "".join(orig_lines[i : i + window])
+        if _normalize_ws(candidate) == norm_old:
+            return "".join(orig_lines[:i]) + new_content + "".join(orig_lines[i + window :])
+    return None
 
 
 @dataclass
@@ -53,18 +77,29 @@ class EditFileTool:
             except Exception as e:
                 return EditFileResult(success=False, message=f"Failed to read file: {e}")
 
-            # Step 2: Verify old_content exists
+            # Step 2: Verify old_content exists (with whitespace-normalized fallback)
             if action.old_content not in current:
-                return EditFileResult(
-                    success=False,
-                    message=(
-                        "old_content not found in file. Make sure it matches exactly "
-                        "(including whitespace and indentation)."
-                    ),
-                )
-
-            # Step 3: Replace once and write back
-            updated = current.replace(action.old_content, action.new_content, 1)
+                # Fallback: try matching with normalized whitespace
+                normalized_current = _normalize_ws(current)
+                normalized_old = _normalize_ws(action.old_content)
+                if normalized_old not in normalized_current:
+                    return EditFileResult(
+                        success=False,
+                        message=(
+                            "old_content not found in file (even after whitespace normalization). "
+                            "Use read_file first to get exact content, then retry."
+                        ),
+                    )
+                # Find the actual substring in original text by matching normalized positions
+                updated = _fuzzy_replace(current, action.old_content, action.new_content)
+                if updated is None:
+                    return EditFileResult(
+                        success=False,
+                        message="Fuzzy match failed. Use read_file to get exact content.",
+                    )
+            else:
+                # Step 3: Exact match — replace once and write back
+                updated = current.replace(action.old_content, action.new_content, 1)
             try:
                 resp = await http.put(
                     f"/containers/{container_id}/files",

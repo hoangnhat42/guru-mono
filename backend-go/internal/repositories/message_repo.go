@@ -42,6 +42,21 @@ func FindBySessionID(ctx context.Context, pool *pgxpool.Pool, sessionID string, 
 	return messages, nil
 }
 
+// CreateMessage inserts a new message into a chat session and returns it.
+func CreateMessage(ctx context.Context, pool *pgxpool.Pool, sessionID, role, content string) (*models.Message, error) {
+	var m models.Message
+	err := pool.QueryRow(ctx,
+		`INSERT INTO messages (chat_session_id, role, content)
+		 VALUES ($1, $2, $3)
+		 RETURNING id, chat_session_id, role, content, token_count, model_used, duration_ms, created_at`,
+		sessionID, role, content,
+	).Scan(&m.ID, &m.ChatSessionID, &m.Role, &m.Content, &m.TokenCount, &m.ModelUsed, &m.DurationMs, &m.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("create message: %w", err)
+	}
+	return &m, nil
+}
+
 // CountBySessionID returns the total number of messages in a chat session.
 func CountBySessionID(ctx context.Context, pool *pgxpool.Pool, sessionID string) (int, error) {
 	var count int

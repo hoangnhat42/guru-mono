@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"guru-backend/internal/db"
@@ -65,6 +67,37 @@ type aiPythonChatRequest struct {
 }
 
 // ---------------------------------------------------------------------------
+// Helpers: persist messages to DB (best-effort, never blocks response)
+// ---------------------------------------------------------------------------
+
+// ensureSession returns an active chat session for the container, creating one if needed.
+// Returns "" on error (caller should proceed without persistence).
+func ensureSession(ctx context.Context, containerID string) string {
+	if db.Pool == nil {
+		return ""
+	}
+	session, err := repositories.GetOrCreateByContainerID(ctx, db.Pool, containerID)
+	if err != nil {
+		log.Printf("[chat] session lookup failed for %s: %v", containerID, err)
+		return ""
+	}
+	return session.ID
+}
+
+// saveMessage persists a single message. Errors are logged, never returned.
+func saveMessage(ctx context.Context, sessionID, role, content string) string {
+	if sessionID == "" || db.Pool == nil {
+		return ""
+	}
+	msg, err := repositories.CreateMessage(ctx, db.Pool, sessionID, role, content)
+	if err != nil {
+		log.Printf("[chat] failed to persist %s message: %v", role, err)
+		return ""
+	}
+	return msg.ID
+}
+
+// ---------------------------------------------------------------------------
 // POST /:containerId/messages
 // ---------------------------------------------------------------------------
 
@@ -86,16 +119,45 @@ func handleSendMessage(c *gin.Context) {
 		req.Attachments = []Attachment{}
 	}
 
+	// Persist the user message before proxying to AI-Python.
+	// Use a background context so DB writes survive client disconnect.
+	bgCtx := context.Background()
+	sessionID := ensureSession(bgCtx, containerID)
+	saveMessage(bgCtx, sessionID, "user", req.Message)
+
 	if req.Stream {
-		handleStreamMessage(c, containerID, req)
+		handleStreamMessage(c, containerID, req, sessionID)
 	} else {
-		handleSyncMessage(c, containerID, req)
+		handleSyncMessage(c, containerID, req, sessionID)
 	}
 }
 
+// ---------------------------------------------------------------------------
+// SSE event extraction helper
+// ---------------------------------------------------------------------------
+
+// extractAssistantContent parses a single SSE data line and returns any
+// assistant text content it contains.
+func extractAssistantContent(data []byte) string {
+	var event struct {
+		Type string `json:"type"`
+		Data struct {
+			Content string `json:"content"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &event); err != nil {
+		return ""
+	}
+	if event.Type == "assistant" {
+		return event.Data.Content
+	}
+	return ""
+}
+
 // handleStreamMessage proxies the request to AI-Python and pipes the SSE
-// response directly back to the client, byte-by-byte.
-func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequest) {
+// response directly back to the client while capturing assistant content
+// for persistence.
+func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequest, sessionID string) {
 	// Set SSE headers.
 	c.Writer.Header().Set("Content-Type", "text/event-stream")
 	c.Writer.Header().Set("Cache-Control", "no-cache, no-transform")
@@ -120,8 +182,6 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 	}
 
 	// Use the gin request context for cancellation propagation.
-	// When the client disconnects, this context is cancelled, which
-	// will abort the upstream request to AI-Python.
 	ctx := c.Request.Context()
 
 	upstreamURL := aiPythonURL + "/api/chat/stream"
@@ -146,7 +206,6 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 
 	resp, err := client.Do(proxyReq)
 	if err != nil {
-		// Check if context was cancelled (client disconnected).
 		if ctx.Err() != nil {
 			return
 		}
@@ -167,32 +226,48 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 		return
 	}
 
-	// Pipe the SSE response directly from AI-Python to the client.
-	// This is a transparent proxy -- we do NOT parse SSE events.
-	// AI-Python's EventSourceResponse sends ping keepalives which pass through.
-	buf := make([]byte, 4096)
+	// Stream SSE line-by-line: forward to client AND capture assistant content.
+	var assistantContent strings.Builder
 	flusher := c.Writer
-	for {
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, writeErr := flusher.Write(buf[:n]); writeErr != nil {
-				// Client disconnected during write.
-				return
-			}
-			flusher.Flush()
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024) // up to 1MB lines
+
+	for scanner.Scan() {
+		line := scanner.Text()
+
+		// Forward every line to the client.
+		if _, writeErr := fmt.Fprintf(flusher, "%s\n", line); writeErr != nil {
+			// Client disconnected.
+			break
 		}
-		if readErr != nil {
-			if readErr != io.EOF {
-				log.Printf("[chat-proxy] stream read error: %v", readErr)
+		flusher.Flush()
+
+		// Parse SSE data lines to capture assistant content.
+		if strings.HasPrefix(line, "data: ") {
+			data := strings.TrimPrefix(line, "data: ")
+			if data == "[DONE]" {
+				continue
 			}
-			return
+			chunk := extractAssistantContent([]byte(data))
+			if chunk != "" {
+				assistantContent.WriteString(chunk)
+			}
 		}
+	}
+
+	if err := scanner.Err(); err != nil && err != io.EOF {
+		log.Printf("[chat-proxy] stream scan error: %v", err)
+	}
+
+	// Persist assistant response (best-effort, background context).
+	if content := assistantContent.String(); content != "" {
+		go saveMessage(context.Background(), sessionID, "assistant", content)
 	}
 }
 
 // handleSyncMessage proxies to AI-Python and collects the SSE stream to build
 // a single JSON response.
-func handleSyncMessage(c *gin.Context, containerID string, req sendMessageRequest) {
+func handleSyncMessage(c *gin.Context, containerID string, req sendMessageRequest, sessionID string) {
 	proxyBody := aiPythonChatRequest{
 		ContainerID: containerID,
 		Message:     req.Message,
@@ -286,6 +361,11 @@ func handleSyncMessage(c *gin.Context, containerID string, req sendMessageReques
 		return
 	}
 
+	// Persist assistant response.
+	if assistantContent != "" {
+		go saveMessage(context.Background(), sessionID, "assistant", assistantContent)
+	}
+
 	result := gin.H{
 		"success":          true,
 		"userMessage":      userMsg,
@@ -349,10 +429,10 @@ func handleGetMessages(c *gin.Context) {
 
 	// Convert to response format.
 	type messageResponse struct {
-		ID        string       `json:"id"`
-		Role      string       `json:"role"`
-		Content   string       `json:"content"`
-		Timestamp string       `json:"timestamp"`
+		ID          string       `json:"id"`
+		Role        string       `json:"role"`
+		Content     string       `json:"content"`
+		Timestamp   string       `json:"timestamp"`
 		Attachments []Attachment `json:"attachments,omitempty"`
 	}
 

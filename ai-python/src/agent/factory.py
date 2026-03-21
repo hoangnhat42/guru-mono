@@ -89,10 +89,50 @@ class GuruAgentManager:
         else:
             file_tree = "[]"
 
+        # Fetch phases from backend-go to determine active phase
+        active_phase = None
+        phase_list = None
+        try:
+            async with self.backend_client.create_client() as http:
+                headers = self.backend_client._headers(auth_token)
+                resp = await http.get(f"/containers/{container_id}/phases", headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    phases = data.get("phases", [])
+                    if phases:
+                        completed = [p["phaseKey"] for p in phases if p.get("status") == "completed"]
+                        in_progress = [p for p in phases if p.get("status") == "in_progress"]
+                        locked = [p["phaseKey"] for p in phases if p.get("status") == "locked"]
+
+                        if in_progress:
+                            current = in_progress[0]
+                            active_phase = f'Active phase: {current["phaseKey"]} — "{current.get("phaseLabel", current["phaseKey"])}"'
+                            if completed:
+                                active_phase += f'\nCompleted phases: {", ".join(completed)}'
+                            if locked:
+                                active_phase += f'\nRemaining phases: {", ".join(locked)}'
+                        elif locked:
+                            # All completed or first locked phase should be active
+                            first_locked = next((p for p in phases if p.get("status") == "locked"), None)
+                            if first_locked:
+                                active_phase = f'Active phase: {first_locked["phaseKey"]} — "{first_locked.get("phaseLabel", first_locked["phaseKey"])}"'
+                                if completed:
+                                    active_phase += f'\nCompleted phases: {", ".join(completed)}'
+                        elif completed:
+                            active_phase = f'All phases completed: {", ".join(completed)}'
+
+                        phase_list = ", ".join(
+                            f'{p["phaseKey"]}({p.get("status", "?")})' for p in phases
+                        )
+        except Exception as e:
+            logger.warning(f"[context] Failed to fetch phases: {e}")
+
         # Build system prompt with dynamic context
         keyword_context = self.prompt_loader.get_keyword_context(message)
         system_prompt = self.prompt_loader.build_system_prompt(
             file_tree=file_tree,
+            active_phase=active_phase,
+            phase_list=phase_list,
             extra_context=keyword_context,
         )
         file_count = file_tree.count('"name"')
