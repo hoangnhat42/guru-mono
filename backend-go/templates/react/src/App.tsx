@@ -1,14 +1,54 @@
-export default function App() {
+import guruLogo from "@/assets/images/guru-text.png";
+import isometricFactory from "@/assets/images/guru-template-isometric.webp";
+
+const C = {
+  darkNavy: "#11162A",
+  midBlue: "#242E6F",
+  guruBlue: "#3137B1",
+};
+
+export function App() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100">
-      <div className="text-center space-y-4 p-8">
-        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 text-primary">
-          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 6V2H8"/><path d="m8 18-4 4V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2Z"/><path d="M2 12h2"/><path d="M9 11v2"/><path d="M15 11v2"/><path d="M20 12h2"/></svg>
+    <div className="flex min-h-screen items-center justify-center bg-white px-6 lg:px-16 overflow-hidden">
+      <div className="flex w-full max-w-[1440px] flex-col lg:flex-row items-center justify-between gap-8 lg:gap-4">
+        {/* Left side - Logo & tagline */}
+        <div className="flex flex-col gap-6 lg:gap-8 max-w-[560px] animate-in fade-in slide-in-from-left-8 duration-700">
+          <img
+            src={guruLogo}
+            alt="GURU"
+            className="max-h-36 sm:max-h-44 lg:max-h-52 w-auto object-contain"
+            draggable={false}
+          />
+
+          <div className="flex flex-col gap-1">
+            <p
+              className="text-lg sm:text-xl lg:text-[1.6rem] font-bold tracking-wide leading-snug"
+              style={{
+                background: `linear-gradient(135deg, ${C.darkNavy} 0%, ${C.midBlue} 50%, ${C.guruBlue} 100%)`,
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+              }}
+            >
+              Build & Customize your Operating System
+            </p>
+            <p
+              className="text-lg sm:text-xl lg:text-[1.6rem] italic font-light"
+              style={{ color: C.midBlue }}
+            >
+              step by step — just by chatting
+            </p>
+          </div>
         </div>
-        <h1 className="text-2xl font-semibold text-slate-800">Ready to Build</h1>
-        <p className="text-slate-500 max-w-md">
-          Send a message to start the generation pipeline
-        </p>
+
+        {/* Right side - Isometric factory image */}
+        <div className="flex-shrink-0 animate-in fade-in slide-in-from-right-8 duration-700 delay-200">
+          <img
+            src={isometricFactory}
+            alt="Isometric Factory"
+            className="w-[360px] sm:w-[500px] lg:w-[640px] xl:w-[750px] h-auto"
+            draggable={false}
+          />
+        </div>
       </div>
     </div>
   );
