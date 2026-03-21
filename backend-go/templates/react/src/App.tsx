@@ -7,7 +7,7 @@ const C = {
   guruBlue: "#3137B1",
 };
 
-export function App() {
+export default function App() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-white px-6 lg:px-16 overflow-hidden">
       <div className="flex w-full max-w-[1440px] flex-col lg:flex-row items-center justify-between gap-8 lg:gap-4">
@@ -45,7 +45,7 @@ export function App() {
           <img
             src={isometricFactory}
             alt="Isometric Factory"
-            className="w-[360px] sm:w-[500px] lg:w-[640px] xl:w-[750px] h-auto"
+            className="w-[360px] sm:w-[300px] lg:w-[440px] xl:w-[550px] h-auto"
             draggable={false}
           />
         </div>

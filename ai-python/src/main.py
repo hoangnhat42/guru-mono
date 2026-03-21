@@ -44,14 +44,20 @@ async def lifespan(app: FastAPI):
                 CREATE INDEX IF NOT EXISTS idx_chat_messages_container
                 ON chat_messages (container_id, created_at DESC)
             """)
-            logger.info("[startup] chat_messages table ensured")
-            from src.knowledge.store import KnowledgeStore
-            knowledge_store = KnowledgeStore(pool)
-            await knowledge_store.initialize()
-            logger.info("[startup] Knowledge store initialized")
+            logger.info("[startup] DB pool created, chat_messages table ensured")
         except Exception as e:
-            logger.warning(f"[startup] Knowledge store unavailable: {e}")
+            logger.error(f"[startup] DB pool creation failed: {e}")
             pool = None
+
+        # Knowledge store is optional — failure must NOT kill the DB pool
+        if pool:
+            try:
+                from src.knowledge.store import KnowledgeStore
+                knowledge_store = KnowledgeStore(pool)
+                await knowledge_store.initialize()
+                logger.info("[startup] Knowledge store initialized")
+            except Exception as e:
+                logger.warning(f"[startup] Knowledge store unavailable (non-fatal): {e}")
 
     agent_mgr = create_agent_manager(backend_url=backend_url, knowledge_store=knowledge_store)
     logger.info("[startup] GURU agent manager created")

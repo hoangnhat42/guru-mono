@@ -361,9 +361,7 @@ export const CreateProjectModal = ({
                 setTimeout(() => {
                   onProjectCreated?.(parsed.containerId, parsed.projectId);
                   handleClose();
-                  const finalPrompt = buildFinalPrompt();
-                  const promptParam = finalPrompt ? `?prompt=${encodeURIComponent(finalPrompt)}` : "";
-                  navigate(`/projects/${parsed.containerId}${promptParam}`);
+                  navigate(`/projects/${parsed.containerId}`);
                 }, 1000);
               } else if (parsed.type === "error") {
                 throw new Error(parsed.error);
