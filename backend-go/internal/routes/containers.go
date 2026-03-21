@@ -774,6 +774,11 @@ func handleGetPhases(c *gin.Context) {
 		return
 	}
 
+	// Auto-create default phases for existing projects that don't have them.
+	if err := repositories.EnsureDefaultPhases(ctx, db.Pool, projectID); err != nil {
+		log.Printf("[phases] EnsureDefaultPhases failed for %s: %v", projectID, err)
+	}
+
 	phases, err := repositories.GetPhasesByProject(ctx, db.Pool, projectID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
@@ -797,7 +802,15 @@ func handleCompletePhase(c *gin.Context) {
 		return
 	}
 
-	if err := repositories.CompletePhase(ctx, db.Pool, projectID, phaseKey, "Completed by user"); err != nil {
+	// Read summary from request body (sent by AI-Python complete_phase tool).
+	var body struct {
+		Summary string `json:"summary"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || body.Summary == "" {
+		body.Summary = "Completed"
+	}
+
+	if err := repositories.CompletePhase(ctx, db.Pool, projectID, phaseKey, body.Summary); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return
 	}

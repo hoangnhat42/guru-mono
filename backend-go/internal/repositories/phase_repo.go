@@ -72,6 +72,32 @@ func CompletePhase(ctx context.Context, pool *pgxpool.Pool, projectID, phaseKey,
 	return tx.Commit(ctx)
 }
 
+// EnsureDefaultPhases creates default phases if none exist for the project.
+// This handles projects created before phase initialization was added.
+func EnsureDefaultPhases(ctx context.Context, pool *pgxpool.Pool, projectID string) error {
+	var count int
+	err := pool.QueryRow(ctx,
+		"SELECT COUNT(*) FROM project_phases WHERE project_id = $1", projectID).Scan(&count)
+	if err != nil {
+		return fmt.Errorf("count phases: %w", err)
+	}
+	if count > 0 {
+		return nil // Phases already exist
+	}
+
+	_, err = pool.Exec(ctx, `
+		INSERT INTO project_phases (project_id, phase_key, phase_label, phase_order, status)
+		VALUES
+			($1, 'ba',              'Business Analysis',  1, 'in_progress'),
+			($1, 'design_frontend', 'Design Frontend',    2, 'locked'),
+			($1, 'backend',         'Backend',            3, 'locked'),
+			($1, 'testing',         'Testing',            4, 'locked')`, projectID)
+	if err != nil {
+		return fmt.Errorf("insert default phases: %w", err)
+	}
+	return nil
+}
+
 // GetProjectIDByContainerID gets the project ID from a container ID.
 func GetProjectIDByContainerID(ctx context.Context, pool *pgxpool.Pool, containerID string) (string, error) {
 	var projectID string

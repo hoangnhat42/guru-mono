@@ -77,6 +77,20 @@ func CreateProjectWithSession(ctx context.Context, pool *pgxpool.Pool, projectID
 		return nil, fmt.Errorf("insert chat session: %w", err)
 	}
 
+	// Create default build phases (ba → design_frontend → backend → testing).
+	// The first phase (ba) starts as in_progress, the rest are locked.
+	phaseQuery := `
+		INSERT INTO project_phases (project_id, phase_key, phase_label, phase_order, status)
+		VALUES
+			($1, 'ba',              'Business Analysis',  1, 'in_progress'),
+			($1, 'design_frontend', 'Design Frontend',    2, 'locked'),
+			($1, 'backend',         'Backend',            3, 'locked'),
+			($1, 'testing',         'Testing',            4, 'locked')`
+	_, err = tx.Exec(ctx, phaseQuery, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("insert default phases: %w", err)
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("commit tx: %w", err)
 	}

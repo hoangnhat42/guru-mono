@@ -39,14 +39,18 @@ class ChatRequest(BaseModel):
 
 async def _load_history(pool, container_id: str) -> list[dict]:
     if not pool:
+        logger.warning(f"[history] No DB pool — history disabled for {container_id}")
         return []
     try:
         rows = await pool.fetch(
             "SELECT role, content FROM chat_messages WHERE container_id = $1 ORDER BY created_at DESC LIMIT $2",
             container_id, MAX_HISTORY,
         )
-        return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
-    except Exception:
+        history = [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+        logger.info(f"[history] Loaded {len(history)} messages for {container_id}")
+        return history
+    except Exception as e:
+        logger.error(f"[history] Failed to load history for {container_id}: {e}")
         return []
 
 
