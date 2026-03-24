@@ -20,6 +20,7 @@ from src.models.spec import AppSpec, parse_spec, empty_spec
 from src.pipeline.classifier import classify, Classification
 from src.pipeline.spec_engine import generate_spec, update_spec, present_spec_to_user
 from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
+from src.pipeline.spec_diff import diff_specs, SpecDiff
 from src.pipeline.generator import generate_all, GeneratedFile
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
 from src.tools.base import BackendGoClient
@@ -189,6 +190,16 @@ class PipelineOrchestrator:
         cancel_event: Optional[asyncio.Event],
     ) -> AsyncGenerator[str, None]:
         """Handle confirmation: plan → generate frontend → validate."""
+        # Phase enforcement: confirm triggers design_frontend, which requires BA completed
+        allowed, reason = await self._check_phase_allowed(
+            container_id, auth_token, "design_frontend",
+        )
+        if not allowed:
+            yield sse.assistant(reason)
+            yield sse.done(None)
+            yield sse.done_marker()
+            return
+
         yield sse.status("thinking", "Planning file structure...")
 
         # Get file tree
@@ -296,7 +307,19 @@ class PipelineOrchestrator:
         """Handle edit request: update spec → plan → generate affected files → validate."""
         include_backend = classification.scope.get("backend", False)
 
+        # Phase enforcement: backend generation requires design_frontend completed
+        if include_backend:
+            allowed, reason = await self._check_phase_allowed(
+                container_id, auth_token, "backend",
+            )
+            if not allowed:
+                yield sse.assistant(reason)
+                yield sse.done(None)
+                yield sse.done_marker()
+                return
+
         # Step 1: Update spec if we have one
+        old_spec = current_spec  # Keep reference for diff
         if current_spec and classification.intent != "fix_bug":
             yield sse.status("thinking", "Updating spec...")
             updated_spec, errors = await update_spec(
@@ -315,8 +338,13 @@ class PipelineOrchestrator:
         elif current_spec:
             spec = current_spec
         else:
-            # No spec — this is a simple edit, generate a minimal spec
+            old_spec = None
             spec = empty_spec("Project")
+
+        # Compute spec diff to identify affected entities/screens
+        spec_change = diff_specs(old_spec, spec)
+        if not spec_change.is_empty:
+            logger.info(f"[pipeline] Spec diff: {spec_change.summary()}")
 
         # Step 2: Plan
         yield sse.status("thinking", "Planning changes...")
@@ -328,6 +356,11 @@ class PipelineOrchestrator:
             model_id=f"openrouter/{self.fast_model}",
             api_key=self.api_key,
         )
+
+        # Filter plan based on spec diff — only regenerate affected files
+        if not spec_change.is_empty and old_spec is not None:
+            plan = _filter_plan_by_diff(plan, spec_change)
+            logger.info(f"[pipeline] Filtered plan: {plan.estimated_files} files (was {len(plan.operations)})")
 
         # Step 3: Generate
         yield sse.status("writing", f"Generating {plan.estimated_files} files...")
@@ -538,6 +571,64 @@ class PipelineOrchestrator:
         return GeneratedFile(path=operation.path, content=content, scope=operation.scope)
 
     # ------------------------------------------------------------------
+    # Phase enforcement
+    # ------------------------------------------------------------------
+
+    async def _get_phases(self, container_id: str, auth_token: str) -> list[dict]:
+        """Fetch project phases from backend-go."""
+        try:
+            async with self.backend_client.create_client() as http:
+                resp = await http.get(
+                    f"/containers/{container_id}/phases",
+                    headers=self.backend_client._headers(auth_token),
+                )
+                if resp.status_code == 200:
+                    return resp.json().get("phases", [])
+        except Exception as e:
+            logger.warning(f"[pipeline] Failed to fetch phases: {e}")
+        return []
+
+    async def _check_phase_allowed(
+        self,
+        container_id: str,
+        auth_token: str,
+        required_phase: str,
+    ) -> tuple[bool, str]:
+        """Check if a phase is allowed to proceed.
+
+        Returns (allowed, reason). A phase is allowed if:
+        - It is currently 'in_progress', OR
+        - All prerequisite phases are 'completed'
+
+        Phase order: ba → design_frontend → backend → testing
+        """
+        phases = await self._get_phases(container_id, auth_token)
+        if not phases:
+            return True, ""  # No phases configured, allow everything
+
+        phase_status = {p["phaseKey"]: p.get("status", "locked") for p in phases}
+        phase_order = ["ba", "design_frontend", "backend", "testing"]
+
+        # If the phase is already completed or in_progress, allow
+        status = phase_status.get(required_phase, "locked")
+        if status in ("completed", "in_progress"):
+            return True, ""
+
+        # Check if all prerequisite phases are completed
+        for prev_phase in phase_order:
+            if prev_phase == required_phase:
+                break
+            prev_status = phase_status.get(prev_phase, "locked")
+            if prev_status != "completed":
+                return False, (
+                    f"Cannot proceed with '{required_phase}' — "
+                    f"prerequisite phase '{prev_phase}' is '{prev_status}'. "
+                    f"Please complete it first."
+                )
+
+        return True, ""
+
+    # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
 
@@ -557,3 +648,55 @@ class PipelineOrchestrator:
 
 def _cancelled(event: Optional[asyncio.Event]) -> bool:
     return event is not None and event.is_set()
+
+
+def _filter_plan_by_diff(plan: FilePlan, diff: SpecDiff) -> FilePlan:
+    """Filter a file plan to only include operations for changed entities/screens.
+
+    Always includes "wiring" files (App.tsx, router.tsx, main.go, types/index.ts)
+    since they may need to reflect new/removed entities or screens.
+    """
+    import re
+
+    # Files that always need updating when spec changes
+    ALWAYS_INCLUDE = {
+        "src/App.tsx", "src/router.tsx", "src/types/index.ts",
+        "backend/main.go",
+    }
+
+    affected = diff.affected_entities | diff.affected_screens
+
+    def is_affected(op) -> bool:
+        # Always include wiring files
+        if op.path in ALWAYS_INCLUDE:
+            return True
+
+        # Layout/sidebar may need nav updates for added/removed screens
+        if "layout" in op.path.lower() or "sidebar" in op.path.lower():
+            if diff.added_screens or diff.removed_screens:
+                return True
+
+        # Check if operation path mentions any affected entity/screen
+        path_lower = op.path.lower()
+        for name in affected:
+            # Convert PascalCase to check both forms
+            snake = re.sub(r'(?<!^)(?=[A-Z])', '_', name).lower()
+            if snake in path_lower or name.lower() in path_lower:
+                return True
+
+        # Migration files for affected entities
+        if "migrations" in op.path:
+            for entity_name in diff.added_entities + diff.modified_entities:
+                entity = re.sub(r'(?<!^)(?=[A-Z])', '_', entity_name).lower()
+                if entity in op.path.lower():
+                    return True
+
+        return False
+
+    filtered_ops = [op for op in plan.operations if is_affected(op)]
+
+    return FilePlan(
+        operations=filtered_ops,
+        build_order=plan.build_order,
+        estimated_files=len(filtered_ops),
+    )
