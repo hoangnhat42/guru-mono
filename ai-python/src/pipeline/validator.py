@@ -104,7 +104,34 @@ async def _check_backend_build(
     auth_token: str,
     client: BackendGoClient,
 ) -> ValidationError | None:
-    """Check backend build/runtime status."""
+    """Check backend build using go vet (fast syntax/type check) then status endpoint.
+
+    go vet is ~3-5x faster than full go build and catches the same errors that
+    matter during generation: missing imports, type mismatches, syntax errors.
+    """
+    # 1. Fast dry-run: go vet (catches syntax, type, and import errors without full compilation)
+    try:
+        async with client.create_client() as http:
+            resp = await http.post(
+                f"/containers/{container_id}/exec",
+                json={"command": "cd /tmp/process-apps/*/backend && go vet ./... 2>&1 | tail -30", "scope": "backend"},
+                headers=client._headers(auth_token),
+                timeout=30.0,
+            )
+            if resp.status_code < 400:
+                data = resp.json()
+                if data.get("exitCode", 0) != 0:
+                    output = data.get("stdout", "") + data.get("stderr", "")
+                    file_hint = _extract_file_from_error(output)
+                    return ValidationError(
+                        scope="backend",
+                        error=output,
+                        file_hint=file_hint,
+                    )
+    except Exception as e:
+        logger.warning(f"[validator] go vet check failed, falling back to status: {e}")
+
+    # 2. Fallback: check runtime status endpoint (catches runtime panics)
     try:
         async with client.create_client() as http:
             resp = await http.get(

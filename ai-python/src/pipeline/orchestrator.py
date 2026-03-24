@@ -23,6 +23,7 @@ from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
 from src.pipeline.spec_diff import diff_specs, SpecDiff
 from src.pipeline.generator import generate_all, GeneratedFile
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
+from src.pipeline.trace import PipelineTrace
 from src.tools.base import BackendGoClient
 
 logger = logging.getLogger(__name__)
@@ -62,12 +63,14 @@ class PipelineOrchestrator:
         This is the main entry point called from the chat route.
         """
         sse = SSEBridge()
+        trace = PipelineTrace(container_id=container_id, message=message)
 
         try:
             # -----------------------------------------------------------
             # Step 0: Classify intent
             # -----------------------------------------------------------
             yield sse.status("thinking", "Analyzing your request...")
+            trace.step_start("classify")
 
             current_spec = None
             if current_spec_json:
@@ -86,7 +89,7 @@ class PipelineOrchestrator:
                 model_id=f"openrouter/{self.fast_model}",
                 api_key=self.api_key,
             )
-            logger.info(f"[pipeline] Classified: intent={classification.intent}, complexity={classification.complexity}")
+            trace.step_end("classify", result=classification)
 
             if _cancelled(cancel_event):
                 yield sse.status("cancelled", "Cancelled")
@@ -97,47 +100,53 @@ class PipelineOrchestrator:
             # -----------------------------------------------------------
 
             if classification.intent == "question":
-                # Simple question — use legacy agent loop (single LLM call)
+                trace.step_skip("spec", "question intent")
                 async for event in self._handle_question(message, history, sse):
                     yield event
+                trace.finish()
                 return
 
             if classification.intent == "new_project":
                 async for event in self._handle_new_project(
-                    container_id, auth_token, message, sse, cancel_event,
+                    container_id, auth_token, message, sse, cancel_event, trace,
                 ):
                     yield event
+                trace.finish()
                 return
 
             if classification.intent == "confirm":
                 if current_spec and len(current_spec.entities) > 0:
                     async for event in self._handle_confirm(
-                        container_id, auth_token, current_spec, sse, cancel_event,
+                        container_id, auth_token, current_spec, sse, cancel_event, trace,
                     ):
                         yield event
                 else:
                     yield sse.assistant("I don't have a plan to confirm yet. Could you describe what you'd like to build?")
                     yield sse.done(None)
                     yield sse.done_marker()
+                trace.finish()
                 return
 
             if classification.intent in ("edit", "fix_bug"):
                 async for event in self._handle_edit(
                     container_id, auth_token, message, current_spec,
-                    classification, sse, cancel_event,
+                    classification, sse, cancel_event, trace,
                 ):
                     yield event
+                trace.finish()
                 return
 
             # Fallback
             yield sse.assistant("I'm not sure what you'd like me to do. Could you rephrase?")
             yield sse.done(None)
             yield sse.done_marker()
+            trace.finish()
 
         except Exception as e:
             logger.exception(f"[pipeline] Unhandled error: {e}")
             yield sse.error(str(e))
             yield sse.done_marker()
+            trace.finish("error")
 
     # ------------------------------------------------------------------
     # Intent handlers
@@ -150,9 +159,12 @@ class PipelineOrchestrator:
         message: str,
         sse: SSEBridge,
         cancel_event: Optional[asyncio.Event],
+        trace: Optional[PipelineTrace] = None,
     ) -> AsyncGenerator[str, None]:
         """Handle new project: generate spec → present to user for confirmation."""
         yield sse.status("thinking", "Analyzing requirements...")
+        if trace:
+            trace.step_start("spec")
 
         spec, errors = await generate_spec(
             message=message,
@@ -161,11 +173,16 @@ class PipelineOrchestrator:
         )
 
         if not spec or errors:
+            if trace:
+                trace.step_end("spec", status="failed", error="; ".join(errors))
             error_msg = "; ".join(errors) if errors else "Failed to generate spec"
             yield sse.assistant(f"I had trouble understanding the requirements: {error_msg}\n\nCould you describe your app in more detail?")
             yield sse.done(None)
             yield sse.done_marker()
             return
+
+        if trace:
+            trace.step_end("spec", result=spec)
 
         # Save spec to backend-go
         await self._save_spec(container_id, auth_token, spec)
@@ -188,6 +205,7 @@ class PipelineOrchestrator:
         spec: AppSpec,
         sse: SSEBridge,
         cancel_event: Optional[asyncio.Event],
+        trace: Optional[PipelineTrace] = None,
     ) -> AsyncGenerator[str, None]:
         """Handle confirmation: plan → generate frontend → validate."""
         # Phase enforcement: confirm triggers design_frontend, which requires BA completed
@@ -201,6 +219,8 @@ class PipelineOrchestrator:
             return
 
         yield sse.status("thinking", "Planning file structure...")
+        if trace:
+            trace.step_start("plan")
 
         # Get file tree
         file_tree = await self._get_file_tree(container_id, auth_token)
@@ -213,9 +233,13 @@ class PipelineOrchestrator:
             model_id=f"openrouter/{self.fast_model}",
             api_key=self.api_key,
         )
+        if trace:
+            trace.step_end("plan", result=plan)
         logger.info(f"[pipeline] Plan: {plan.estimated_files} files")
 
         yield sse.status("writing", f"Generating {plan.estimated_files} files...")
+        if trace:
+            trace.step_start("generate")
 
         # Generate and write files
         files_written: list[str] = []
@@ -249,8 +273,13 @@ class PipelineOrchestrator:
             yield sse.done_marker()
             return
 
+        if trace:
+            trace.step_end("generate", result=len(files_written))
+
         # Validate
         yield sse.status("fixing", "Checking build...")
+        if trace:
+            trace.step_start("validate")
         await asyncio.sleep(2)  # Wait for HMR
 
         validation = await validate_build(
@@ -265,7 +294,6 @@ class PipelineOrchestrator:
             # Auto-fix loop (simplified: single attempt via fresh generation)
             for error in validation.errors:
                 if error.file_hint:
-                    # Re-generate the failing file
                     for op in plan.operations:
                         if op.path == error.file_hint:
                             try:
@@ -277,6 +305,9 @@ class PipelineOrchestrator:
                                     yield sse.refresh_preview()
                             except Exception as e:
                                 logger.error(f"[pipeline] Fix failed: {e}")
+
+        if trace:
+            trace.step_end("validate", result=validation)
 
         # Complete phase
         await self._complete_phase(container_id, auth_token, "design_frontend",
@@ -303,6 +334,7 @@ class PipelineOrchestrator:
         classification: Classification,
         sse: SSEBridge,
         cancel_event: Optional[asyncio.Event],
+        trace: Optional[PipelineTrace] = None,
     ) -> AsyncGenerator[str, None]:
         """Handle edit request: update spec → plan → generate affected files → validate."""
         include_backend = classification.scope.get("backend", False)
@@ -322,6 +354,8 @@ class PipelineOrchestrator:
         old_spec = current_spec  # Keep reference for diff
         if current_spec and classification.intent != "fix_bug":
             yield sse.status("thinking", "Updating spec...")
+            if trace:
+                trace.step_start("spec")
             updated_spec, errors = await update_spec(
                 message=message,
                 current_spec=current_spec,
@@ -332,14 +366,22 @@ class PipelineOrchestrator:
             if updated_spec and not errors:
                 spec = updated_spec
                 await self._save_spec(container_id, auth_token, spec)
+                if trace:
+                    trace.step_end("spec", result=spec)
             else:
                 spec = current_spec
+                if trace:
+                    trace.step_end("spec", status="failed", error="; ".join(errors))
                 logger.warning(f"[pipeline] Spec update failed, using current: {errors}")
         elif current_spec:
             spec = current_spec
+            if trace:
+                trace.step_skip("spec", "using existing spec")
         else:
             old_spec = None
             spec = empty_spec("Project")
+            if trace:
+                trace.step_skip("spec", "no existing spec")
 
         # Compute spec diff to identify affected entities/screens
         spec_change = diff_specs(old_spec, spec)
@@ -348,6 +390,8 @@ class PipelineOrchestrator:
 
         # Step 2: Plan
         yield sse.status("thinking", "Planning changes...")
+        if trace:
+            trace.step_start("plan")
         file_tree = await self._get_file_tree(container_id, auth_token)
         plan = await plan_from_spec(
             spec=spec,
@@ -362,8 +406,13 @@ class PipelineOrchestrator:
             plan = _filter_plan_by_diff(plan, spec_change)
             logger.info(f"[pipeline] Filtered plan: {plan.estimated_files} files (was {len(plan.operations)})")
 
+        if trace:
+            trace.step_end("plan", result=plan)
+
         # Step 3: Generate
         yield sse.status("writing", f"Generating {plan.estimated_files} files...")
+        if trace:
+            trace.step_start("generate")
         files_written: list[str] = []
         scopes: set[str] = set()
 
@@ -387,16 +436,20 @@ class PipelineOrchestrator:
             scopes.add(generated.scope)
             yield sse.refresh_preview()
 
+        if trace:
+            trace.step_end("generate", result=len(files_written))
+
         # Step 4: Validate
         if files_written:
             yield sse.status("fixing", "Checking build...")
+            if trace:
+                trace.step_start("validate")
             await asyncio.sleep(2)
             validation = await validate_build(
                 container_id, auth_token, self.backend_client, scopes,
             )
             if not validation.success:
                 yield sse.status("fixing", "Fixing build errors...")
-                # One attempt to fix
                 for error in validation.errors:
                     if error.file_hint:
                         for op in plan.operations:
@@ -410,6 +463,8 @@ class PipelineOrchestrator:
                                         yield sse.refresh_preview()
                                 except Exception as e:
                                     logger.error(f"[pipeline] Fix failed: {e}")
+            if trace:
+                trace.step_end("validate", result=validation)
 
         # Complete backend phase if applicable
         if include_backend:

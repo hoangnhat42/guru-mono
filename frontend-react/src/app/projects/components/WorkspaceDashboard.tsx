@@ -145,6 +145,7 @@ export const WorkspaceDashboard = ({
   const [phases, setPhases] = useState<ProjectPhase[]>([]);
   const [documents, setDocuments] = useState<ProjectDocument[]>([]);
   const [phasePanelOpen, setPhasePanelOpen] = useState(true);
+  const [specRefreshKey, setSpecRefreshKey] = useState(0);
   // Workspace mode state
   const [workspaceMode, setWorkspaceMode] = useState<"generation" | "workspace">("generation");
   // Approval state
@@ -432,8 +433,9 @@ export const WorkspaceDashboard = ({
                         })
                       );
                     } else if (data.type === "phase_update") {
-                      // Refresh phases from server
+                      // Refresh phases and spec from server
                       getPhases(containerId).then(setPhases).catch(() => {});
+                      setSpecRefreshKey((k) => k + 1);
                     } else if (data.type === "approval_required") {
                       setPendingApproval(data.data);
                     } else if (data.type === "error") {
@@ -1436,6 +1438,7 @@ export const WorkspaceDashboard = ({
                 onDocumentsUpdate={setDocuments}
                 projectName={projectInfo?.name}
                 projectCreatedAt={undefined}
+                specRefreshKey={specRefreshKey}
               />
             )}
 
@@ -1620,6 +1623,7 @@ export const WorkspaceDashboard = ({
                 onPhasesUpdate={setPhases}
                 onDocumentsUpdate={setDocuments}
                 projectName={projectInfo?.name}
+                specRefreshKey={specRefreshKey}
               />
             )}
 

@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { RequirementSummary } from "./RequirementSummary";
+import { SpecViewer } from "./SpecViewer";
 import { parseExcelFile } from "@/lib/excel";
 import {
   BookOpen,
@@ -34,6 +35,8 @@ interface PhasePanelProps {
   onDocumentsUpdate: (docs: ProjectDocument[]) => void;
   projectName?: string;
   projectCreatedAt?: string;
+  /** Increment to trigger spec refetch (e.g. after chat generates new spec) */
+  specRefreshKey?: number;
 }
 
 export const PhasePanel = ({
@@ -44,6 +47,7 @@ export const PhasePanel = ({
   onDocumentsUpdate,
   projectName,
   projectCreatedAt,
+  specRefreshKey,
 }: PhasePanelProps) => {
   const [expandedPhase, setExpandedPhase] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -259,7 +263,7 @@ export const PhasePanel = ({
       </div>
 
       {/* Phase Pipeline */}
-      <div className="p-4 flex-1">
+      <div className="p-4">
         {phases.length === 0 ? (
           <div className="text-center py-8">
             <div className="w-10 h-10 mx-auto mb-3 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
@@ -340,6 +344,9 @@ export const PhasePanel = ({
           </div>
         )}
       </div>
+
+      {/* App Spec Viewer */}
+      <SpecViewer containerId={containerId} refreshKey={specRefreshKey} />
     </div>
   );
 };
