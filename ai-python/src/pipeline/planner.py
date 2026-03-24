@@ -1,0 +1,209 @@
+"""Step 2: Planner — converts spec into a file operation plan.
+
+Determines which files to create/modify/delete, their dependency order,
+and whether frontend, backend, or both need work.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass, field
+from typing import Optional
+
+from litellm import acompletion
+
+from src.models.spec import AppSpec
+from src.pipeline.base import load_prompt, extract_json
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class FileOperation:
+    action: str  # create, modify, delete
+    path: str
+    reason: str
+    scope: str  # frontend, backend
+    depends_on: list[str] = field(default_factory=list)
+    sections: list[str] = field(default_factory=list)
+
+
+@dataclass
+class FilePlan:
+    operations: list[FileOperation]
+    build_order: list[str]  # ["backend", "frontend"] or ["frontend"]
+    estimated_files: int
+
+
+async def plan_from_spec(
+    spec: AppSpec,
+    file_tree: str,
+    include_backend: bool,
+    model_id: str,
+    api_key: str,
+) -> FilePlan:
+    """Generate a file plan from the spec using LLM.
+
+    Falls back to deterministic planning if LLM fails.
+    """
+    system_prompt = load_prompt("plan")
+
+    user_content = (
+        f"Application spec:\n{spec.model_dump_json(indent=2, by_alias=True)}\n\n"
+        f"Current file tree:\n{file_tree}\n\n"
+        f"Include backend: {include_backend}"
+    )
+
+    try:
+        response = await acompletion(
+            model=model_id,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ],
+            api_key=api_key,
+            max_tokens=4000,
+            temperature=0.0,
+            stream=False,
+        )
+
+        data = extract_json(response.choices[0].message.content)
+        if data and "operations" in data:
+            ops = [
+                FileOperation(
+                    action=op.get("action", "create"),
+                    path=op.get("path", ""),
+                    reason=op.get("reason", ""),
+                    scope=op.get("scope", "frontend"),
+                    depends_on=op.get("depends_on", []),
+                    sections=op.get("sections", []),
+                )
+                for op in data["operations"]
+                if op.get("path")
+            ]
+            return FilePlan(
+                operations=ops,
+                build_order=data.get("build_order", ["frontend"]),
+                estimated_files=data.get("estimated_files", len(ops)),
+            )
+    except Exception as e:
+        logger.warning(f"[planner] LLM plan failed, using deterministic: {e}")
+
+    return deterministic_plan(spec, file_tree, include_backend)
+
+
+def deterministic_plan(
+    spec: AppSpec,
+    file_tree: str,
+    include_backend: bool,
+) -> FilePlan:
+    """Generate a file plan deterministically from the spec.
+
+    This is the fallback when LLM planning fails. It uses simple rules
+    to map spec entities/screens to files.
+    """
+    ops: list[FileOperation] = []
+    tree_lower = file_tree.lower()
+
+    def file_exists(path: str) -> bool:
+        return path.lower() in tree_lower
+
+    # --- Frontend ---
+
+    # Types file
+    ops.append(FileOperation(
+        action="create", path="src/types/index.ts",
+        reason="TypeScript interfaces for all entities",
+        scope="frontend",
+    ))
+
+    # Router
+    ops.append(FileOperation(
+        action="create", path="src/router.tsx",
+        reason="Route definitions for all pages",
+        scope="frontend", depends_on=["src/pages/*.tsx"],
+    ))
+
+    # App.tsx
+    ops.append(FileOperation(
+        action="create", path="src/App.tsx",
+        reason="App entry with RouterProvider",
+        scope="frontend", depends_on=["src/router.tsx"],
+    ))
+
+    # Layout
+    ops.append(FileOperation(
+        action="create", path="src/components/layout/Layout.tsx",
+        reason="Main layout with sidebar navigation",
+        scope="frontend",
+    ))
+
+    # Pages from screens
+    for screen in spec.screens:
+        page_name = screen.name
+        path = f"src/pages/{page_name}.tsx"
+        ops.append(FileOperation(
+            action="create", path=path,
+            reason=f"{screen.type.value} page for {screen.entity or 'dashboard'}",
+            scope="frontend", depends_on=["src/types/index.ts"],
+        ))
+
+    # --- Backend (optional) ---
+    if include_backend and spec.entities:
+        build_order = ["backend", "frontend"]
+
+        # DB connection
+        ops.append(FileOperation(
+            action="create", path="backend/db/db.go",
+            reason="Database connection pool and migration runner",
+            scope="backend",
+        ))
+
+        # Migrations
+        for i, entity in enumerate(spec.entities, 1):
+            path = f"backend/db/migrations/{i:03d}_create_{entity.table}.sql"
+            ops.append(FileOperation(
+                action="create", path=path,
+                reason=f"Create {entity.table} table",
+                scope="backend",
+            ))
+
+        # Models
+        for entity in spec.entities:
+            snake = _to_snake(entity.name)
+            ops.append(FileOperation(
+                action="create", path=f"backend/models/{snake}.go",
+                reason=f"{entity.name} model struct",
+                scope="backend",
+            ))
+
+        # Handlers
+        for entity in spec.entities:
+            snake = _to_snake(entity.name)
+            ops.append(FileOperation(
+                action="create", path=f"backend/handlers/{snake}_handler.go",
+                reason=f"CRUD handlers for {entity.name}",
+                scope="backend", depends_on=[f"backend/models/{snake}.go"],
+            ))
+
+        # Main entry
+        ops.append(FileOperation(
+            action="create", path="backend/main.go",
+            reason="Server entry point, registers all routes",
+            scope="backend", depends_on=["backend/handlers/*.go"],
+        ))
+    else:
+        build_order = ["frontend"]
+
+    return FilePlan(
+        operations=ops,
+        build_order=build_order,
+        estimated_files=len(ops),
+    )
+
+
+def _to_snake(name: str) -> str:
+    """Convert PascalCase to snake_case."""
+    import re
+    s = re.sub(r'(?<!^)(?=[A-Z])', '_', name).lower()
+    return s

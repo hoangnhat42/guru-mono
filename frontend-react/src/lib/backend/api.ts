@@ -498,3 +498,29 @@ export async function deleteDocument(
     method: "DELETE",
   });
 }
+
+// ---------------------------------------------------------------------------
+// Project Spec (IR)
+// ---------------------------------------------------------------------------
+
+export interface ProjectSpecResponse {
+  spec: Record<string, unknown> | null;
+  version: number;
+  updatedAt?: string;
+}
+
+export async function getProjectSpec(containerId: string): Promise<ProjectSpecResponse> {
+  const data = await fetchApi<ProjectSpecResponse>(`/containers/${containerId}/spec`);
+  return data;
+}
+
+export async function updateProjectSpec(
+  containerId: string,
+  spec: Record<string, unknown>
+): Promise<ProjectSpecResponse> {
+  const data = await fetchApi<ProjectSpecResponse>(`/containers/${containerId}/spec`, {
+    method: "PUT",
+    body: JSON.stringify({ spec }),
+  });
+  return data;
+}

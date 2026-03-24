@@ -56,6 +56,7 @@ type sendMessageRequest struct {
 	Message     string       `json:"message"`
 	Attachments []Attachment `json:"attachments"`
 	Stream      bool         `json:"stream"`
+	Pipeline    string       `json:"pipeline"` // "legacy" (old agent loop) or "structured" (new pipeline), default: "structured"
 }
 
 // aiPythonChatRequest is the request body sent to AI-Python's /api/chat/stream.
@@ -184,7 +185,12 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 	// Use the gin request context for cancellation propagation.
 	ctx := c.Request.Context()
 
-	upstreamURL := aiPythonURL + "/api/chat/stream"
+	// Route to new pipeline or legacy agent loop based on request.
+	upstreamPath := "/api/chat/pipeline"
+	if req.Pipeline == "legacy" {
+		upstreamPath = "/api/chat/stream"
+	}
+	upstreamURL := aiPythonURL + upstreamPath
 	proxyReq, err := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, bytes.NewReader(bodyBytes))
 	if err != nil {
 		log.Printf("[chat-proxy] failed to create request to AI-Python: %v", err)
@@ -284,7 +290,12 @@ func handleSyncMessage(c *gin.Context, containerID string, req sendMessageReques
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 600*time.Second)
 	defer cancel()
 
-	upstreamURL := aiPythonURL + "/api/chat/stream"
+	// Route to new pipeline or legacy agent loop.
+	syncUpstreamPath := "/api/chat/pipeline"
+	if req.Pipeline == "legacy" {
+		syncUpstreamPath = "/api/chat/stream"
+	}
+	upstreamURL := aiPythonURL + syncUpstreamPath
 	proxyReq, err := http.NewRequestWithContext(ctx, http.MethodPost, upstreamURL, bytes.NewReader(bodyBytes))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": "failed to create proxy request"})

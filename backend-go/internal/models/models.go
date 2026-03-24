@@ -110,3 +110,13 @@ type ProjectDocument struct {
 	StoragePath string    `json:"storagePath,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 }
+
+// ProjectSpec stores the IR (Intermediate Representation) for a generated app.
+type ProjectSpec struct {
+	ID        string          `json:"id"`
+	ProjectID string          `json:"projectId"`
+	Spec      json.RawMessage `json:"spec"`
+	Version   int             `json:"version"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}

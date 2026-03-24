@@ -1,0 +1,236 @@
+"""Step 3: Generator — produces code for each file in the plan.
+
+Each file gets its own focused LLM call with a narrow prompt containing only
+the spec subset and conventions relevant to that file. This replaces the old
+monolithic agent loop approach.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from typing import AsyncGenerator, Optional
+
+from litellm import acompletion
+
+from src.models.spec import AppSpec
+from src.pipeline.base import load_prompt, load_shared, load_keyword_context
+from src.pipeline.planner import FileOperation, FilePlan
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class GeneratedFile:
+    path: str
+    content: str
+    scope: str  # frontend, backend
+
+
+async def generate_file(
+    operation: FileOperation,
+    spec: AppSpec,
+    existing_content: Optional[str],
+    model_id: str,
+    api_key: str,
+) -> GeneratedFile:
+    """Generate code for a single file.
+
+    Uses a focused prompt with only the relevant spec subset and conventions.
+    """
+    is_frontend = operation.scope == "frontend"
+
+    # Build focused system prompt
+    system_parts = []
+    if is_frontend:
+        system_parts.append(load_prompt("generate_frontend"))
+    else:
+        system_parts.append(load_prompt("generate_backend"))
+    system_parts.append(load_shared("tech_stack"))
+    if is_frontend:
+        system_parts.append(load_shared("design_system"))
+    system_parts.append(load_shared("security"))
+    system_parts.append(load_shared("project_structure"))
+
+    system_prompt = "\n\n".join(p for p in system_parts if p)
+
+    # Build user message with relevant spec context
+    spec_json = _relevant_spec_subset(spec, operation)
+    user_parts = [
+        f"File to generate: {operation.path}",
+        f"Action: {operation.action}",
+        f"Purpose: {operation.reason}",
+        f"\nRelevant spec:\n{spec_json}",
+    ]
+
+    if operation.action == "modify" and existing_content:
+        user_parts.append(f"\nCurrent file content:\n```\n{existing_content}\n```")
+        user_parts.append("\nApply the changes described above. Output the COMPLETE updated file.")
+    else:
+        user_parts.append("\nGenerate the COMPLETE file content.")
+
+    # Add all screens/endpoints info for router and entry files
+    if operation.path in ("src/App.tsx", "src/router.tsx", "backend/main.go"):
+        user_parts.append(f"\nFull spec (for routing/wiring):\n{spec.model_dump_json(indent=2, by_alias=True)}")
+
+    user_content = "\n".join(user_parts)
+
+    response = await acompletion(
+        model=model_id,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+        api_key=api_key,
+        max_tokens=16000,
+        temperature=0.1,
+        stream=False,
+    )
+
+    content = response.choices[0].message.content or ""
+
+    # Strip markdown fences if present
+    content = _strip_fences(content)
+
+    return GeneratedFile(path=operation.path, content=content, scope=operation.scope)
+
+
+async def generate_all(
+    plan: FilePlan,
+    spec: AppSpec,
+    read_file_fn,
+    model_id: str,
+    api_key: str,
+) -> AsyncGenerator[GeneratedFile, None]:
+    """Generate all files in the plan, yielding each as it's ready.
+
+    Files are generated in dependency order. The caller is responsible for
+    writing each file via the tool dispatcher.
+
+    Args:
+        plan: The file operation plan
+        spec: The application spec
+        read_file_fn: async fn(path) -> str|None, reads existing file content
+        model_id: LLM model to use
+        api_key: API key for LLM
+    """
+    completed_paths: set[str] = set()
+
+    # Sort operations: no-dependency files first, then dependent files
+    sorted_ops = _topological_sort(plan.operations)
+
+    for op in sorted_ops:
+        if op.action == "delete":
+            yield GeneratedFile(path=op.path, content="", scope=op.scope)
+            completed_paths.add(op.path)
+            continue
+
+        existing = None
+        if op.action == "modify":
+            existing = await read_file_fn(op.path)
+
+        try:
+            generated = await generate_file(
+                operation=op,
+                spec=spec,
+                existing_content=existing,
+                model_id=model_id,
+                api_key=api_key,
+            )
+            yield generated
+            completed_paths.add(op.path)
+            logger.info(f"[generator] Generated {op.path} ({len(generated.content)} chars)")
+        except Exception as e:
+            logger.error(f"[generator] Failed to generate {op.path}: {e}")
+            # Yield error marker
+            yield GeneratedFile(
+                path=op.path,
+                content=f"// GENERATION ERROR: {e}",
+                scope=op.scope,
+            )
+
+
+def _relevant_spec_subset(spec: AppSpec, op: FileOperation) -> str:
+    """Extract only the spec parts relevant to this file operation."""
+    # For type definitions, include all entities
+    if op.path.endswith("types/index.ts") or op.path == "src/types/index.ts":
+        return json.dumps(
+            {"entities": [e.model_dump() for e in spec.entities]},
+            indent=2,
+        )
+
+    # For page files, find matching screen + entity
+    for screen in spec.screens:
+        if screen.name in op.path:
+            subset: dict = {"screen": screen.model_dump()}
+            if screen.entity:
+                entity = spec.get_entity(screen.entity)
+                if entity:
+                    subset["entity"] = entity.model_dump()
+                # Include related entity endpoints
+                subset["endpoints"] = [
+                    ep.model_dump()
+                    for ep in spec.api.endpoints
+                    if ep.entity == screen.entity
+                ]
+            return json.dumps(subset, indent=2)
+
+    # For handler/model files, find matching entity
+    for entity in spec.entities:
+        snake = _to_snake(entity.name)
+        if snake in op.path:
+            subset = {
+                "entity": entity.model_dump(),
+                "endpoints": [
+                    ep.model_dump()
+                    for ep in spec.api.endpoints
+                    if ep.entity == entity.name
+                ],
+            }
+            return json.dumps(subset, indent=2)
+
+    # For layout, include all screens (for nav)
+    if "layout" in op.path.lower() or "sidebar" in op.path.lower():
+        return json.dumps(
+            {"screens": [s.model_dump() for s in spec.screens]},
+            indent=2,
+        )
+
+    # For migration files
+    for entity in spec.entities:
+        if entity.table in op.path:
+            return json.dumps({"entity": entity.model_dump()}, indent=2)
+
+    # Fallback: minimal spec
+    return json.dumps({
+        "project": spec.project.model_dump(),
+        "entities": [e.name for e in spec.entities],
+        "screens": [s.name for s in spec.screens],
+    }, indent=2)
+
+
+def _strip_fences(text: str) -> str:
+    """Remove markdown code fences from LLM output."""
+    text = text.strip()
+    if text.startswith("```"):
+        lines = text.split("\n")
+        lines = lines[1:]  # Remove opening fence
+        if lines and lines[-1].strip().startswith("```"):
+            lines = lines[:-1]  # Remove closing fence
+        text = "\n".join(lines)
+    return text
+
+
+def _topological_sort(operations: list[FileOperation]) -> list[FileOperation]:
+    """Sort operations so dependencies come first."""
+    # Simple: no-deps first, then deps. Not a full topo sort but works for
+    # our shallow dependency graph.
+    no_deps = [op for op in operations if not op.depends_on]
+    with_deps = [op for op in operations if op.depends_on]
+    return no_deps + with_deps
+
+
+def _to_snake(name: str) -> str:
+    """Convert PascalCase to snake_case."""
+    import re
+    return re.sub(r'(?<!^)(?=[A-Z])', '_', name).lower()

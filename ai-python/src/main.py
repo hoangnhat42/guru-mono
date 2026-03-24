@@ -78,6 +78,8 @@ app = FastAPI(title="GURU AI Service", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 from src.api.routes import router
+from src.api.pipeline_route import router as pipeline_router
 from src.api.websocket import router as ws_router
 app.include_router(router)
+app.include_router(pipeline_router)
 app.include_router(ws_router)

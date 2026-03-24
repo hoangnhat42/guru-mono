@@ -1,0 +1,559 @@
+"""Pipeline Orchestrator — coordinates all pipeline steps.
+
+This replaces the simple agent loop in routes.py with a structured,
+multi-step pipeline:
+
+  Classify → Spec → Plan → Generate → Validate → Present
+
+Each step uses a focused prompt and produces structured output.
+The orchestrator streams SSE events to the frontend as it progresses.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import AsyncGenerator, Optional
+
+from src.bridge.sse import SSEBridge
+from src.models.spec import AppSpec, parse_spec, empty_spec
+from src.pipeline.classifier import classify, Classification
+from src.pipeline.spec_engine import generate_spec, update_spec, present_spec_to_user
+from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
+from src.pipeline.generator import generate_all, GeneratedFile
+from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
+from src.tools.base import BackendGoClient
+
+logger = logging.getLogger(__name__)
+
+
+class PipelineOrchestrator:
+    """Orchestrates the multi-step generation pipeline.
+
+    Manages state across steps and streams SSE events to the frontend.
+    """
+
+    def __init__(
+        self,
+        backend_client: BackendGoClient,
+        api_key: str,
+        fast_model: str,
+        default_model: str,
+        premium_model: str,
+    ):
+        self.backend_client = backend_client
+        self.api_key = api_key
+        self.fast_model = fast_model
+        self.default_model = default_model
+        self.premium_model = premium_model
+
+    async def run(
+        self,
+        container_id: str,
+        auth_token: str,
+        message: str,
+        current_spec_json: Optional[dict],
+        history: list[dict],
+        cancel_event: Optional[asyncio.Event] = None,
+    ) -> AsyncGenerator[str, None]:
+        """Run the full pipeline, yielding SSE events.
+
+        This is the main entry point called from the chat route.
+        """
+        sse = SSEBridge()
+
+        try:
+            # -----------------------------------------------------------
+            # Step 0: Classify intent
+            # -----------------------------------------------------------
+            yield sse.status("thinking", "Analyzing your request...")
+
+            current_spec = None
+            if current_spec_json:
+                try:
+                    current_spec, _ = parse_spec(current_spec_json)
+                except Exception:
+                    pass
+
+            has_spec = current_spec is not None and len(current_spec.entities) > 0
+            history_summary = self._summarize_history(history)
+
+            classification = await classify(
+                message=message,
+                has_spec=has_spec,
+                history_summary=history_summary,
+                model_id=f"openrouter/{self.fast_model}",
+                api_key=self.api_key,
+            )
+            logger.info(f"[pipeline] Classified: intent={classification.intent}, complexity={classification.complexity}")
+
+            if _cancelled(cancel_event):
+                yield sse.status("cancelled", "Cancelled")
+                return
+
+            # -----------------------------------------------------------
+            # Route based on intent
+            # -----------------------------------------------------------
+
+            if classification.intent == "question":
+                # Simple question — use legacy agent loop (single LLM call)
+                async for event in self._handle_question(message, history, sse):
+                    yield event
+                return
+
+            if classification.intent == "new_project":
+                async for event in self._handle_new_project(
+                    container_id, auth_token, message, sse, cancel_event,
+                ):
+                    yield event
+                return
+
+            if classification.intent == "confirm":
+                if current_spec and len(current_spec.entities) > 0:
+                    async for event in self._handle_confirm(
+                        container_id, auth_token, current_spec, sse, cancel_event,
+                    ):
+                        yield event
+                else:
+                    yield sse.assistant("I don't have a plan to confirm yet. Could you describe what you'd like to build?")
+                    yield sse.done(None)
+                    yield sse.done_marker()
+                return
+
+            if classification.intent in ("edit", "fix_bug"):
+                async for event in self._handle_edit(
+                    container_id, auth_token, message, current_spec,
+                    classification, sse, cancel_event,
+                ):
+                    yield event
+                return
+
+            # Fallback
+            yield sse.assistant("I'm not sure what you'd like me to do. Could you rephrase?")
+            yield sse.done(None)
+            yield sse.done_marker()
+
+        except Exception as e:
+            logger.exception(f"[pipeline] Unhandled error: {e}")
+            yield sse.error(str(e))
+            yield sse.done_marker()
+
+    # ------------------------------------------------------------------
+    # Intent handlers
+    # ------------------------------------------------------------------
+
+    async def _handle_new_project(
+        self,
+        container_id: str,
+        auth_token: str,
+        message: str,
+        sse: SSEBridge,
+        cancel_event: Optional[asyncio.Event],
+    ) -> AsyncGenerator[str, None]:
+        """Handle new project: generate spec → present to user for confirmation."""
+        yield sse.status("thinking", "Analyzing requirements...")
+
+        spec, errors = await generate_spec(
+            message=message,
+            model_id=f"openrouter/{self.default_model}",
+            api_key=self.api_key,
+        )
+
+        if not spec or errors:
+            error_msg = "; ".join(errors) if errors else "Failed to generate spec"
+            yield sse.assistant(f"I had trouble understanding the requirements: {error_msg}\n\nCould you describe your app in more detail?")
+            yield sse.done(None)
+            yield sse.done_marker()
+            return
+
+        # Save spec to backend-go
+        await self._save_spec(container_id, auth_token, spec)
+
+        # Present spec to user
+        summary = await present_spec_to_user(spec)
+        yield sse.assistant(summary)
+
+        # Complete BA phase
+        await self._complete_phase(container_id, auth_token, "ba", "Requirements analyzed")
+        yield sse.phase_update("complete", "ba", "Requirements analyzed")
+
+        yield sse.done(None)
+        yield sse.done_marker()
+
+    async def _handle_confirm(
+        self,
+        container_id: str,
+        auth_token: str,
+        spec: AppSpec,
+        sse: SSEBridge,
+        cancel_event: Optional[asyncio.Event],
+    ) -> AsyncGenerator[str, None]:
+        """Handle confirmation: plan → generate frontend → validate."""
+        yield sse.status("thinking", "Planning file structure...")
+
+        # Get file tree
+        file_tree = await self._get_file_tree(container_id, auth_token)
+
+        # Plan (frontend only for first generation)
+        plan = await plan_from_spec(
+            spec=spec,
+            file_tree=file_tree,
+            include_backend=False,
+            model_id=f"openrouter/{self.fast_model}",
+            api_key=self.api_key,
+        )
+        logger.info(f"[pipeline] Plan: {plan.estimated_files} files")
+
+        yield sse.status("writing", f"Generating {plan.estimated_files} files...")
+
+        # Generate and write files
+        files_written: list[str] = []
+        scopes: set[str] = set()
+
+        async for generated in generate_all(
+            plan=plan,
+            spec=spec,
+            read_file_fn=lambda p: self._read_file(container_id, auth_token, p),
+            model_id=f"openrouter/{self.default_model}",
+            api_key=self.api_key,
+        ):
+            if _cancelled(cancel_event):
+                yield sse.status("cancelled", "Cancelled")
+                return
+
+            if generated.content.startswith("// GENERATION ERROR"):
+                logger.error(f"[pipeline] Generation error for {generated.path}")
+                continue
+
+            # Write file
+            yield sse.status("writing", f"Writing {generated.path}")
+            await self._write_file(container_id, auth_token, generated.path, generated.content)
+            files_written.append(generated.path)
+            scopes.add(generated.scope)
+            yield sse.refresh_preview()
+
+        if not files_written:
+            yield sse.assistant("Something went wrong — no files were generated. Please try again.")
+            yield sse.done(None)
+            yield sse.done_marker()
+            return
+
+        # Validate
+        yield sse.status("fixing", "Checking build...")
+        await asyncio.sleep(2)  # Wait for HMR
+
+        validation = await validate_build(
+            container_id, auth_token, self.backend_client, scopes,
+        )
+
+        if not validation.success:
+            error_msg = format_errors_for_fix(validation.errors)
+            logger.warning(f"[pipeline] Build errors: {error_msg[:200]}")
+            yield sse.status("fixing", "Fixing build errors...")
+
+            # Auto-fix loop (simplified: single attempt via fresh generation)
+            for error in validation.errors:
+                if error.file_hint:
+                    # Re-generate the failing file
+                    for op in plan.operations:
+                        if op.path == error.file_hint:
+                            try:
+                                fixed = await self._fix_file(
+                                    container_id, auth_token, op, spec, error.error,
+                                )
+                                if fixed:
+                                    await self._write_file(container_id, auth_token, fixed.path, fixed.content)
+                                    yield sse.refresh_preview()
+                            except Exception as e:
+                                logger.error(f"[pipeline] Fix failed: {e}")
+
+        # Complete phase
+        await self._complete_phase(container_id, auth_token, "design_frontend",
+                                   f"Generated {len(files_written)} frontend files")
+        yield sse.phase_update("complete", "design_frontend",
+                               f"Generated {len(files_written)} files")
+
+        # Present summary
+        file_list = "\n".join(f"- `{f}`" for f in files_written)
+        yield sse.assistant(
+            f"Frontend is ready! I generated {len(files_written)} files:\n\n{file_list}\n\n"
+            f"When you want to add a backend with database persistence, just let me know."
+        )
+
+        yield sse.done(None)
+        yield sse.done_marker()
+
+    async def _handle_edit(
+        self,
+        container_id: str,
+        auth_token: str,
+        message: str,
+        current_spec: Optional[AppSpec],
+        classification: Classification,
+        sse: SSEBridge,
+        cancel_event: Optional[asyncio.Event],
+    ) -> AsyncGenerator[str, None]:
+        """Handle edit request: update spec → plan → generate affected files → validate."""
+        include_backend = classification.scope.get("backend", False)
+
+        # Step 1: Update spec if we have one
+        if current_spec and classification.intent != "fix_bug":
+            yield sse.status("thinking", "Updating spec...")
+            updated_spec, errors = await update_spec(
+                message=message,
+                current_spec=current_spec,
+                classification_desc=classification.description,
+                model_id=f"openrouter/{self.default_model}",
+                api_key=self.api_key,
+            )
+            if updated_spec and not errors:
+                spec = updated_spec
+                await self._save_spec(container_id, auth_token, spec)
+            else:
+                spec = current_spec
+                logger.warning(f"[pipeline] Spec update failed, using current: {errors}")
+        elif current_spec:
+            spec = current_spec
+        else:
+            # No spec — this is a simple edit, generate a minimal spec
+            spec = empty_spec("Project")
+
+        # Step 2: Plan
+        yield sse.status("thinking", "Planning changes...")
+        file_tree = await self._get_file_tree(container_id, auth_token)
+        plan = await plan_from_spec(
+            spec=spec,
+            file_tree=file_tree,
+            include_backend=include_backend,
+            model_id=f"openrouter/{self.fast_model}",
+            api_key=self.api_key,
+        )
+
+        # Step 3: Generate
+        yield sse.status("writing", f"Generating {plan.estimated_files} files...")
+        files_written: list[str] = []
+        scopes: set[str] = set()
+
+        async for generated in generate_all(
+            plan=plan,
+            spec=spec,
+            read_file_fn=lambda p: self._read_file(container_id, auth_token, p),
+            model_id=f"openrouter/{self.default_model}",
+            api_key=self.api_key,
+        ):
+            if _cancelled(cancel_event):
+                yield sse.status("cancelled", "Cancelled")
+                return
+
+            if generated.content.startswith("// GENERATION ERROR"):
+                continue
+
+            yield sse.status("writing", f"Writing {generated.path}")
+            await self._write_file(container_id, auth_token, generated.path, generated.content)
+            files_written.append(generated.path)
+            scopes.add(generated.scope)
+            yield sse.refresh_preview()
+
+        # Step 4: Validate
+        if files_written:
+            yield sse.status("fixing", "Checking build...")
+            await asyncio.sleep(2)
+            validation = await validate_build(
+                container_id, auth_token, self.backend_client, scopes,
+            )
+            if not validation.success:
+                yield sse.status("fixing", "Fixing build errors...")
+                # One attempt to fix
+                for error in validation.errors:
+                    if error.file_hint:
+                        for op in plan.operations:
+                            if op.path == error.file_hint:
+                                try:
+                                    fixed = await self._fix_file(
+                                        container_id, auth_token, op, spec, error.error,
+                                    )
+                                    if fixed:
+                                        await self._write_file(container_id, auth_token, fixed.path, fixed.content)
+                                        yield sse.refresh_preview()
+                                except Exception as e:
+                                    logger.error(f"[pipeline] Fix failed: {e}")
+
+        # Complete backend phase if applicable
+        if include_backend:
+            await self._complete_phase(container_id, auth_token, "backend",
+                                       f"Generated backend with {len([f for f in files_written if f.startswith('backend/')])} files")
+            yield sse.phase_update("complete", "backend", "Backend generated")
+
+        # Summary
+        if files_written:
+            file_list = "\n".join(f"- `{f}`" for f in files_written)
+            yield sse.assistant(f"Done! Updated {len(files_written)} files:\n\n{file_list}")
+        else:
+            yield sse.assistant("No changes were needed.")
+
+        yield sse.done(None)
+        yield sse.done_marker()
+
+    async def _handle_question(
+        self,
+        message: str,
+        history: list[dict],
+        sse: SSEBridge,
+    ) -> AsyncGenerator[str, None]:
+        """Handle a question with a single LLM call (no code generation)."""
+        from litellm import acompletion
+
+        messages = [
+            {"role": "system", "content": "You are GURU, an AI assistant for web app development. Answer the user's question concisely."},
+            *history[-10:],
+            {"role": "user", "content": message},
+        ]
+
+        try:
+            response = await acompletion(
+                model=f"openrouter/{self.fast_model}",
+                messages=messages,
+                api_key=self.api_key,
+                max_tokens=2000,
+                temperature=0.3,
+                stream=True,
+            )
+
+            async for chunk in response:
+                delta = chunk.choices[0].delta if chunk.choices else None
+                if delta and delta.content:
+                    yield sse.assistant(delta.content)
+
+        except Exception as e:
+            yield sse.error(f"Failed to answer: {e}")
+
+        yield sse.done(None)
+        yield sse.done_marker()
+
+    # ------------------------------------------------------------------
+    # Backend-Go API helpers
+    # ------------------------------------------------------------------
+
+    async def _save_spec(self, container_id: str, auth_token: str, spec: AppSpec):
+        """Save spec to backend-go via PUT /containers/:id/spec."""
+        try:
+            spec_json = spec.model_dump(by_alias=True)
+            async with self.backend_client.create_client() as http:
+                await http.put(
+                    f"/containers/{container_id}/spec",
+                    json={"spec": spec_json},
+                    headers=self.backend_client._headers(auth_token),
+                )
+        except Exception as e:
+            logger.warning(f"[pipeline] Failed to save spec: {e}")
+
+    async def _get_file_tree(self, container_id: str, auth_token: str) -> str:
+        """Get file tree from backend-go."""
+        try:
+            async with self.backend_client.create_client() as http:
+                resp = await http.get(
+                    f"/containers/{container_id}/file-tree",
+                    headers=self.backend_client._headers(auth_token),
+                )
+                if resp.status_code == 200:
+                    return json.dumps(resp.json())
+        except Exception as e:
+            logger.warning(f"[pipeline] Failed to get file tree: {e}")
+        return "[]"
+
+    async def _read_file(self, container_id: str, auth_token: str, path: str) -> Optional[str]:
+        """Read a file from the container."""
+        try:
+            async with self.backend_client.create_client() as http:
+                resp = await http.get(
+                    f"/containers/{container_id}/file",
+                    params={"path": path},
+                    headers=self.backend_client._headers(auth_token),
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    return data.get("content", "")
+        except Exception:
+            pass
+        return None
+
+    async def _write_file(self, container_id: str, auth_token: str, path: str, content: str):
+        """Write a file to the container."""
+        async with self.backend_client.create_client() as http:
+            await http.put(
+                f"/containers/{container_id}/files",
+                json={"path": path, "content": content},
+                headers=self.backend_client._headers(auth_token),
+            )
+
+    async def _complete_phase(self, container_id: str, auth_token: str, phase_key: str, summary: str):
+        """Mark a phase as completed."""
+        try:
+            async with self.backend_client.create_client() as http:
+                await http.patch(
+                    f"/containers/{container_id}/phases/{phase_key}",
+                    json={"summary": summary},
+                    headers=self.backend_client._headers(auth_token),
+                )
+        except Exception as e:
+            logger.warning(f"[pipeline] Failed to complete phase: {e}")
+
+    async def _fix_file(
+        self,
+        container_id: str,
+        auth_token: str,
+        operation,
+        spec: AppSpec,
+        error: str,
+    ) -> Optional[GeneratedFile]:
+        """Attempt to fix a file using the fix_errors prompt."""
+        from src.pipeline.base import load_prompt, load_shared
+        from src.pipeline.generator import generate_file, _strip_fences
+        from litellm import acompletion
+
+        current_content = await self._read_file(container_id, auth_token, operation.path)
+        if not current_content:
+            return None
+
+        system_prompt = load_prompt("fix_errors")
+
+        response = await acompletion(
+            model=f"openrouter/{self.premium_model}",
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": (
+                    f"File: {operation.path}\n\n"
+                    f"Current content:\n```\n{current_content}\n```\n\n"
+                    f"Error:\n{error}\n\n"
+                    f"Output the corrected COMPLETE file content."
+                )},
+            ],
+            api_key=self.api_key,
+            max_tokens=16000,
+            temperature=0.0,
+            stream=False,
+        )
+
+        content = _strip_fences(response.choices[0].message.content or "")
+        return GeneratedFile(path=operation.path, content=content, scope=operation.scope)
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _summarize_history(self, history: list[dict]) -> str:
+        """Create a brief summary of conversation history for the classifier."""
+        if not history:
+            return ""
+        # Take last 3 messages
+        recent = history[-3:]
+        parts = []
+        for msg in recent:
+            role = msg.get("role", "")
+            content = msg.get("content", "")[:200]
+            parts.append(f"{role}: {content}")
+        return "\n".join(parts)
+
+
+def _cancelled(event: Optional[asyncio.Event]) -> bool:
+    return event is not None and event.is_set()
