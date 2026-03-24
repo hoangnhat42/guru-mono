@@ -244,6 +244,7 @@ class PipelineOrchestrator:
         # Generate and write files
         files_written: list[str] = []
         scopes: set[str] = set()
+        files_done = 0
 
         async for generated in generate_all(
             plan=plan,
@@ -260,8 +261,8 @@ class PipelineOrchestrator:
                 logger.error(f"[pipeline] Generation error for {generated.path}")
                 continue
 
-            # Write file
-            yield sse.status("writing", f"Writing {generated.path}")
+            files_done += 1
+            yield sse.status("writing", f"Writing {generated.path} ({files_done}/{plan.estimated_files})")
             await self._write_file(container_id, auth_token, generated.path, generated.content)
             files_written.append(generated.path)
             scopes.add(generated.scope)
@@ -276,7 +277,7 @@ class PipelineOrchestrator:
         if trace:
             trace.step_end("generate", result=len(files_written))
 
-        # Validate
+        # Validate + multi-attempt fix loop
         yield sse.status("fixing", "Checking build...")
         if trace:
             trace.step_start("validate")
@@ -285,29 +286,14 @@ class PipelineOrchestrator:
         validation = await validate_build(
             container_id, auth_token, self.backend_client, scopes,
         )
-
-        if not validation.success:
-            error_msg = format_errors_for_fix(validation.errors)
-            logger.warning(f"[pipeline] Build errors: {error_msg[:200]}")
-            yield sse.status("fixing", "Fixing build errors...")
-
-            # Auto-fix loop (simplified: single attempt via fresh generation)
-            for error in validation.errors:
-                if error.file_hint:
-                    for op in plan.operations:
-                        if op.path == error.file_hint:
-                            try:
-                                fixed = await self._fix_file(
-                                    container_id, auth_token, op, spec, error.error,
-                                )
-                                if fixed:
-                                    await self._write_file(container_id, auth_token, fixed.path, fixed.content)
-                                    yield sse.refresh_preview()
-                            except Exception as e:
-                                logger.error(f"[pipeline] Fix failed: {e}")
-
         if trace:
             trace.step_end("validate", result=validation)
+
+        async for event in self._run_fix_loop(
+            container_id, auth_token, plan, spec, scopes,
+            validation, sse, trace, cancel_event,
+        ):
+            yield event
 
         # Complete phase
         await self._complete_phase(container_id, auth_token, "design_frontend",
@@ -415,6 +401,7 @@ class PipelineOrchestrator:
             trace.step_start("generate")
         files_written: list[str] = []
         scopes: set[str] = set()
+        files_done = 0
 
         async for generated in generate_all(
             plan=plan,
@@ -430,7 +417,8 @@ class PipelineOrchestrator:
             if generated.content.startswith("// GENERATION ERROR"):
                 continue
 
-            yield sse.status("writing", f"Writing {generated.path}")
+            files_done += 1
+            yield sse.status("writing", f"Writing {generated.path} ({files_done}/{plan.estimated_files})")
             await self._write_file(container_id, auth_token, generated.path, generated.content)
             files_written.append(generated.path)
             scopes.add(generated.scope)
@@ -439,7 +427,7 @@ class PipelineOrchestrator:
         if trace:
             trace.step_end("generate", result=len(files_written))
 
-        # Step 4: Validate
+        # Step 4: Validate + multi-attempt fix loop
         if files_written:
             yield sse.status("fixing", "Checking build...")
             if trace:
@@ -448,23 +436,14 @@ class PipelineOrchestrator:
             validation = await validate_build(
                 container_id, auth_token, self.backend_client, scopes,
             )
-            if not validation.success:
-                yield sse.status("fixing", "Fixing build errors...")
-                for error in validation.errors:
-                    if error.file_hint:
-                        for op in plan.operations:
-                            if op.path == error.file_hint:
-                                try:
-                                    fixed = await self._fix_file(
-                                        container_id, auth_token, op, spec, error.error,
-                                    )
-                                    if fixed:
-                                        await self._write_file(container_id, auth_token, fixed.path, fixed.content)
-                                        yield sse.refresh_preview()
-                                except Exception as e:
-                                    logger.error(f"[pipeline] Fix failed: {e}")
             if trace:
                 trace.step_end("validate", result=validation)
+
+            async for event in self._run_fix_loop(
+                container_id, auth_token, plan, spec, scopes,
+                validation, sse, trace, cancel_event,
+            ):
+                yield event
 
         # Complete backend phase if applicable
         if include_backend:
@@ -585,6 +564,72 @@ class PipelineOrchestrator:
                 )
         except Exception as e:
             logger.warning(f"[pipeline] Failed to complete phase: {e}")
+
+    async def _run_fix_loop(
+        self,
+        container_id: str,
+        auth_token: str,
+        plan: FilePlan,
+        spec: AppSpec,
+        scopes: set,
+        initial_validation,
+        sse: SSEBridge,
+        trace: Optional[PipelineTrace],
+        cancel_event: Optional[asyncio.Event],
+    ) -> AsyncGenerator[str, None]:
+        """Retry fix → validate up to MAX_FIX_ATTEMPTS times.
+
+        On each attempt:
+          1. Fix every file with a known error hint.
+          2. Re-validate to check if errors are resolved.
+          3. Stop early if build passes.
+        """
+        validation = initial_validation
+
+        for attempt in range(1, MAX_FIX_ATTEMPTS + 1):
+            if validation.success:
+                break
+
+            error_msg = format_errors_for_fix(validation.errors)
+            logger.warning(
+                f"[pipeline] Build errors (attempt {attempt}/{MAX_FIX_ATTEMPTS}): {error_msg[:200]}"
+            )
+
+            suffix = f" (attempt {attempt}/{MAX_FIX_ATTEMPTS})" if attempt > 1 else ""
+            yield sse.status("fixing", f"Fixing build errors{suffix}...")
+
+            if trace:
+                trace.step_start(f"fix_{attempt}")
+
+            files_fixed = 0
+            for error in validation.errors:
+                if error.file_hint:
+                    for op in plan.operations:
+                        if op.path == error.file_hint:
+                            try:
+                                fixed = await self._fix_file(
+                                    container_id, auth_token, op, spec, error.error,
+                                )
+                                if fixed:
+                                    await self._write_file(
+                                        container_id, auth_token, fixed.path, fixed.content,
+                                    )
+                                    yield sse.refresh_preview()
+                                    files_fixed += 1
+                            except Exception as e:
+                                logger.error(
+                                    f"[pipeline] Fix attempt {attempt} failed for {op.path}: {e}"
+                                )
+
+            if trace:
+                trace.step_end(f"fix_{attempt}", result=f"{files_fixed} files fixed")
+
+            # Re-validate if more attempts remain
+            if attempt < MAX_FIX_ATTEMPTS:
+                await asyncio.sleep(2)
+                validation = await validate_build(
+                    container_id, auth_token, self.backend_client, scopes,
+                )
 
     async def _fix_file(
         self,

@@ -3,9 +3,13 @@
 Each file gets its own focused LLM call with a narrow prompt containing only
 the spec subset and conventions relevant to that file. This replaces the old
 monolithic agent loop approach.
+
+Independent files (no depends_on) are generated in parallel batches for speed.
+Dependent files are generated sequentially after their prerequisites.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -18,6 +22,9 @@ from src.pipeline.base import load_prompt, load_shared, load_keyword_context
 from src.pipeline.planner import FileOperation, FilePlan
 
 logger = logging.getLogger(__name__)
+
+# Max concurrent LLM calls during parallel generation
+PARALLEL_LIMIT = 4
 
 
 @dataclass
@@ -104,8 +111,8 @@ async def generate_all(
 ) -> AsyncGenerator[GeneratedFile, None]:
     """Generate all files in the plan, yielding each as it's ready.
 
-    Files are generated in dependency order. The caller is responsible for
-    writing each file via the tool dispatcher.
+    Independent files (no depends_on) are generated in parallel batches of
+    PARALLEL_LIMIT for speed. Dependent files run sequentially afterward.
 
     Args:
         plan: The file operation plan
@@ -114,35 +121,57 @@ async def generate_all(
         model_id: LLM model to use
         api_key: API key for LLM
     """
-    completed_paths: set[str] = set()
-
-    # Sort operations: no-dependency files first, then dependent files
     sorted_ops = _topological_sort(plan.operations)
 
+    # Yield deletes immediately — no LLM needed
     for op in sorted_ops:
         if op.action == "delete":
             yield GeneratedFile(path=op.path, content="", scope=op.scope)
-            completed_paths.add(op.path)
-            continue
 
+    gen_ops = [op for op in sorted_ops if op.action != "delete"]
+    indep_ops = [op for op in gen_ops if not op.depends_on]
+    dep_ops = [op for op in gen_ops if op.depends_on]
+
+    # --- Parallel generation of independent files ---
+    for i in range(0, len(indep_ops), PARALLEL_LIMIT):
+        batch = indep_ops[i : i + PARALLEL_LIMIT]
+
+        # Fetch existing content for "modify" ops in this batch (sequential — fast reads)
+        existing_map: dict[str, Optional[str]] = {}
+        for op in batch:
+            if op.action == "modify":
+                existing_map[op.path] = await read_file_fn(op.path)
+
+        # Generate batch in parallel
+        tasks = [
+            generate_file(op, spec, existing_map.get(op.path), model_id, api_key)
+            for op in batch
+        ]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+        for op, result in zip(batch, results):
+            if isinstance(result, Exception):
+                logger.error(f"[generator] Failed to generate {op.path}: {result}")
+                yield GeneratedFile(
+                    path=op.path,
+                    content=f"// GENERATION ERROR: {result}",
+                    scope=op.scope,
+                )
+            else:
+                logger.info(f"[generator] Generated {op.path} ({len(result.content)} chars)")
+                yield result
+
+    # --- Sequential generation of dependent files ---
+    for op in dep_ops:
         existing = None
         if op.action == "modify":
             existing = await read_file_fn(op.path)
-
         try:
-            generated = await generate_file(
-                operation=op,
-                spec=spec,
-                existing_content=existing,
-                model_id=model_id,
-                api_key=api_key,
-            )
-            yield generated
-            completed_paths.add(op.path)
+            generated = await generate_file(op, spec, existing, model_id, api_key)
             logger.info(f"[generator] Generated {op.path} ({len(generated.content)} chars)")
+            yield generated
         except Exception as e:
             logger.error(f"[generator] Failed to generate {op.path}: {e}")
-            # Yield error marker
             yield GeneratedFile(
                 path=op.path,
                 content=f"// GENERATION ERROR: {e}",
