@@ -169,9 +169,12 @@ def deterministic_plan(
     ))
 
     # Layout
+    layout_reason = "Main layout with sidebar navigation"
+    if not auth_enabled:
+        layout_reason += ". Auth is DISABLED — do NOT import AuthContext or useAuth"
     ops.append(FileOperation(
         action="create", path="src/components/layout/Layout.tsx",
-        reason="Main layout with sidebar navigation",
+        reason=layout_reason,
         scope="frontend",
     ))
 

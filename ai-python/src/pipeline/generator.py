@@ -119,6 +119,7 @@ async def generate_all(
         api_key: API key for LLM
     """
     sorted_ops = _topological_sort(plan.operations)
+    planned_paths = {op.path for op in plan.operations}
 
     # Yield deletes immediately — no LLM needed
     for op in sorted_ops:
@@ -155,6 +156,7 @@ async def generate_all(
                     scope=op.scope,
                 )
             else:
+                result.content = _strip_phantom_imports(result.content, planned_paths)
                 logger.info(f"[generator] Generated {op.path} ({len(result.content)} chars)")
                 yield result
 
@@ -165,6 +167,7 @@ async def generate_all(
             existing = await read_file_fn(op.path)
         try:
             generated = await generate_file(op, spec, existing, model_id, api_key)
+            generated.content = _strip_phantom_imports(generated.content, planned_paths)
             logger.info(f"[generator] Generated {op.path} ({len(generated.content)} chars)")
             yield generated
         except Exception as e:
@@ -245,6 +248,54 @@ def _strip_fences(text: str) -> str:
             lines = lines[:-1]  # Remove closing fence
         text = "\n".join(lines)
     return text
+
+
+def _strip_phantom_imports(content: str, planned_paths: set[str]) -> str:
+    """Remove import lines that reference @/ paths not in the plan or known libs.
+
+    The LLM often generates imports to files that don't exist (e.g.
+    @/contexts/AuthContext when auth is disabled). This strips those lines
+    to prevent build failures.
+    """
+    import re
+
+    # Known safe @/ imports (UI components, libs that exist in the template)
+    SAFE_PREFIXES = (
+        "@/components/ui/",
+        "@/lib/",
+        "@/hooks/",
+    )
+
+    # Build a set of @/ paths that ARE in the plan
+    plan_aliases = set()
+    for p in planned_paths:
+        if p.startswith("src/"):
+            # src/contexts/AuthContext.tsx → @/contexts/AuthContext
+            alias = "@/" + p[4:]  # strip "src/"
+            alias = re.sub(r"\.tsx?$", "", alias)  # strip extension
+            plan_aliases.add(alias)
+
+    lines = content.split("\n")
+    filtered = []
+    for line in lines:
+        # Match: import ... from "@/..."
+        m = re.match(r'^import\s+.*from\s+["\'](@/[^"\']+)["\'];?\s*$', line)
+        if m:
+            import_path = m.group(1)
+            # Allow safe prefixes (ui components, libs)
+            if any(import_path.startswith(sp) for sp in SAFE_PREFIXES):
+                filtered.append(line)
+                continue
+            # Allow if the imported path is in the plan
+            if import_path in plan_aliases:
+                filtered.append(line)
+                continue
+            # Strip this phantom import
+            logger.warning(f"[generator] Stripped phantom import: {line.strip()}")
+            continue
+        filtered.append(line)
+
+    return "\n".join(filtered)
 
 
 def _topological_sort(operations: list[FileOperation]) -> list[FileOperation]:
