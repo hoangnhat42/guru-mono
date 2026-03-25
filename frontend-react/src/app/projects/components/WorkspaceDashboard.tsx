@@ -615,7 +615,8 @@ export const WorkspaceDashboard = ({
                     }).catch(() => {});
                   }
                 },
-                chatMode
+                chatMode,
+                uiMode,
               );
               streamCancelRef.current = cancel;
 
