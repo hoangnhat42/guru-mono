@@ -50,9 +50,10 @@ type ProcessInfo struct {
 	LastAccessedAt  string `json:"lastAccessedAt"`
 	BeContainerName string `json:"beContainerName"`
 	BackendPort     int    `json:"backendPort"`
-	BackendStatus   string `json:"backendStatus"` // "running", "stopped", "starting"
+	BackendStatus   string `json:"backendStatus"` // "running", "stopped", "starting", "error"
 	BackendReady    bool   `json:"backendReady"`
-	BackendType     string `json:"backendType"` // always "golang"
+	BackendType     string `json:"backendType"`  // always "golang"
+	BackendError    string `json:"backendError"` // last docker logs snippet when BackendStatus == "error"
 }
 
 // ---------------------------------------------------------------------------
@@ -239,8 +240,8 @@ func copyTemplate(src, dst string) error {
 	return nil
 }
 
-// copyMissingFiles copies files from srcDir to dstDir that don't already exist
-// in dstDir (no-clobber). Only copies top-level files, not directories.
+// copyMissingFiles recursively copies files from srcDir to dstDir that don't
+// already exist in dstDir (no-clobber). Creates subdirectories as needed.
 func copyMissingFiles(srcDir, dstDir string) error {
 	entries, err := os.ReadDir(srcDir)
 	if err != nil {
@@ -248,18 +249,33 @@ func copyMissingFiles(srcDir, dstDir string) error {
 	}
 
 	for _, entry := range entries {
-		if entry.IsDir() || entry.Name() == ".git" {
+		if entry.Name() == ".git" {
 			continue
 		}
-		target := filepath.Join(dstDir, entry.Name())
-		if _, err := os.Stat(target); err == nil {
+
+		srcPath := filepath.Join(srcDir, entry.Name())
+		dstPath := filepath.Join(dstDir, entry.Name())
+
+		if entry.IsDir() {
+			// Ensure sub-directory exists and recurse
+			if err := os.MkdirAll(dstPath, 0755); err != nil {
+				log.Printf("[process] warning: failed to create dir %s: %v", dstPath, err)
+				continue
+			}
+			if err := copyMissingFiles(srcPath, dstPath); err != nil {
+				log.Printf("[process] warning: failed to copy missing files in %s: %v", entry.Name(), err)
+			}
+			continue
+		}
+
+		if _, err := os.Stat(dstPath); err == nil {
 			continue // File exists, skip (no-clobber)
 		}
-		data, err := os.ReadFile(filepath.Join(srcDir, entry.Name()))
+		data, err := os.ReadFile(srcPath)
 		if err != nil {
 			continue
 		}
-		if err := os.WriteFile(target, data, 0644); err != nil {
+		if err := os.WriteFile(dstPath, data, 0644); err != nil {
 			log.Printf("[process] warning: failed to copy missing file %s: %v", entry.Name(), err)
 			continue
 		}
@@ -688,6 +704,7 @@ func (pm *ProcessManager) recoverSingleProcess(id string) (*ProcessInfo, error) 
 			if beRunning {
 				info.BackendStatus = "running"
 				info.BackendReady = true
+					info.BackendError = ""
 			}
 		}
 	}
@@ -818,13 +835,16 @@ func (pm *ProcessManager) StartBackendProcess(id string) (int, error) {
 			pm.mu.Lock()
 			info.BackendStatus = "running"
 			info.BackendReady = true
+			info.BackendError = ""
 			pm.mu.Unlock()
 			log.Printf("[process] backend ready for %s on port %d", id, bePort)
 		} else {
+			logs, _ := DockerLogs(info.BeContainerName, 50)
 			pm.mu.Lock()
 			info.BackendStatus = "error"
+			info.BackendError = logs
 			pm.mu.Unlock()
-			log.Printf("[process] backend failed readiness check for %s", id)
+			log.Printf("[process] backend failed readiness check for %s. Last logs:\n%s", id, logs)
 		}
 	}()
 
@@ -942,13 +962,16 @@ func (pm *ProcessManager) EnsureBackendRunning(id string) (int, error) {
 		pm.mu.Lock()
 		info.BackendStatus = "running"
 		info.BackendReady = true
+		info.BackendError = ""
 		pm.mu.Unlock()
 		log.Printf("[process] backend recovered for %s on port %d", id, port)
 		return port, nil
 	}
 
+	logs, _ := DockerLogs(info.BeContainerName, 50)
 	pm.mu.Lock()
 	info.BackendStatus = "error"
+	info.BackendError = logs
 	pm.mu.Unlock()
 	return 0, fmt.Errorf("backend for %s failed readiness check after restart", id)
 }
@@ -977,6 +1000,7 @@ func (pm *ProcessManager) GetBackendProcessInfo(id string) map[string]interface{
 		"port":        info.BackendPort,
 		"ready":       info.BackendReady,
 		"backendType": info.BackendType,
+		"error":       info.BackendError,
 	}
 }
 
@@ -1116,6 +1140,7 @@ func (pm *ProcessManager) RecoverProcesses() {
 				if beRunning {
 					info.BackendStatus = "running"
 					info.BackendReady = true
+					info.BackendError = ""
 				}
 			}
 		}

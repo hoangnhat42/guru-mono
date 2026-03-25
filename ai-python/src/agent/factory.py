@@ -112,7 +112,6 @@ class GuruAgentManager:
                             if locked:
                                 active_phase += f'\nRemaining phases: {", ".join(locked)}'
                         elif locked:
-                            # All completed or first locked phase should be active
                             first_locked = next((p for p in phases if p.get("status") == "locked"), None)
                             if first_locked:
                                 active_phase = f'Active phase: {first_locked["phaseKey"]} — "{first_locked.get("phaseLabel", first_locked["phaseKey"])}"'
@@ -127,12 +126,32 @@ class GuruAgentManager:
         except Exception as e:
             logger.warning(f"[context] Failed to fetch phases: {e}")
 
+        # Fetch project spec (IR) from backend-go
+        spec_context = None
+        try:
+            async with self.backend_client.create_client() as http:
+                headers = self.backend_client._headers(auth_token)
+                resp = await http.get(f"/containers/{container_id}/spec", headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    spec = data.get("spec")
+                    if spec and isinstance(spec, dict) and spec.get("entities"):
+                        import json
+                        spec_context = (
+                            "## PROJECT SPEC (IR)\n"
+                            "This project has a structured spec. Follow it when generating code.\n"
+                            f"```json\n{json.dumps(spec, indent=2)}\n```"
+                        )
+        except Exception as e:
+            logger.warning(f"[context] Failed to fetch spec: {e}")
+
         # Build system prompt with dynamic context
         keyword_context = self.prompt_loader.get_keyword_context(message)
         system_prompt = self.prompt_loader.build_system_prompt(
             file_tree=file_tree,
             active_phase=active_phase,
             phase_list=phase_list,
+            spec_context=spec_context,
             extra_context=keyword_context,
         )
         file_count = file_tree.count('"name"')

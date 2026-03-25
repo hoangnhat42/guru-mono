@@ -112,12 +112,15 @@ When user sends image: analyze design, recreate with shadcn/ui + Tailwind
         backend_status: Optional[str] = None,
         active_phase: Optional[str] = None,
         phase_list: Optional[str] = None,
+        spec_context: Optional[str] = None,
         knowledge_context: Optional[str] = None,
         extra_context: Optional[str] = None,
     ) -> str:
         """Assemble the full system prompt with dynamic sections."""
         sections: list[str] = [self.core_prompt]
 
+        if spec_context:
+            sections.append(spec_context)
         if file_tree:
             sections.append(f"## CURRENT PROJECT FILES\n{file_tree}")
         if backend_status:
@@ -134,6 +137,37 @@ When user sends image: analyze design, recreate with shadcn/ui + Tailwind
         sections.append(self.TOOL_USAGE_SECTION)
 
         return "\n\n".join(sections)
+
+    # ------------------------------------------------------------------
+    # Step-based prompt loading (for pipeline)
+    # ------------------------------------------------------------------
+
+    def load_step_prompt(self, step_name: str) -> str:
+        """Load a pipeline step prompt from instructions/steps/{step_name}.md"""
+        path = self.instructions_dir / "steps" / f"{step_name}.md"
+        if path.exists():
+            return path.read_text(encoding="utf-8")
+        return ""
+
+    def load_shared_context(self, name: str) -> str:
+        """Load a shared context file from instructions/shared/{name}.md"""
+        path = self.instructions_dir / "shared" / f"{name}.md"
+        if path.exists():
+            return path.read_text(encoding="utf-8")
+        return ""
+
+    def build_step_prompt(self, step_name: str, shared: list[str] | None = None) -> str:
+        """Build a complete prompt for a pipeline step.
+
+        Combines the step-specific prompt with shared context files.
+        Example: build_step_prompt("classify", ["tech_stack"])
+        """
+        parts = [self.load_step_prompt(step_name)]
+        for name in (shared or []):
+            ctx = self.load_shared_context(name)
+            if ctx:
+                parts.append(ctx)
+        return "\n\n".join(p for p in parts if p)
 
     # ------------------------------------------------------------------
     # Keyword-based context loading
