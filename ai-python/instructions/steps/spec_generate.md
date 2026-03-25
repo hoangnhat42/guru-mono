@@ -89,6 +89,18 @@ conform exactly to this schema:
 | json | JSONB | json.RawMessage | Record<string, unknown> |
 | enum | VARCHAR(50) | string | union type |
 
+### Auth Detection
+Set `"auth": {"enabled": true}` when the user's requirements mention:
+- Login, logout, sign-in, sign-up, register, authentication, account
+- User roles, permissions, "only logged-in users", admin panel
+- Multi-user data separation (each user sees only their own data)
+- CRM, HR, e-commerce with customer accounts
+
+Set `"auth": {"enabled": false}` for:
+- Single-user tools (todo list, personal notes)
+- Internal dashboards with no user management
+- Demo/prototype apps
+
 ### Category Detection
 Infer category from requirements:
 - "inventory", "warehouse", "stock" → "inventory"

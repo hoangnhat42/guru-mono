@@ -82,6 +82,188 @@ const createMutation = useMutation({
 - Icons: import { Plus, Search, Trash2 } from "lucide-react"
 - ONLY import from pre-installed packages listed in tech_stack
 
+---
+
+## Auth Generation (when spec.auth.enabled = true)
+
+When the spec has `"auth": {"enabled": true}`, the pipeline generates these extra files.
+
+### src/contexts/AuthContext.tsx
+
+Provides `user`, `token`, `login()`, `logout()`, `register()` to the whole app.
+Token is persisted in `localStorage` as `"auth_token"`.
+
+```tsx
+import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import api from "@/lib/api";
+
+interface User { id: string; email: string; name: string; }
+interface AuthContextType {
+  user: User | null;
+  token: string | null;
+  isLoading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, name: string) => Promise<void>;
+  logout: () => void;
+}
+
+const AuthContext = createContext<AuthContextType | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem("auth_token"));
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (token) {
+      api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+      api.get("/api/auth/me")
+        .then(r => setUser(r.data))
+        .catch(() => { setToken(null); localStorage.removeItem("auth_token"); })
+        .finally(() => setIsLoading(false));
+    } else {
+      setIsLoading(false);
+    }
+  }, [token]);
+
+  const login = async (email: string, password: string) => {
+    const { data } = await api.post("/api/auth/login", { email, password });
+    localStorage.setItem("auth_token", data.token);
+    api.defaults.headers.common["Authorization"] = `Bearer ${data.token}`;
+    setToken(data.token);
+    setUser(data.user);
+  };
+
+  const register = async (email: string, password: string, name: string) => {
+    await api.post("/api/auth/register", { email, password, name });
+    await login(email, password);
+  };
+
+  const logout = () => {
+    localStorage.removeItem("auth_token");
+    delete api.defaults.headers.common["Authorization"];
+    setToken(null);
+    setUser(null);
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, token, isLoading, login, register, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  return ctx;
+}
+```
+
+### src/components/ProtectedRoute.tsx
+
+Redirects unauthenticated users to `/login`.
+
+```tsx
+import { Navigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+
+export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <div className="flex items-center justify-center h-screen"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /></div>;
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+```
+
+### src/pages/Login.tsx
+
+```tsx
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+
+export default function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoading(true);
+    try {
+      await login(email, password);
+      navigate("/");
+    } catch {
+      toast.error("Email hoặc mật khẩu không đúng");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="w-full max-w-sm space-y-6 p-8 border rounded-lg shadow-sm">
+        <h1 className="text-2xl font-bold text-center">Đăng nhập</h1>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Mật khẩu</Label>
+            <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+          </div>
+          <Button type="submit" className="w-full" disabled={isLoading}>
+            {isLoading ? "Đang đăng nhập..." : "Đăng nhập"}
+          </Button>
+        </form>
+        <p className="text-center text-sm text-muted-foreground">
+          Chưa có tài khoản? <Link to="/register" className="text-primary hover:underline">Đăng ký</Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+```
+
+### src/pages/Register.tsx
+
+Same structure as Login.tsx but calls `register(email, password, name)` and has a Name field.
+
+### App.tsx / router.tsx when auth is enabled
+
+- Wrap root with `<AuthProvider>` in `App.tsx`
+- Import `AuthProvider` from `@/contexts/AuthContext`
+- Add `/login` and `/register` routes (NOT wrapped in ProtectedRoute)
+- Wrap all other routes in `<ProtectedRoute>`
+
+```tsx
+// In router.tsx
+import ProtectedRoute from "@/components/ProtectedRoute";
+
+// Public routes
+{ path: "/login", element: <Login /> },
+{ path: "/register", element: <Register /> },
+
+// Protected routes — wrap each one
+{ path: "/", element: <ProtectedRoute><Dashboard /></ProtectedRoute> },
+{ path: "/items", element: <ProtectedRoute><ItemList /></ProtectedRoute> },
+```
+
+**Rules:**
+- NEVER show auth forms to already-logged-in users (redirect to `/`)
+- ALWAYS include an aria-label or placeholder on auth inputs
+- Use `sonner` for login error toasts (already installed)
+
+---
+
 ## Output
 Output ONLY the complete file content. No markdown fences. No explanation.
 Every import must resolve. Every component referenced must exist.

@@ -64,6 +64,8 @@ func RegisterContainerRoutes(rg *gin.RouterGroup) {
 		// Project spec (IR)
 		g.GET("/:containerId/spec", handleGetSpec)
 		g.PUT("/:containerId/spec", handleUpsertSpec)
+		g.GET("/:containerId/spec/history", handleGetSpecHistory)
+		g.POST("/:containerId/spec/rollback/:version", handleRollbackSpec)
 	}
 }
 
@@ -1039,6 +1041,65 @@ func handleUpsertSpec(c *gin.Context) {
 	spec, err := repositories.UpsertSpec(ctx, db.Pool, project.ID, body.Spec)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "SPEC_SAVE_FAILED", "message": err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"spec": json.RawMessage(spec.Spec), "version": spec.Version, "updatedAt": spec.UpdatedAt})
+}
+
+// ---------------------------------------------------------------------------
+// GET /:containerId/spec/history — list spec version history
+// ---------------------------------------------------------------------------
+
+func handleGetSpecHistory(c *gin.Context) {
+	containerID := c.Param("containerId")
+	userID := c.GetString("userId")
+	ctx := c.Request.Context()
+
+	project, err := repositories.GetProject(ctx, db.Pool, containerID, userID)
+	if err != nil || project == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "PROJECT_NOT_FOUND", "message": "project not found"}})
+		return
+	}
+
+	history, err := repositories.GetSpecHistory(ctx, db.Pool, project.ID, 20)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "HISTORY_FETCH_FAILED", "message": err.Error()}})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"history": history})
+}
+
+// ---------------------------------------------------------------------------
+// POST /:containerId/spec/rollback/:version — restore a previous spec version
+// ---------------------------------------------------------------------------
+
+func handleRollbackSpec(c *gin.Context) {
+	containerID := c.Param("containerId")
+	userID := c.GetString("userId")
+	versionStr := c.Param("version")
+	ctx := c.Request.Context()
+
+	var version int
+	if _, err := fmt.Sscanf(versionStr, "%d", &version); err != nil || version < 1 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_VERSION", "message": "version must be a positive integer"}})
+		return
+	}
+
+	project, err := repositories.GetProject(ctx, db.Pool, containerID, userID)
+	if err != nil || project == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "PROJECT_NOT_FOUND", "message": "project not found"}})
+		return
+	}
+
+	spec, err := repositories.RollbackSpec(ctx, db.Pool, project.ID, version)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "ROLLBACK_FAILED", "message": err.Error()}})
+		return
+	}
+	if spec == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "VERSION_NOT_FOUND", "message": "no history entry found for that version"}})
 		return
 	}
 

@@ -18,7 +18,7 @@ from typing import AsyncGenerator, Optional
 from litellm import acompletion
 
 from src.models.spec import AppSpec
-from src.pipeline.base import load_prompt, load_shared, load_keyword_context
+from src.pipeline.base import load_prompt, load_shared, load_keyword_context, build_messages
 from src.pipeline.planner import FileOperation, FilePlan
 
 logger = logging.getLogger(__name__)
@@ -84,10 +84,7 @@ async def generate_file(
 
     response = await acompletion(
         model=model_id,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content},
-        ],
+        messages=build_messages(system_prompt, user_content, model_id),
         api_key=api_key,
         max_tokens=16000,
         temperature=0.1,

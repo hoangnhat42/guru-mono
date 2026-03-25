@@ -12,7 +12,7 @@ from typing import Optional
 
 from litellm import acompletion
 
-from src.pipeline.base import load_prompt, extract_json
+from src.pipeline.base import load_prompt, extract_json, build_messages
 
 logger = logging.getLogger(__name__)
 
@@ -74,10 +74,7 @@ async def classify(
     try:
         response = await acompletion(
             model=model_id,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ],
+            messages=build_messages(system_prompt, user_content, model_id),
             api_key=api_key,
             max_tokens=500,
             temperature=0.0,

@@ -13,7 +13,7 @@ from typing import Optional
 from litellm import acompletion
 
 from src.models.spec import AppSpec, parse_spec, empty_spec
-from src.pipeline.base import load_prompt, load_shared, extract_json
+from src.pipeline.base import load_prompt, load_shared, extract_json, build_messages
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +43,7 @@ async def generate_spec(
         try:
             response = await acompletion(
                 model=model_id,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_content},
-                ],
+                messages=build_messages(system_prompt, user_content, model_id),
                 api_key=api_key,
                 max_tokens=8000,
                 temperature=0.1,
@@ -104,10 +101,7 @@ async def update_spec(
         try:
             response = await acompletion(
                 model=model_id,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_content},
-                ],
+                messages=build_messages(system_prompt, user_content, model_id),
                 api_key=api_key,
                 max_tokens=8000,
                 temperature=0.1,

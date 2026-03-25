@@ -13,7 +13,7 @@ from typing import Optional
 from litellm import acompletion
 
 from src.models.spec import AppSpec
-from src.pipeline.base import load_prompt, extract_json
+from src.pipeline.base import load_prompt, extract_json, build_messages
 
 logger = logging.getLogger(__name__)
 
@@ -57,10 +57,7 @@ async def plan_from_spec(
     try:
         response = await acompletion(
             model=model_id,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ],
+            messages=build_messages(system_prompt, user_content, model_id),
             api_key=api_key,
             max_tokens=4000,
             temperature=0.0,
@@ -108,6 +105,8 @@ def deterministic_plan(
     def file_exists(path: str) -> bool:
         return path.lower() in tree_lower
 
+    auth_enabled = spec.auth.enabled if spec.auth else False
+
     # --- Frontend ---
 
     # Types file
@@ -117,19 +116,49 @@ def deterministic_plan(
         scope="frontend",
     ))
 
+    # Auth files (when spec.auth.enabled)
+    auth_page_paths: list[str] = []
+    if auth_enabled:
+        ops.append(FileOperation(
+            action="create", path="src/contexts/AuthContext.tsx",
+            reason="Auth context: user state, login/logout/register, token in localStorage",
+            scope="frontend",
+        ))
+        ops.append(FileOperation(
+            action="create", path="src/components/ProtectedRoute.tsx",
+            reason="Redirects unauthenticated users to /login",
+            scope="frontend", depends_on=["src/contexts/AuthContext.tsx"],
+        ))
+        login_path = "src/pages/Login.tsx"
+        register_path = "src/pages/Register.tsx"
+        ops.append(FileOperation(
+            action="create", path=login_path,
+            reason="Login page with email/password form",
+            scope="frontend", depends_on=["src/contexts/AuthContext.tsx"],
+        ))
+        ops.append(FileOperation(
+            action="create", path=register_path,
+            reason="Register page with name/email/password form",
+            scope="frontend", depends_on=["src/contexts/AuthContext.tsx"],
+        ))
+        auth_page_paths = [login_path, register_path]
+
     # Router — depends on all page files (exact paths, not globs)
     page_paths = [f"src/pages/{screen.name}.tsx" for screen in spec.screens]
     ops.append(FileOperation(
         action="create", path="src/router.tsx",
         reason="Route definitions for all pages",
-        scope="frontend", depends_on=page_paths,
+        scope="frontend", depends_on=page_paths + auth_page_paths,
     ))
 
-    # App.tsx
+    # App.tsx — wraps with AuthProvider when auth is enabled
+    app_deps = ["src/router.tsx"]
+    if auth_enabled:
+        app_deps.append("src/contexts/AuthContext.tsx")
     ops.append(FileOperation(
         action="create", path="src/App.tsx",
-        reason="App entry with RouterProvider",
-        scope="frontend", depends_on=["src/router.tsx"],
+        reason="App entry with RouterProvider" + (" and AuthProvider" if auth_enabled else ""),
+        scope="frontend", depends_on=app_deps,
     ))
 
     # Layout
@@ -156,8 +185,32 @@ def deterministic_plan(
         # NOTE: backend/db/db.go is platform-provided (READ-ONLY) — NEVER regenerate it.
         # The template already contains MustConnect() and RunMigrations() implementations.
 
-        # Migrations
-        for i, entity in enumerate(spec.entities, 1):
+        # Auth backend files (when auth.enabled)
+        auth_handler_path: list[str] = []
+        if auth_enabled:
+            ops.append(FileOperation(
+                action="create",
+                path="backend/db/migrations/001_create_users.sql",
+                reason="Users table for authentication",
+                scope="backend",
+            ))
+            ops.append(FileOperation(
+                action="create",
+                path="backend/middleware/auth.go",
+                reason="JWT RequireAuth middleware",
+                scope="backend",
+            ))
+            auth_h = "backend/handlers/auth_handler.go"
+            ops.append(FileOperation(
+                action="create", path=auth_h,
+                reason="Register, Login, Me endpoints",
+                scope="backend", depends_on=["backend/middleware/auth.go"],
+            ))
+            auth_handler_path = [auth_h]
+
+        # Migrations (entity tables start at 002 when auth is enabled)
+        start_idx = 2 if auth_enabled else 1
+        for i, entity in enumerate(spec.entities, start_idx):
             path = f"backend/db/migrations/{i:03d}_create_{entity.table}.sql"
             ops.append(FileOperation(
                 action="create", path=path,
@@ -189,8 +242,9 @@ def deterministic_plan(
         # Main entry — depends on all handler files (exact paths, not globs)
         ops.append(FileOperation(
             action="create", path="backend/main.go",
-            reason="Server entry point, registers all routes",
-            scope="backend", depends_on=handler_paths,
+            reason="Server entry point, registers all routes"
+                   + (" including auth" if auth_enabled else ""),
+            scope="backend", depends_on=handler_paths + auth_handler_path,
         ))
     else:
         build_order = ["frontend"]

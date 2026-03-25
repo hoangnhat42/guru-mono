@@ -23,6 +23,7 @@ from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
 from src.pipeline.spec_diff import diff_specs, SpecDiff
 from src.pipeline.generator import generate_all, GeneratedFile
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
+from src.pipeline.base import load_prompt, build_messages
 from src.pipeline.templates import match_template, get_template
 from src.pipeline.trace import PipelineTrace
 from src.tools.base import BackendGoClient
@@ -574,18 +575,16 @@ class PipelineOrchestrator:
             yield sse.status("writing", f"Writing {path}")
 
             try:
+                _model_id = f"openrouter/{self.default_model}"
                 response = await acompletion(
-                    model=f"openrouter/{self.default_model}",
-                    messages=[
-                        {"role": "system", "content": test_prompt},
-                        {"role": "user", "content": (
-                            f"Generate Go httptest tests for entity: {entity.name}\n"
-                            f"Table: {entity.table}\n"
-                            f"Endpoints:\n{json.dumps([ep.model_dump() for ep in endpoints], indent=2)}\n"
-                            f"Fields:\n{json.dumps([f.model_dump() for f in entity.fields], indent=2)}\n\n"
-                            f"Output the COMPLETE backend/handlers/{entity.name.lower()}_handler_test.go file."
-                        )},
-                    ],
+                    model=_model_id,
+                    messages=build_messages(test_prompt, (
+                        f"Generate Go httptest tests for entity: {entity.name}\n"
+                        f"Table: {entity.table}\n"
+                        f"Endpoints:\n{json.dumps([ep.model_dump() for ep in endpoints], indent=2)}\n"
+                        f"Fields:\n{json.dumps([f.model_dump() for f in entity.fields], indent=2)}\n\n"
+                        f"Output the COMPLETE backend/handlers/{entity.name.lower()}_handler_test.go file."
+                    ), _model_id),
                     api_key=self.api_key,
                     max_tokens=4000,
                     temperature=0.0,
@@ -608,18 +607,16 @@ class PipelineOrchestrator:
             yield sse.status("writing", f"Writing {path}")
 
             try:
+                _model_id = f"openrouter/{self.default_model}"
                 response = await acompletion(
-                    model=f"openrouter/{self.default_model}",
-                    messages=[
-                        {"role": "system", "content": test_prompt},
-                        {"role": "user", "content": (
-                            f"Generate vitest + React Testing Library tests for page: {screen.name}\n"
-                            f"Route: {screen.route}\n"
-                            f"Type: {screen.type}\n"
-                            f"Entity: {screen.entity or 'none'}\n\n"
-                            f"Output the COMPLETE src/__tests__/{screen.name}.test.tsx file."
-                        )},
-                    ],
+                    model=_model_id,
+                    messages=build_messages(test_prompt, (
+                        f"Generate vitest + React Testing Library tests for page: {screen.name}\n"
+                        f"Route: {screen.route}\n"
+                        f"Type: {screen.type}\n"
+                        f"Entity: {screen.entity or 'none'}\n\n"
+                        f"Output the COMPLETE src/__tests__/{screen.name}.test.tsx file."
+                    ), _model_id),
                     api_key=self.api_key,
                     max_tokens=2000,
                     temperature=0.0,
@@ -800,17 +797,15 @@ class PipelineOrchestrator:
 
         system_prompt = load_prompt("fix_errors")
 
+        _model_id = f"openrouter/{self.premium_model}"
         response = await acompletion(
-            model=f"openrouter/{self.premium_model}",
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": (
-                    f"File: {operation.path}\n\n"
-                    f"Current content:\n```\n{current_content}\n```\n\n"
-                    f"Error:\n{error}\n\n"
-                    f"Output the corrected COMPLETE file content."
-                )},
-            ],
+            model=_model_id,
+            messages=build_messages(system_prompt, (
+                f"File: {operation.path}\n\n"
+                f"Current content:\n```\n{current_content}\n```\n\n"
+                f"Error:\n{error}\n\n"
+                f"Output the corrected COMPLETE file content."
+            ), _model_id),
             api_key=self.api_key,
             max_tokens=16000,
             temperature=0.0,
