@@ -308,6 +308,7 @@ class PipelineOrchestrator:
             read_file_fn=lambda p: self._read_file(container_id, auth_token, p),
             model_id=f"openrouter/{self.default_model}",
             api_key=self.api_key,
+            include_backend=False,
         ):
             if _cancelled(cancel_event):
                 yield sse.status("cancelled", "Cancelled")
@@ -527,6 +528,7 @@ class PipelineOrchestrator:
             read_file_fn=lambda p: self._read_file(container_id, auth_token, p),
             model_id=f"openrouter/{self.default_model}",
             api_key=self.api_key,
+            include_backend=include_backend,
         ):
             if _cancelled(cancel_event):
                 yield sse.status("cancelled", "Cancelled")

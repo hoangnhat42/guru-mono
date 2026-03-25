@@ -6,6 +6,8 @@ import AISystemArchitecture from "../../create/components/AISystemArchitecture";
 interface LivePreviewProps {
   containerId: string;
   isDesktopView?: boolean;
+  /** When true, preview is covered by a generation overlay. Refreshes are suppressed. */
+  isGenerating?: boolean;
 }
 
 /**
@@ -20,6 +22,7 @@ const buildPreviewUrl = (containerId: string): string => {
 export const LivePreview = ({
   containerId,
   isDesktopView = true,
+  isGenerating = false,
 }: LivePreviewProps) => {
   const [container, setContainer] = useState<Container | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -28,6 +31,55 @@ export const LivePreview = ({
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const readyPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Generation gating: keep overlay visible during gen + clean-build check
+  const [isWaitingForCleanBuild, setIsWaitingForCleanBuild] = useState(false);
+  const prevIsGenerating = useRef(isGenerating);
+
+  // When isGenerating transitions true→false, poll /ready then do single reload
+  useEffect(() => {
+    if (prevIsGenerating.current && !isGenerating) {
+      setIsWaitingForCleanBuild(true);
+      let cancelled = false;
+
+      const pollCleanBuild = async () => {
+        // Wait for Vite to finish processing last file writes
+        await new Promise((r) => setTimeout(r, 2000));
+        const maxAttempts = 20;
+        for (let i = 0; i < maxAttempts && !cancelled; i++) {
+          try {
+            const res = await fetch(
+              `${API_BASE_URL}/containers/${containerId}/ready`,
+              { headers: getAuthHeaders() }
+            );
+            const data = await res.json();
+            if (data.ready) {
+              if (!cancelled && iframeRef.current) {
+                setIframeLoaded(false);
+                iframeRef.current.src = buildPreviewUrl(containerId);
+              }
+              if (!cancelled) setIsWaitingForCleanBuild(false);
+              return;
+            }
+          } catch {
+            /* keep trying */
+          }
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+        // Timeout — clear overlay, reload anyway
+        if (!cancelled) {
+          setIsWaitingForCleanBuild(false);
+          if (iframeRef.current) {
+            iframeRef.current.src = buildPreviewUrl(containerId);
+          }
+        }
+      };
+
+      pollCleanBuild();
+      return () => { cancelled = true; };
+    }
+    prevIsGenerating.current = isGenerating;
+  }, [isGenerating, containerId]);
 
   // Fetch container metadata
   useEffect(() => {
@@ -142,13 +194,19 @@ export const LivePreview = ({
   }, []);
 
   useEffect(() => {
-    const handler = () => refreshPreview();
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      // During generation, suppress all refreshes — overlay covers the iframe
+      // Only respond to "generation-complete" which triggers the clean-build poll
+      if (isGenerating && detail?.type !== "generation-complete") return;
+      if (!isGenerating) refreshPreview();
+    };
     window.addEventListener("guru-file-op", handler);
     return () => {
       window.removeEventListener("guru-file-op", handler);
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     };
-  }, [refreshPreview]);
+  }, [refreshPreview, isGenerating]);
 
   // ─── Render states ───
 
@@ -200,8 +258,15 @@ export const LivePreview = ({
 
   const previewUrl = buildPreviewUrl(containerId);
 
-  // Server booting — show AI architecture animation
+  // Show overlay during: server boot, generation, or clean-build check
   const showLoadingOverlay = !isServerReady || !iframeLoaded;
+  const showGeneratingOverlay = isGenerating || isWaitingForCleanBuild;
+  const showOverlay = showLoadingOverlay || showGeneratingOverlay;
+  const overlayText = isWaitingForCleanBuild
+    ? "Finalizing build..."
+    : isGenerating
+    ? "Generating your app..."
+    : "Starting preview...";
 
   const iframeElement = (
     <iframe
@@ -236,15 +301,18 @@ export const LivePreview = ({
         </div>
       </div>
 
-      {/* Loading overlay with AI architecture animation */}
-      {showLoadingOverlay && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950/95 to-slate-900 transition-opacity duration-700">
+      {/* Loading / generating overlay */}
+      {showOverlay && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950/95 to-slate-900 transition-opacity duration-700">
           <AISystemArchitecture compact />
+          <div className="mt-4 text-sm text-blue-300/80 animate-pulse">
+            {overlayText}
+          </div>
         </div>
       )}
 
       {/* Iframe — always mounted once server is ready so it loads in background */}
-      <div className={`w-full h-[calc(100%-52px)] transition-opacity duration-500 ${showLoadingOverlay ? "opacity-0" : "opacity-100"}`}>
+      <div className={`w-full h-[calc(100%-52px)] transition-opacity duration-500 ${showOverlay ? "opacity-0" : "opacity-100"}`}>
         {iframeElement}
       </div>
     </div>
@@ -264,13 +332,16 @@ export const LivePreview = ({
         <div className="w-full h-full bg-transparent rounded-[1.8rem] overflow-hidden relative z-10">
           <div className="absolute top-0 left-1/2 transform -translate-x-1/2 w-28 h-5 bg-white dark:bg-gray-800 rounded-b-2xl z-10" />
 
-          {showLoadingOverlay && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950/95 to-slate-900 rounded-[1.8rem]">
+          {showOverlay && (
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950/95 to-slate-900 rounded-[1.8rem]">
               <AISystemArchitecture compact />
+              <div className="mt-4 text-xs text-blue-300/80 animate-pulse">
+                {overlayText}
+              </div>
             </div>
           )}
 
-          <div className={`w-full h-full transition-opacity duration-500 ${showLoadingOverlay ? "opacity-0" : "opacity-100"}`}>
+          <div className={`w-full h-full transition-opacity duration-500 ${showOverlay ? "opacity-0" : "opacity-100"}`}>
             <iframe
               ref={iframeRef}
               src={isServerReady ? previewUrl : "about:blank"}

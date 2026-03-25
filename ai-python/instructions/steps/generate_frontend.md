@@ -10,14 +10,13 @@ to generate, output the COMPLETE file content.
 - NEVER declare hooks at module scope
 - Computed values from state (filter, map, reduce) MUST be inside the component
 
-### Imports — CRITICAL
-- ONLY import files that are in the generation plan or already exist in the project
-- NEVER import layout components (Sidebar, Header, Footer, Layout) unless they are listed in the file plan
-- NEVER import from @/components/ unless that component is being generated in the same batch
-- NEVER use <ErrorBoundary> inside page components — it is handled at the router level
-- NEVER import ErrorBoundary in page files
+### Imports
+- Import from pre-installed packages freely: react, react-router-dom, lucide-react, @tanstack/react-query, sonner
+- Import shadcn/ui components from @/components/ui/ (these are always available)
+- Import types from @/types (always available)
+- NEVER import layout components (Sidebar, Header, Footer, Layout) in page files — Layout is handled by the router
+- NEVER import ErrorBoundary — error handling is at the router level
 - For App.tsx: use a simple layout with direct <Routes> — NO wrapper layout components
-- Standard library imports are fine: react, react-router-dom, lucide-react, @tanstack/react-query
 
 ### Exports
 - Pages in src/pages/ MUST use `export default function ComponentName()`
@@ -97,63 +96,6 @@ const createMutation = useMutation({
 - shadcn/ui: import { Button } from "@/components/ui/button"
 - Icons: import { Plus, Search, Trash2 } from "lucide-react"
 - ONLY import from pre-installed packages listed in tech_stack
-
-### Error Boundaries
-
-Wrap every data-fetching page in an ErrorBoundary so a single crash doesn't blank the whole app.
-
-Create `src/components/ErrorBoundary.tsx` once and reuse it:
-
-```tsx
-import { Component, ErrorInfo, ReactNode } from "react";
-import { Button } from "@/components/ui/button";
-
-interface Props { children: ReactNode; fallback?: ReactNode; }
-interface State { hasError: boolean; }
-
-export class ErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false };
-  static getDerivedStateFromError(): State { return { hasError: true }; }
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("[ErrorBoundary]", error, info);
-  }
-  render() {
-    if (this.state.hasError) {
-      return this.props.fallback ?? (
-        <div className="flex flex-col items-center justify-center h-64 gap-3 text-muted-foreground">
-          <p className="text-sm">Đã xảy ra lỗi. Vui lòng thử lại.</p>
-          <Button variant="outline" size="sm" onClick={() => this.setState({ hasError: false })}>
-            Thử lại
-          </Button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-```
-
-Wrap every page that calls an API:
-
-```tsx
-import { ErrorBoundary } from "@/components/ErrorBoundary";
-
-export default function TaskListPage() {
-  return (
-    <ErrorBoundary>
-      <TaskListContent />
-    </ErrorBoundary>
-  );
-}
-function TaskListContent() {
-  // useQuery, table, etc.
-}
-```
-
-**Rules:**
-- ALWAYS generate `src/components/ErrorBoundary.tsx` when generating any page file
-- ALWAYS wrap the page's return in `<ErrorBoundary>` with the data-fetching part in a separate inner component
-- Class component is required (React error boundaries cannot be function components)
 
 ---
 

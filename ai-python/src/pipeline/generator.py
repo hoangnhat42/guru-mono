@@ -147,6 +147,7 @@ async def generate_file(
     existing_content: Optional[str],
     model_id: str,
     api_key: str,
+    include_backend: bool = False,
 ) -> GeneratedFile:
     """Generate code for a single file.
 
@@ -186,15 +187,20 @@ async def generate_file(
         f"\nRelevant spec:\n{spec_json}",
     ]
 
-    # Tell LLM whether backend exists — affects data strategy
+    # Tell LLM the data strategy based on whether backend is being generated
     if is_frontend and operation.path.startswith("src/pages/"):
-        user_parts.append(
-            "\nIMPORTANT: Backend is NOT available yet. "
-            "Use localStorage for data persistence with full CRUD. "
-            "Seed 3-5 realistic sample items on first load if localStorage is empty. "
-            "Do NOT import from @/lib/api. Do NOT use @tanstack/react-query. "
-            "Use useState + localStorage directly."
-        )
+        if not include_backend:
+            user_parts.append(
+                "\nBackend is NOT available yet. "
+                "Use localStorage for data persistence with full CRUD. "
+                "Seed 3-5 realistic sample items on first load if localStorage is empty. "
+                "Use useState + localStorage directly."
+            )
+        else:
+            user_parts.append(
+                "\nBackend IS available. "
+                "Use @tanstack/react-query with api client from @/lib/api for all CRUD operations."
+            )
 
     if operation.action == "modify" and existing_content:
         user_parts.append(f"\nCurrent file content:\n```\n{existing_content}\n```")
@@ -231,6 +237,7 @@ async def generate_all(
     read_file_fn,
     model_id: str,
     api_key: str,
+    include_backend: bool = False,
 ) -> AsyncGenerator[GeneratedFile, None]:
     """Generate all files in the plan, yielding each as it's ready.
 
@@ -268,7 +275,7 @@ async def generate_all(
 
         # Generate batch in parallel
         tasks = [
-            generate_file(op, spec, existing_map.get(op.path), model_id, api_key)
+            generate_file(op, spec, existing_map.get(op.path), model_id, api_key, include_backend)
             for op in batch
         ]
         results = await asyncio.gather(*tasks, return_exceptions=True)
@@ -294,7 +301,7 @@ async def generate_all(
         if op.action == "modify":
             existing = await read_file_fn(op.path)
         try:
-            generated = await generate_file(op, spec, existing, model_id, api_key)
+            generated = await generate_file(op, spec, existing, model_id, api_key, include_backend)
             generated.content = _strip_phantom_imports(generated.content, planned_paths)
             generated.content = _strip_inline_error_boundary(generated.content, op.path)
             generated.content = _ensure_default_export(generated.content, op.path)

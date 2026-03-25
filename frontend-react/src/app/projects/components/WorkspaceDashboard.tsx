@@ -526,11 +526,8 @@ export const WorkspaceDashboard = ({
                       }]);
                       setConsoleOpen(true);
                     } else if (data.type === "refresh_preview") {
-                      window.dispatchEvent(
-                        new CustomEvent("guru-file-op", {
-                          detail: { type: "refresh", containerId },
-                        })
-                      );
+                      // Suppressed during generation — overlay covers preview.
+                      // LivePreview handles the final reload on generation complete.
                     } else if (data.type === "spec_saved") {
                       // Spec was persisted — refresh the spec panel
                       setSpecRefreshKey((k) => k + 1);
@@ -870,11 +867,7 @@ export const WorkspaceDashboard = ({
               setChangedFiles(prev => [...prev, { path: fw.path, size: fw.size ?? 0 }]);
             }
           } else if (data.type === "refresh_preview") {
-            window.dispatchEvent(
-              new CustomEvent("guru-file-op", {
-                detail: { type: "refresh", containerId },
-              })
-            );
+            // Suppressed during generation — overlay covers preview
           } else if (data.type === "spec_saved") {
             // Spec was persisted — refresh the spec panel
             setSpecRefreshKey((k) => k + 1);
@@ -1492,7 +1485,7 @@ export const WorkspaceDashboard = ({
               <div className="flex-1 min-h-0">
                 <div className="h-full p-6 relative z-10">
                   <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20 relative">
-                    <LivePreview containerId={containerId} isDesktopView={true} />
+                    <LivePreview containerId={containerId} isDesktopView={true} isGenerating={isLoading} />
                     {/* Open Workspace button overlay when ready */}
                     {generationStatus === "ready" && (
                       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-in fade-in slide-in-from-bottom-4 duration-500">
