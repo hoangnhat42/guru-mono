@@ -116,12 +116,8 @@ def deterministic_plan(
         scope="frontend",
     ))
 
-    # Shared components (always generated)
-    ops.append(FileOperation(
-        action="create", path="src/components/ErrorBoundary.tsx",
-        reason="Class-based ErrorBoundary to catch render crashes in data-fetching pages",
-        scope="frontend",
-    ))
+    # ErrorBoundary is provided by the React template — no need to generate.
+    # It's imported by the deterministic router.tsx via errorElement.
 
     # Auth files (when spec.auth.enabled)
     auth_page_paths: list[str] = []

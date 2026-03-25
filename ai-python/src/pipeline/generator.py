@@ -53,10 +53,13 @@ def _deterministic_router(spec: AppSpec) -> str:
         imports.append('import Register from "./pages/Register";')
 
     lines = imports + [""]
+    imports.append('import ErrorBoundary from "./components/ErrorBoundary";')
+
     lines.append("const router = createBrowserRouter([")
     lines.append("  {")
     lines.append('    path: "/",')
     lines.append("    element: <Layout />,")
+    lines.append("    errorElement: <ErrorBoundary />,")
     lines.append("    children: [")
 
     for screen in spec.screens:
@@ -265,6 +268,7 @@ async def generate_all(
                 )
             else:
                 result.content = _strip_phantom_imports(result.content, planned_paths)
+                result.content = _strip_inline_error_boundary(result.content, op.path)
                 result.content = _ensure_default_export(result.content, op.path)
                 logger.info(f"[generator] Generated {op.path} ({len(result.content)} chars)")
                 yield result
@@ -277,6 +281,7 @@ async def generate_all(
         try:
             generated = await generate_file(op, spec, existing, model_id, api_key)
             generated.content = _strip_phantom_imports(generated.content, planned_paths)
+            generated.content = _strip_inline_error_boundary(generated.content, op.path)
             generated.content = _ensure_default_export(generated.content, op.path)
             logger.info(f"[generator] Generated {op.path} ({len(generated.content)} chars)")
             yield generated
@@ -373,6 +378,7 @@ def _ensure_default_export(content: str, path: str) -> str:
     needs_default = (
         path.startswith("src/pages/")
         or "layout" in path.lower()
+        or "ErrorBoundary" in path
     )
     if not needs_default:
         return content
@@ -397,6 +403,27 @@ def _ensure_default_export(content: str, path: str) -> str:
             name = m.group(1)
             content = content.replace(f'export const {name}', f'const {name}', 1)
             content = content.rstrip() + f'\n\nexport default {name};\n'
+
+    return content
+
+
+def _strip_inline_error_boundary(content: str, path: str) -> str:
+    """Remove inline <ErrorBoundary> usage from page components.
+
+    ErrorBoundary is handled at the router level via errorElement.
+    LLM often wraps page content in <ErrorBoundary> without importing it,
+    causing runtime ReferenceError.
+    """
+    import re
+
+    if not path.startswith("src/pages/"):
+        return content
+
+    # Remove <ErrorBoundary> and </ErrorBoundary> wrapper tags
+    content = re.sub(r'\s*<ErrorBoundary>\s*\n?', '', content)
+    content = re.sub(r'\s*</ErrorBoundary>\s*\n?', '', content)
+    # Remove ErrorBoundary import if present
+    content = re.sub(r'^import.*ErrorBoundary.*;\s*\n?', '', content, flags=re.MULTILINE)
 
     return content
 

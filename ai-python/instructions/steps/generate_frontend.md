@@ -14,6 +14,8 @@ to generate, output the COMPLETE file content.
 - ONLY import files that are in the generation plan or already exist in the project
 - NEVER import layout components (Sidebar, Header, Footer, Layout) unless they are listed in the file plan
 - NEVER import from @/components/ unless that component is being generated in the same batch
+- NEVER use <ErrorBoundary> inside page components — it is handled at the router level
+- NEVER import ErrorBoundary in page files
 - For App.tsx: use a simple layout with direct <Routes> — NO wrapper layout components
 - Standard library imports are fine: react, react-router-dom, lucide-react, @tanstack/react-query
 
