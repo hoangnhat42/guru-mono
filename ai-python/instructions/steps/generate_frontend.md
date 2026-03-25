@@ -23,11 +23,18 @@ to generate, output the COMPLETE file content.
 - Pages in src/pages/ MUST use `export default function ComponentName()`
 - Components in src/components/ can use named exports
 
-### No Mock Data
-- NEVER generate hardcoded sample data arrays
-- Use useState with EMPTY initial state: `useState<Entity[]>([])`
-- Design beautiful empty states: icon + heading + "Chưa có dữ liệu" + CTA button
-- Only use static enum arrays for dropdowns (STATUS_OPTIONS, PRIORITY_LEVELS)
+### Data Strategy (Frontend-Only vs Backend)
+- When backend is NOT yet available (frontend-only generation):
+  - Use localStorage for CRUD persistence: save/load data from localStorage
+  - Start with 3-5 sample items so the UI is NOT empty on first load
+  - Wrap localStorage access in a simple hook or helper
+  - Example: `const [todos, setTodos] = useState<Todo[]>(() => JSON.parse(localStorage.getItem('todos') || '[]'));`
+  - On save: `localStorage.setItem('todos', JSON.stringify(updated));`
+  - Generate 3-5 realistic sample items and seed them on first load if localStorage is empty
+- When backend IS available (has API endpoints):
+  - Use @tanstack/react-query with api client for all CRUD
+  - Design beautiful empty states: icon + heading + "Chưa có dữ liệu" + CTA button
+- Static enum arrays for dropdowns (STATUS_OPTIONS, PRIORITY_LEVELS) are always OK
 
 ### Routing
 - Use createBrowserRouter with basename: import.meta.env.BASE_URL

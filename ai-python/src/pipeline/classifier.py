@@ -119,10 +119,12 @@ def _heuristic_classify(message: str, has_spec: bool) -> Classification:
     """Fallback classification using keyword matching."""
     msg_lower = message.lower()
 
-    # Bug fix indicators
-    bug_words = ["lỗi", "error", "crash", "broken", "fix", "không hoạt động",
-                 "doesn't work", "not working", "blank", "empty", "fails"]
-    if any(w in msg_lower for w in bug_words):
+    # Bug fix indicators — only clear error/crash signals, NOT "blank"/"empty" (those are edit requests)
+    bug_words = ["lỗi", "error", "crash", "broken", "không hoạt động",
+                 "doesn't work", "not working", "fails", "bug", "exception"]
+    # Only classify as fix_bug if NO edit-like words are present
+    edit_words = ["thêm", "tạo", "add", "create", "change", "update", "modify", "sửa", "đổi", "ui"]
+    if any(w in msg_lower for w in bug_words) and not any(w in msg_lower for w in edit_words):
         return Classification(intent="fix_bug", description=message[:100], complexity="moderate")
 
     # Question indicators

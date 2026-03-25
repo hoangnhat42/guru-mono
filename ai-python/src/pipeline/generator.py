@@ -186,6 +186,16 @@ async def generate_file(
         f"\nRelevant spec:\n{spec_json}",
     ]
 
+    # Tell LLM whether backend exists — affects data strategy
+    if is_frontend and operation.path.startswith("src/pages/"):
+        user_parts.append(
+            "\nIMPORTANT: Backend is NOT available yet. "
+            "Use localStorage for data persistence with full CRUD. "
+            "Seed 3-5 realistic sample items on first load if localStorage is empty. "
+            "Do NOT import from @/lib/api. Do NOT use @tanstack/react-query. "
+            "Use useState + localStorage directly."
+        )
+
     if operation.action == "modify" and existing_content:
         user_parts.append(f"\nCurrent file content:\n```\n{existing_content}\n```")
         user_parts.append("\nApply the changes described above. Output the COMPLETE updated file.")
