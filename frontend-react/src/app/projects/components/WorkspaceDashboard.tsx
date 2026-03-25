@@ -233,6 +233,8 @@ export const WorkspaceDashboard = ({
   const [diffPanelOpen, setDiffPanelOpen] = useState(false);
   // Workspace mode state
   const [workspaceMode, setWorkspaceMode] = useState<"generation" | "workspace">("generation");
+  // Chat mode: "default" (full pipeline) or "ui" (UI-focused, bypasses pipeline)
+  const [chatMode, setChatMode] = useState<"default" | "ui">("ui");
   // Approval state
   const [pendingApproval, setPendingApproval] = useState<{
     state: string;
@@ -604,7 +606,8 @@ export const WorkspaceDashboard = ({
                       }
                     }).catch(() => {});
                   }
-                }
+                },
+                chatMode
               );
               streamCancelRef.current = cancel;
 
@@ -986,7 +989,8 @@ export const WorkspaceDashboard = ({
             }
           }).catch(() => {});
         }
-      }
+      },
+      chatMode
     );
 
     streamCancelRef.current = cancel;
@@ -1608,9 +1612,33 @@ export const WorkspaceDashboard = ({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2.5 h-11 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
-                    <Terminal className="w-3.5 h-3.5 text-gray-500 dark:text-white/60" />
-                    <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
+                  <div className="flex items-center justify-between h-11 px-4 border-b border-neutral-200 dark:border-gray-800/30 relative z-10">
+                    <div className="flex items-center gap-2.5">
+                      <Terminal className="w-3.5 h-3.5 text-gray-500 dark:text-white/60" />
+                      <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
+                    </div>
+                    <div className="flex items-center bg-neutral-100 dark:bg-gray-800/60 rounded-md p-0.5">
+                      <button
+                        onClick={() => setChatMode("ui")}
+                        className={`px-2 py-0.5 text-[10px] font-medium rounded transition-all ${
+                          chatMode === "ui"
+                            ? "bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                            : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+                        }`}
+                      >
+                        UI
+                      </button>
+                      <button
+                        onClick={() => setChatMode("default")}
+                        className={`px-2 py-0.5 text-[10px] font-medium rounded transition-all ${
+                          chatMode === "default"
+                            ? "bg-white dark:bg-gray-700 text-blue-600 dark:text-blue-400 shadow-sm"
+                            : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+                        }`}
+                      >
+                        Full
+                      </button>
+                    </div>
                   </div>
 
                   {/* Generation Progress Bar */}

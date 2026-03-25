@@ -160,6 +160,150 @@ func buildFileTree(basePath, currentPath string) ([]*FileItem, error) {
 	return items, nil
 }
 
+// FileContentItem represents a file or directory with optional content for the AI context.
+type FileContentItem struct {
+	Name     string             `json:"name"`
+	Path     string             `json:"path"`
+	Type     string             `json:"type"` // "file" or "directory"
+	Content  string             `json:"content,omitempty"`
+	Children []*FileContentItem `json:"children,omitempty"`
+}
+
+// contentIgnoredDirs lists directory names to skip in the content tree.
+// Includes everything in IgnoredDirs plus additional dirs irrelevant to AI context.
+var contentIgnoredDirs = []string{
+	"node_modules", ".next", ".git", "dist", "build", ".cache", ".turbo",
+	"coverage", "tmp", "vendor", ".air",
+	"assets", "public",
+}
+
+// contentIgnoredPaths lists relative directory paths to skip (for nested dirs like components/ui).
+var contentIgnoredPaths = []string{
+	"src/components/ui",
+	"components/ui",
+}
+
+// contentIgnoredFiles lists filenames to skip in the content tree.
+var contentIgnoredFiles = map[string]bool{
+	"bun.lock": true, "bun.lockb": true, "package-lock.json": true,
+	"yarn.lock": true, "pnpm-lock.yaml": true, "go.sum": true,
+	"next-env.d.ts": true, "vite-env.d.ts": true,
+	"postcss.config.mjs": true, "postcss.config.js": true,
+	"components.json": true, ".gitignore": true, ".env": true,
+	".air.toml": true,
+}
+
+// contentIgnoredExts lists file extensions to skip (binary/media files).
+var contentIgnoredExts = map[string]bool{
+	".ico": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true,
+	".svg": true, ".webp": true, ".woff": true, ".woff2": true, ".ttf": true,
+	".eot": true, ".mp3": true, ".mp4": true, ".zip": true, ".tar": true,
+	".gz": true, ".pdf": true, ".lock": true, ".lockb": true,
+}
+
+// maxContentFileSize is the max file size to include content for (15KB).
+const maxContentFileSize = 15 * 1024
+
+func isContentIgnoredDir(name string) bool {
+	for _, d := range contentIgnoredDirs {
+		if name == d {
+			return true
+		}
+	}
+	return false
+}
+
+// GetFileContentTree recursively builds a tree with file contents included.
+// This provides full codebase context for the AI, similar to December's approach.
+func GetFileContentTree(containerID string) ([]*FileContentItem, error) {
+	basePath := ResolveProjectPath(containerID)
+
+	info, err := os.Stat(basePath)
+	if err != nil {
+		return nil, fmt.Errorf("project path does not exist: %s: %w", basePath, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("project path is not a directory: %s", basePath)
+	}
+
+	return buildFileContentTree(basePath, basePath)
+}
+
+func buildFileContentTree(basePath, currentPath string) ([]*FileContentItem, error) {
+	entries, err := os.ReadDir(currentPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read directory %s: %w", currentPath, err)
+	}
+
+	var items []*FileContentItem
+	for _, entry := range entries {
+		name := entry.Name()
+
+		if entry.IsDir() && isContentIgnoredDir(name) {
+			continue
+		}
+
+		fullPath := filepath.Join(currentPath, name)
+		relPath, _ := filepath.Rel(basePath, fullPath)
+
+		// Skip ignored nested paths (e.g. src/components/ui)
+		if entry.IsDir() {
+			skip := false
+			for _, p := range contentIgnoredPaths {
+				if relPath == p {
+					skip = true
+					break
+				}
+			}
+			if skip {
+				continue
+			}
+		}
+
+		if !entry.IsDir() {
+			// Skip ignored files
+			if contentIgnoredFiles[name] {
+				continue
+			}
+			ext := strings.ToLower(filepath.Ext(name))
+			if contentIgnoredExts[ext] {
+				continue
+			}
+		}
+
+		item := &FileContentItem{
+			Name: name,
+			Path: relPath,
+		}
+
+		if entry.IsDir() {
+			item.Type = "directory"
+			children, err := buildFileContentTree(basePath, fullPath)
+			if err != nil {
+				log.Printf("[file] warning: failed to read subtree %s: %v", fullPath, err)
+				continue
+			}
+			item.Children = children
+		} else {
+			item.Type = "file"
+			// Read content if file is small enough
+			info, err := entry.Info()
+			if err == nil && info.Size() <= maxContentFileSize {
+				data, err := os.ReadFile(fullPath)
+				if err == nil {
+					content := string(data)
+					content = strings.TrimPrefix(content, "\xEF\xBB\xBF")
+					item.Content = content
+				}
+			}
+		}
+
+		items = append(items, item)
+	}
+
+	return items, nil
+}
+
 // ReadFile reads the contents of a file in the project directory.
 // It strips a UTF-8 BOM if present and refuses to read files exceeding MaxFileReadSize.
 func ReadFile(containerID, filePath string) (string, error) {

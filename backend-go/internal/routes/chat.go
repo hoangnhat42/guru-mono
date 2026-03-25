@@ -58,6 +58,7 @@ type sendMessageRequest struct {
 	Attachments []Attachment `json:"attachments"`
 	Stream      bool         `json:"stream"`
 	Pipeline    string       `json:"pipeline"` // "legacy" (old agent loop) or "structured" (new pipeline), default: "structured"
+	Mode        string       `json:"mode"`     // "default" or "ui" (UI-focused generation with full codebase context)
 }
 
 // aiPythonChatRequest is the request body sent to AI-Python's /api/chat/stream.
@@ -66,6 +67,7 @@ type aiPythonChatRequest struct {
 	Message     string       `json:"message"`
 	Attachments []Attachment `json:"attachments"`
 	Pipeline    string       `json:"pipeline"`
+	Mode        string       `json:"mode"`
 }
 
 // ---------------------------------------------------------------------------
@@ -168,11 +170,16 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 	c.Writer.Header().Set("X-Accel-Buffering", "no")
 
 	// Build AI-Python request body.
+	mode := req.Mode
+	if mode == "" {
+		mode = "default"
+	}
 	proxyBody := aiPythonChatRequest{
 		ContainerID: containerID,
 		Message:     req.Message,
 		Attachments: req.Attachments,
 		Pipeline:    "single",
+		Mode:        mode,
 	}
 
 	bodyBytes, err := json.Marshal(proxyBody)
@@ -275,11 +282,16 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 // handleSyncMessage proxies to AI-Python and collects the SSE stream to build
 // a single JSON response.
 func handleSyncMessage(c *gin.Context, containerID string, req sendMessageRequest, sessionID string) {
+	syncMode := req.Mode
+	if syncMode == "" {
+		syncMode = "default"
+	}
 	proxyBody := aiPythonChatRequest{
 		ContainerID: containerID,
 		Message:     req.Message,
 		Attachments: req.Attachments,
 		Pipeline:    "single",
+		Mode:        syncMode,
 	}
 
 	bodyBytes, err := json.Marshal(proxyBody)

@@ -35,6 +35,7 @@ class ChatRequest(BaseModel):
     attachments: list[dict] = []
     session_id: Optional[str] = None
     pipeline: str = "single"
+    mode: str = "default"  # "default" or "ui"
 
 
 async def _load_history(pool, container_id: str) -> list[dict]:
@@ -95,16 +96,23 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
         sse = SSEBridge()
 
         try:
+            is_ui_mode = chat_req.mode == "ui"
             yield sse.status("thinking", "Analyzing your request...")
 
             # 1. Build system prompt with project context
-            system_prompt, file_count = await agent_mgr.build_context(
-                container_id, auth_token, chat_req.message
-            )
+            if is_ui_mode:
+                system_prompt, file_count = await agent_mgr.build_ui_context(
+                    container_id, auth_token
+                )
+            else:
+                system_prompt, file_count = await agent_mgr.build_context(
+                    container_id, auth_token, chat_req.message
+                )
 
             # 2. Select model tier
             model_tier = agent_mgr.model_router.select(
                 message=chat_req.message, file_count=file_count,
+                ui_mode=is_ui_mode,
             )
             model_id = f"openrouter/{model_tier.model_id}"
             logger.info(f"[chat] Model: {model_id} for {container_id}")
@@ -141,6 +149,7 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                         message=chat_req.message,
                         file_count=file_count,
                         retry_count=retry_count,
+                        ui_mode=is_ui_mode,
                     )
                     model_id = f"openrouter/{model_tier.model_id}"
 
@@ -152,7 +161,7 @@ async def chat_stream(chat_req: ChatRequest, request: Request):
                         tools=tools if tools else None,
                         api_key=agent_mgr.api_key,
                         stream=True,
-                        max_tokens=16000,
+                        max_tokens=32000 if is_ui_mode else 16000,
                         temperature=0.1,
                     )
                 except Exception as e:

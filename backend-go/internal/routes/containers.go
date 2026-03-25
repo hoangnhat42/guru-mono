@@ -40,6 +40,7 @@ func RegisterContainerRoutes(rg *gin.RouterGroup) {
 		g.GET("/:containerId/ready", handleReadyCheck)
 		g.GET("/:containerId/files", handleListFiles)
 		g.GET("/:containerId/file-tree", handleFileTree)
+		g.GET("/:containerId/file-content-tree", handleFileContentTree)
 		g.GET("/:containerId/file", handleReadFile)
 		g.PUT("/:containerId/files", handleWriteFile)
 		g.PUT("/:containerId/files/rename", handleRenameFile)
@@ -473,6 +474,25 @@ func handleFileTree(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success":  true,
 		"fileTree": tree,
+	})
+}
+
+// ---------------------------------------------------------------------------
+// GET /:containerId/file-content-tree
+// ---------------------------------------------------------------------------
+
+func handleFileContentTree(c *gin.Context) {
+	containerID := c.Param("containerId")
+
+	tree, err := services.GetFileContentTree(containerID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success":         true,
+		"fileContentTree": tree,
 	})
 }
 

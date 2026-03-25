@@ -79,6 +79,45 @@ class GuruAgentManager:
         self.api_key = os.getenv("OPENROUTER_API_KEY", "")
         self.dispatcher = GuruToolDispatcher(backend_client, knowledge_store)
 
+    async def build_ui_context(self, container_id: str, auth_token: str) -> tuple[str, int]:
+        """Build system prompt for UI mode — includes full file contents like December."""
+        import json
+
+        # Fetch full file content tree from backend-go
+        file_content_tree = "[]"
+        try:
+            async with self.backend_client.create_client() as http:
+                headers = self.backend_client._headers(auth_token)
+                resp = await http.get(
+                    f"/containers/{container_id}/file-content-tree",
+                    headers=headers,
+                    timeout=30.0,
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    tree = data.get("fileContentTree", [])
+                    if tree:
+                        file_content_tree = json.dumps(tree, ensure_ascii=False)
+        except Exception as e:
+            logger.warning(f"[ui-context] Failed to fetch file content tree: {e}")
+
+        # Load UI-focused prompt
+        ui_prompt_path = self.prompt_loader.instructions_dir / "ui_generation.txt"
+        if ui_prompt_path.exists():
+            base_prompt = ui_prompt_path.read_text(encoding="utf-8")
+        else:
+            logger.warning("[ui-context] ui_generation.txt not found, falling back to core prompt")
+            base_prompt = self.prompt_loader.core_prompt
+
+        # Append full codebase context
+        system_prompt = f"{base_prompt}\n\n{file_content_tree}"
+
+        # Append tool usage section
+        system_prompt += "\n\n" + self.prompt_loader.TOOL_USAGE_SECTION
+
+        file_count = file_content_tree.count('"name"')
+        return system_prompt, file_count
+
     async def build_context(self, container_id: str, auth_token: str, message: str) -> tuple[str, int]:
         """Build system prompt + return file count for model routing."""
         # Fetch file tree from backend-go

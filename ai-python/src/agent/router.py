@@ -36,7 +36,14 @@ class ModelRouter:
         message: str,
         file_count: int = 0,
         retry_count: int = 0,
+        ui_mode: bool = False,
     ) -> ModelTier:
+        # UI mode uses default (Gemini) — good quality, cost-effective
+        # Only escalate to premium on retries
+        if ui_mode:
+            if retry_count >= 2:
+                return self.premium
+            return self.default
         if retry_count >= 2:
             return self.premium
         has_files = file_count > 3
