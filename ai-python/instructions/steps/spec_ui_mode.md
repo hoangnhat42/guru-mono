@@ -61,6 +61,9 @@ conform exactly to this schema:
 - Enum fields MUST have "enum_values" list
 - Field "default" values MUST be strings
 - NO backend-specific fields (e.g., password hashes, tokens, session data)
+- VALID field types ONLY: uuid, string, text, integer, decimal, boolean, datetime, date, json, enum
+- For money/price/amount fields use "decimal" (NOT "float" or "number")
+- For counts use "integer" (NOT "int" or "number")
 
 ### Screens (focus on UX)
 - Route "/" is the main page
