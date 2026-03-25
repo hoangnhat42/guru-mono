@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from src.pipeline.orchestrator import PipelineOrchestrator
+from src.pipeline.ui_pipeline import UIPipeline
 from src.pipeline.templates import list_templates, get_template
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ class PipelineChatRequest(BaseModel):
     message: str
     attachments: list[dict] = []
     session_id: Optional[str] = None
+    ui_mode: bool = False
 
 
 def _get_auth_token(request: Request) -> str:
@@ -109,17 +111,31 @@ async def chat_pipeline(chat_req: PipelineChatRequest, request: Request):
                 agent_mgr.backend_client, container_id, auth_token,
             )
 
+            # Check if spec was created in UI Mode (for confirmation turns)
+            if not chat_req.ui_mode and current_spec:
+                if isinstance(current_spec, dict) and current_spec.get("_ui_mode"):
+                    chat_req.ui_mode = True
+
             # Save user message
             await _save_message(pool, container_id, "user", chat_req.message)
 
-            # Create orchestrator
-            orchestrator = PipelineOrchestrator(
-                backend_client=agent_mgr.backend_client,
-                api_key=agent_mgr.api_key,
-                fast_model=agent_mgr.model_router.fast.model_id,
-                default_model=agent_mgr.model_router.default.model_id,
-                premium_model=agent_mgr.model_router.premium.model_id,
-            )
+            # Create orchestrator — UI Mode or standard
+            if chat_req.ui_mode:
+                orchestrator = UIPipeline(
+                    backend_client=agent_mgr.backend_client,
+                    api_key=agent_mgr.api_key,
+                    fast_model=agent_mgr.model_router.fast.model_id,
+                    default_model=agent_mgr.model_router.default.model_id,
+                    premium_model=agent_mgr.model_router.premium.model_id,
+                )
+            else:
+                orchestrator = PipelineOrchestrator(
+                    backend_client=agent_mgr.backend_client,
+                    api_key=agent_mgr.api_key,
+                    fast_model=agent_mgr.model_router.fast.model_id,
+                    default_model=agent_mgr.model_router.default.model_id,
+                    premium_model=agent_mgr.model_router.premium.model_id,
+                )
 
             # Collect assistant content for persistence
             assistant_content = ""
