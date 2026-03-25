@@ -18,5 +18,8 @@ export default defineConfig({
     strictPort: true,
     host: "0.0.0.0",
     allowedHosts: true,
+    hmr: {
+      overlay: false, // Disable error overlay — GURU frontend handles error display
+    },
   },
 });
