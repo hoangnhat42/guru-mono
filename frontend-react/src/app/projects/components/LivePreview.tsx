@@ -272,15 +272,23 @@ export const LivePreview = ({
     ? "Generating your app..."
     : "Starting preview...";
 
+  // During generation: detach iframe from preview URL to kill Vite HMR connection.
+  // This prevents error overlays from flashing while files are being written.
+  const iframeSrc = (isGenerating || isWaitingForCleanBuild)
+    ? "about:blank"
+    : isServerReady
+    ? previewUrl
+    : "about:blank";
+
   const iframeElement = (
     <iframe
       ref={iframeRef}
-      src={isServerReady ? previewUrl : "about:blank"}
+      src={iframeSrc}
       className="w-full h-full border-0 relative z-10"
       title={`Preview of ${container.name || container.id}`}
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
       onLoad={() => {
-        if (isServerReady) setIframeLoaded(true);
+        if (isServerReady && !isGenerating && !isWaitingForCleanBuild) setIframeLoaded(true);
       }}
     />
   );
@@ -348,12 +356,12 @@ export const LivePreview = ({
           <div className={`w-full h-full transition-opacity duration-500 ${showOverlay ? "opacity-0" : "opacity-100"}`}>
             <iframe
               ref={iframeRef}
-              src={isServerReady ? previewUrl : "about:blank"}
+              src={iframeSrc}
               className="w-full h-full border-0 rounded-[1.8rem]"
               title={`Mobile Preview of ${container.name || container.id}`}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
               onLoad={() => {
-                if (isServerReady) setIframeLoaded(true);
+                if (isServerReady && !isGenerating && !isWaitingForCleanBuild) setIframeLoaded(true);
               }}
             />
           </div>

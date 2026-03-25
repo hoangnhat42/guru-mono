@@ -23,7 +23,7 @@ from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
 from src.pipeline.spec_diff import diff_specs, SpecDiff
 from src.pipeline.generator import generate_all, GeneratedFile, collect_missing_packages
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
-from src.pipeline.base import load_prompt, build_messages
+from src.pipeline.base import load_prompt, load_shared, build_messages
 from src.pipeline.templates import match_template, get_template
 from src.pipeline.trace import PipelineTrace
 from src.tools.base import BackendGoClient
@@ -144,7 +144,7 @@ class PipelineOrchestrator:
             if classification.intent in ("edit", "fix_bug"):
                 async for event in self._handle_edit(
                     container_id, auth_token, message, current_spec,
-                    classification, sse, cancel_event, trace,
+                    classification, history, sse, cancel_event, trace,
                 ):
                     yield event
                 trace.finish()
@@ -381,11 +381,20 @@ class PipelineOrchestrator:
         message: str,
         current_spec: Optional[AppSpec],
         classification: Classification,
+        history: list[dict],
         sse: SSEBridge,
         cancel_event: Optional[asyncio.Event],
         trace: Optional[PipelineTrace] = None,
     ) -> AsyncGenerator[str, None]:
-        """Handle edit request: update spec → plan → generate affected files → validate."""
+        """Handle edit/fix_bug: read current files + full conversation → LLM → write changes.
+
+        Simple approach: send the full conversation history and current source
+        code to the LLM. Let it decide what files to modify and generate the
+        complete updated content. No spec update, no plan, no diff filtering.
+        """
+        from litellm import acompletion
+        from src.pipeline.generator import collect_missing_packages, extract_npm_imports
+
         include_backend = classification.scope.get("backend", False)
 
         # Phase enforcement: backend generation requires design_frontend completed
@@ -399,196 +408,165 @@ class PipelineOrchestrator:
                 yield sse.done_marker()
                 return
 
-        # ---------------------------------------------------------------
-        # Fast path for fix_bug: validate → fix loop → done
-        # No need to regenerate from spec — just fix the build errors.
-        # ---------------------------------------------------------------
-        if classification.intent == "fix_bug" and current_spec:
-            yield sse.status("fixing", "Checking build errors...")
-            if trace:
-                trace.step_start("fix_bug")
+        yield sse.status("thinking", "Reading current code...")
+        if trace:
+            trace.step_start("edit")
 
-            spec = current_spec
-            scopes = {"frontend"}
-            if include_backend:
-                scopes.add("backend")
+        # Step 1: Read all current source files
+        file_tree = await self._get_file_tree(container_id, auth_token)
+        current_files: dict[str, str] = {}
+        for line in file_tree.strip().split("\n"):
+            path = line.strip()
+            if not path:
+                continue
+            # Only read src/ files (pages, components, types, etc.)
+            if path.startswith("src/") and path.endswith((".tsx", ".ts")):
+                content = await self._read_file(container_id, auth_token, path)
+                if content:
+                    current_files[path] = content
 
-            # Get the file plan so fix loop can match error hints to operations
-            file_tree = await self._get_file_tree(container_id, auth_token)
-            plan = await plan_from_spec(
-                spec=spec,
-                file_tree=file_tree,
-                include_backend=include_backend,
-                model_id=f"openrouter/{self.fast_model}",
+        # Step 2: Build LLM prompt with full conversation + current code
+        system_parts = [
+            load_prompt("generate_frontend"),
+            load_shared("tech_stack"),
+            load_shared("design_system"),
+        ]
+        system_prompt = "\n\n".join(p for p in system_parts if p)
+        system_prompt += (
+            "\n\n## EDIT MODE\n"
+            "You are editing an existing app. The user's conversation history and current "
+            "source code are provided below. Based on the FULL conversation, determine which "
+            "files need to be modified and output the complete updated file contents.\n\n"
+            "Output format — for EACH file you want to modify or create, output:\n"
+            "===FILE: path/to/file.tsx===\n"
+            "<complete file content>\n"
+            "===END===\n\n"
+            "Rules:\n"
+            "- Output ONLY files that need changes. Don't output unchanged files.\n"
+            "- Each file must be COMPLETE — no partial updates, no placeholders.\n"
+            "- Read the conversation carefully to understand what the user wants.\n"
+            "- If the user says something is missing or broken, FIX IT.\n"
+            "- IMPORTANT: Always respond in the same language as the user's message.\n"
+        )
+
+        # Build current code context
+        code_context = "## Current source files:\n\n"
+        for path, content in current_files.items():
+            code_context += f"### {path}\n```tsx\n{content}\n```\n\n"
+
+        # Build conversation messages — include full history
+        messages = [{"role": "system", "content": system_prompt}]
+        # Add recent history (last 20 messages for good context)
+        for msg in history[-20:]:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role in ("user", "assistant"):
+                messages.append({"role": role, "content": content})
+
+        # Final user message with code context + current request
+        user_message = f"{code_context}\n\n## User request:\n{message}"
+        messages.append({"role": "user", "content": user_message})
+
+        # Step 3: Call LLM
+        yield sse.status("writing", "Generating changes...")
+        try:
+            response = await acompletion(
+                model=f"openrouter/{self.default_model}",
+                messages=messages,
                 api_key=self.api_key,
+                max_tokens=16000,
+                temperature=0.1,
+                stream=False,
             )
-
-            await asyncio.sleep(2)
-            validation = await validate_build(
-                container_id, auth_token, self.backend_client, scopes,
-            )
-
-            if validation.success:
-                yield sse.assistant("Build is passing — no errors found.")
-            else:
-                async for event in self._run_fix_loop(
-                    container_id, auth_token, plan, spec, scopes,
-                    validation, sse, trace, cancel_event,
-                ):
-                    yield event
-
-                # Re-validate after fix loop
-                await asyncio.sleep(2)
-                final = await validate_build(
-                    container_id, auth_token, self.backend_client, scopes,
-                )
-                if final.success:
-                    yield sse.assistant("Build errors fixed!")
-                else:
-                    error_summary = format_errors_for_fix(final.errors)
-                    yield sse.assistant(
-                        f"Some build errors remain after auto-fix:\n\n```\n{error_summary[:500]}\n```\n\n"
-                        "I'll try a different approach — please describe the issue."
-                    )
-
-            if trace:
-                trace.step_end("fix_bug")
+            raw_output = response.choices[0].message.content or ""
+        except Exception as e:
+            logger.error(f"[pipeline] Edit LLM call failed: {e}")
+            yield sse.assistant(f"Sorry, I encountered an error: {e}")
             yield sse.done(None)
             yield sse.done_marker()
             return
 
-        # ---------------------------------------------------------------
-        # Normal edit path: update spec → plan → generate → validate
-        # ---------------------------------------------------------------
-
-        # Step 1: Update spec if we have one
-        old_spec = current_spec  # Keep reference for diff
-        if current_spec:
-            yield sse.status("thinking", "Updating spec...")
-            if trace:
-                trace.step_start("spec")
-            updated_spec, errors = await update_spec(
-                message=message,
-                current_spec=current_spec,
-                classification_desc=classification.description,
-                model_id=f"openrouter/{self.default_model}",
-                api_key=self.api_key,
-            )
-            if updated_spec and not errors:
-                spec = updated_spec
-                saved = await self._save_spec(container_id, auth_token, spec)
-                if saved:
-                    spec_json = spec.model_dump(by_alias=True, mode="json")
-                    yield sse.spec_saved(spec_json, spec.version)
-                if trace:
-                    trace.step_end("spec", result=spec)
-            else:
-                spec = current_spec
-                if trace:
-                    trace.step_end("spec", status="failed", error="; ".join(errors))
-                logger.warning(f"[pipeline] Spec update failed, using current: {errors}")
-        else:
-            old_spec = None
-            spec = empty_spec("Project")
-            if trace:
-                trace.step_skip("spec", "no existing spec")
-
-        # Compute spec diff to identify affected entities/screens
-        spec_change = diff_specs(old_spec, spec)
-        if not spec_change.is_empty:
-            logger.info(f"[pipeline] Spec diff: {spec_change.summary()}")
-
-        # Step 2: Plan
-        yield sse.status("thinking", "Planning changes...")
-        if trace:
-            trace.step_start("plan")
-        file_tree = await self._get_file_tree(container_id, auth_token)
-        plan = await plan_from_spec(
-            spec=spec,
-            file_tree=file_tree,
-            include_backend=include_backend,
-            model_id=f"openrouter/{self.fast_model}",
-            api_key=self.api_key,
+        # Step 4: Parse output — extract files from ===FILE: ...=== blocks
+        import re
+        file_blocks = re.findall(
+            r'===FILE:\s*(.+?)\s*===\s*\n(.*?)===END===',
+            raw_output,
+            re.DOTALL,
         )
 
-        # Filter plan based on spec diff — only regenerate affected files
-        if not spec_change.is_empty and old_spec is not None:
-            plan = _filter_plan_by_diff(plan, spec_change)
-            logger.info(f"[pipeline] Filtered plan: {plan.estimated_files} files (was {len(plan.operations)})")
+        if not file_blocks:
+            # Try alternate format: ```tsx with filename comment
+            # Or just treat the whole output as a response
+            logger.warning(f"[pipeline] No ===FILE=== blocks found in edit output ({len(raw_output)} chars)")
+            yield sse.assistant(raw_output[:2000] if raw_output else "I couldn't determine what changes to make. Please describe what you need more specifically.")
+            if trace:
+                trace.step_end("edit", status="no_files")
+            yield sse.done(None)
+            yield sse.done_marker()
+            return
 
-        if trace:
-            trace.step_end("plan", result=plan)
-
-        # Step 3: Generate
-        yield sse.status("writing", f"Generating {plan.estimated_files} files...")
-        if trace:
-            trace.step_start("generate")
+        # Step 5: Write files
         files_written: list[str] = []
         generated_contents: list[str] = []
-        scopes: set[str] = set()
-        files_done = 0
-
-        async for generated in generate_all(
-            plan=plan,
-            spec=spec,
-            read_file_fn=lambda p: self._read_file(container_id, auth_token, p),
-            model_id=f"openrouter/{self.default_model}",
-            api_key=self.api_key,
-            include_backend=include_backend,
-        ):
-            if _cancelled(cancel_event):
-                yield sse.status("cancelled", "Cancelled")
-                return
-
-            if generated.content.startswith("// GENERATION ERROR"):
+        for path, content in file_blocks:
+            path = path.strip()
+            content = content.strip()
+            if not path or not content:
                 continue
 
-            files_done += 1
-            yield sse.status("writing", f"Writing {generated.path} ({files_done}/{plan.estimated_files})")
-            await self._write_file(container_id, auth_token, generated.path, generated.content)
-            files_written.append(generated.path)
-            generated_contents.append(generated.content)
-            scopes.add(generated.scope)
-            yield sse.file_written(generated.path, len(generated.content))
+            # Strip markdown code fences if present
+            if content.startswith("```"):
+                lines = content.split("\n")
+                content = "\n".join(lines[1:])  # Remove first line (```tsx)
+            if content.endswith("```"):
+                content = content[:-3].rstrip()
+
+            yield sse.status("writing", f"Writing {path}...")
+            await self._write_file(container_id, auth_token, path, content)
+            files_written.append(path)
+            generated_contents.append(content)
+            yield sse.file_written(path, len(content))
             yield sse.refresh_preview()
 
         if trace:
-            trace.step_end("generate", result=len(files_written))
+            trace.step_end("edit", result=len(files_written))
 
-        # Auto-install missing npm packages before build
+        # Step 6: Auto-install missing packages
         if generated_contents:
             await self._install_missing_packages(container_id, auth_token, generated_contents)
 
-        # Step 4: Validate + multi-attempt fix loop
+        # Step 7: Validate build
         if files_written:
             yield sse.status("fixing", "Checking build...")
             if trace:
                 trace.step_start("validate")
             await asyncio.sleep(2)
+            scopes = {"frontend"}
+            if include_backend:
+                scopes.add("backend")
             validation = await validate_build(
                 container_id, auth_token, self.backend_client, scopes,
             )
             if trace:
                 trace.step_end("validate", result=validation)
 
-            async for event in self._run_fix_loop(
-                container_id, auth_token, plan, spec, scopes,
-                validation, sse, trace, cancel_event,
-            ):
-                yield event
-
-        # Complete backend phase if applicable
-        if include_backend:
-            await self._complete_phase(container_id, auth_token, "backend",
-                                       f"Generated backend with {len([f for f in files_written if f.startswith('backend/')])} files")
-            yield sse.phase_update("complete", "backend", "Backend generated")
+            if not validation.success:
+                # Try to auto-fix build errors
+                spec = current_spec or empty_spec("Project")
+                file_tree = await self._get_file_tree(container_id, auth_token)
+                plan = deterministic_plan(spec, file_tree, include_backend=include_backend)
+                async for event in self._run_fix_loop(
+                    container_id, auth_token, plan, spec, scopes,
+                    validation, sse, trace, cancel_event,
+                ):
+                    yield event
 
         # Summary
         if files_written:
             file_list = "\n".join(f"- `{f}`" for f in files_written)
             yield sse.assistant(f"Done! Updated {len(files_written)} files:\n\n{file_list}")
         else:
-            yield sse.assistant("No changes were needed.")
+            yield sse.assistant("I couldn't determine what changes to make. Please describe what you need more specifically.")
 
         yield sse.done(None)
         yield sse.done_marker()
@@ -1019,15 +997,18 @@ class PipelineOrchestrator:
     # ------------------------------------------------------------------
 
     def _summarize_history(self, history: list[dict]) -> str:
-        """Create a brief summary of conversation history for the classifier."""
+        """Create a summary of conversation history for the classifier.
+
+        Uses last 10 messages with 500 char limit each to give the classifier
+        enough context to understand what the user is referring to.
+        """
         if not history:
             return ""
-        # Take last 3 messages
-        recent = history[-3:]
+        recent = history[-10:]
         parts = []
         for msg in recent:
             role = msg.get("role", "")
-            content = msg.get("content", "")[:200]
+            content = msg.get("content", "")[:500]
             parts.append(f"{role}: {content}")
         return "\n".join(parts)
 

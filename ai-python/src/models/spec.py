@@ -41,6 +41,7 @@ class ScreenType(str, Enum):
     detail = "detail"
     dashboard = "dashboard"
     settings = "settings"
+    custom = "custom"
 
 
 class EndpointMethod(str, Enum):

@@ -174,6 +174,12 @@ async def present_spec_to_user(spec: AppSpec) -> str:
                     page_descriptions.append(f"An **edit form** for {screen.entity or 'items'}")
                 else:
                     page_descriptions.append(f"A **create form** for new {screen.entity or 'items'}")
+            elif screen.type.value == "custom":
+                # Use the screen name as description for custom pages
+                name = screen.name.replace("_", " ").replace("-", " ")
+                page_descriptions.append(f"A **{name}** page")
+            elif screen.type.value == "detail":
+                page_descriptions.append(f"A **{screen.entity or 'item'} detail** page")
 
         if page_descriptions:
             lines.append("**Pages I'll create:**")

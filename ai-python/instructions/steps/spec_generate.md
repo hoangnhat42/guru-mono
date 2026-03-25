@@ -31,7 +31,7 @@ conform exactly to this schema:
     }
   ],
   "screens": [
-    { "name": "Dashboard", "route": "/", "type": "dashboard", "widgets": [{"type": "stat_card", "label": "Total Items", "entity": "EntityName", "query": "count"}, {"type": "chart", "label": "Items by Status", "entity": "EntityName", "chart_type": "pie", "group_by": "status"}] },
+    { "name": "MainPage", "route": "/", "type": "custom | dashboard | list", "description": "Describe what this page does — match the user's actual request" },
     { "name": "EntityList", "route": "/entities", "type": "list", "entity": "EntityName", "features": ["search", "filter", "sort", "pagination"], "actions": ["create", "edit", "delete"] },
     { "name": "EntityForm", "route": "/entities/new", "type": "form", "entity": "EntityName", "fields": ["field_name", "status", "ref_id"] }
   ],
@@ -66,10 +66,17 @@ conform exactly to this schema:
 - Parent tables BEFORE child tables (referenced entity first)
 
 ### Screens
-- Route "/" is ALWAYS the dashboard or main page
+- Route "/" is the main page — this can be a dashboard, a list, or a custom page depending on the user's actual request
+- IMPORTANT: Generate screens that match what the user ACTUALLY asked for. Do NOT always create Dashboard+List+Form.
+  - If user asks for "upload excel and preview it" → create a custom upload+preview page, NOT a dashboard
+  - If user asks for "a kanban board" → create a custom kanban page
+  - If user asks for "a chat interface" → create a custom chat page
+  - Only create Dashboard pages when the user wants analytics/overview of data
+- Available screen types: "dashboard", "list", "form", "detail", "settings", "custom"
+- Use type "custom" for specialized screens that don't fit list/form/dashboard (upload, preview, kanban, chat, etc.)
 - List pages: include search, filter, sort, pagination features
 - Form pages: list the field names to show
-- Dashboard: include widgets (stat_card, chart) referencing entities. Every widget MUST have a "label" field (human-readable title, e.g. "Total Tasks", "Tasks by Status")
+- Dashboard: include widgets (stat_card, chart) referencing entities. Every widget MUST have a "label" field
 - Widget format: `{"type": "stat_card", "label": "Total Items", "entity": "Item", "query": "count"}` or `{"type": "chart", "label": "Items by Status", "entity": "Item", "chart_type": "pie", "group_by": "status"}`
 
 ### API Endpoints
