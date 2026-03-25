@@ -285,14 +285,10 @@ class PipelineOrchestrator:
         # Get file tree
         file_tree = await self._get_file_tree(container_id, auth_token)
 
-        # Plan (frontend only for first generation)
-        plan = await plan_from_spec(
-            spec=spec,
-            file_tree=file_tree,
-            include_backend=False,
-            model_id=f"openrouter/{self.fast_model}",
-            api_key=self.api_key,
-        )
+        # Use deterministic plan for initial generation — it reliably includes
+        # all required files (router.tsx, ErrorBoundary, etc.) whereas LLM plans
+        # frequently omit critical wiring files.
+        plan = deterministic_plan(spec, file_tree, include_backend=False)
         if trace:
             trace.step_end("plan", result=plan)
         logger.info(f"[pipeline] Plan: {plan.estimated_files} files")
