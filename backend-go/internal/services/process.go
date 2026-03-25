@@ -704,6 +704,7 @@ func (pm *ProcessManager) recoverSingleProcess(id string) (*ProcessInfo, error) 
 			if beRunning {
 				info.BackendStatus = "running"
 				info.BackendReady = true
+					info.BackendError = ""
 			}
 		}
 	}
@@ -834,6 +835,7 @@ func (pm *ProcessManager) StartBackendProcess(id string) (int, error) {
 			pm.mu.Lock()
 			info.BackendStatus = "running"
 			info.BackendReady = true
+			info.BackendError = ""
 			pm.mu.Unlock()
 			log.Printf("[process] backend ready for %s on port %d", id, bePort)
 		} else {
@@ -960,6 +962,7 @@ func (pm *ProcessManager) EnsureBackendRunning(id string) (int, error) {
 		pm.mu.Lock()
 		info.BackendStatus = "running"
 		info.BackendReady = true
+		info.BackendError = ""
 		pm.mu.Unlock()
 		log.Printf("[process] backend recovered for %s on port %d", id, port)
 		return port, nil
@@ -1137,6 +1140,7 @@ func (pm *ProcessManager) RecoverProcesses() {
 				if beRunning {
 					info.BackendStatus = "running"
 					info.BackendReady = true
+					info.BackendError = ""
 				}
 			}
 		}

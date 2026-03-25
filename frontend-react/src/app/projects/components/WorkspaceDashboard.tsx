@@ -1710,6 +1710,26 @@ export const WorkspaceDashboard = ({
                 )}
               </div>
 
+              {/* Files Changed Panel */}
+              {changedFiles.length > 0 && diffPanelOpen && (
+                <div className="border-t border-neutral-200 dark:border-gray-800/50 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl">
+                  <div className="flex items-center justify-between px-4 py-1.5 border-b border-neutral-100 dark:border-gray-800/40">
+                    <span className="text-xs font-medium text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+                      <Code2 className="w-3 h-3" />
+                      {changedFiles.length} file{changedFiles.length !== 1 ? "s" : ""} changed
+                    </span>
+                    <button onClick={() => setDiffPanelOpen(false)} className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 px-1">✕</button>
+                  </div>
+                  <div className="max-h-40 overflow-y-auto px-4 py-2 space-y-0.5">
+                    {changedFiles.map((f, i) => (
+                      <div key={i} className="flex items-center justify-between text-xs font-mono text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 rounded px-1 py-0.5">
+                        <span className="truncate">{f.path}</span>
+                        <span className="text-gray-400 shrink-0 ml-2">{(f.size / 1024).toFixed(1)}kb</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {/* Console Panel */}
               <ConsolePanel logs={consoleLogs} isOpen={consoleOpen} onToggle={() => setConsoleOpen(!consoleOpen)} onClear={() => setConsoleLogs([])} />
 
@@ -1738,6 +1758,18 @@ export const WorkspaceDashboard = ({
                       {generationStatus === "ready" && <CheckCircle className="w-3 h-3" />}
                       <span>{statusConfig[generationStatus].label}</span>
                     </div>
+                  </>
+                )}
+                {changedFiles.length > 0 && !diffPanelOpen && (
+                  <>
+                    <div className="h-3 w-px bg-gray-300 dark:bg-gray-700" />
+                    <button
+                      onClick={() => setDiffPanelOpen(true)}
+                      className="flex items-center gap-1 text-xs text-blue-500 hover:text-blue-600 dark:text-blue-400 dark:hover:text-blue-300"
+                    >
+                      <Code2 className="w-3 h-3" />
+                      {changedFiles.length} files changed
+                    </button>
                   </>
                 )}
               </div>

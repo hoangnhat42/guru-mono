@@ -595,6 +595,7 @@ class PipelineOrchestrator:
                 content = _strip_fences(response.choices[0].message.content or "")
                 await self._write_file(container_id, auth_token, path, content)
                 files_written.append(path)
+                yield sse.file_written(path, len(content))
                 yield sse.refresh_preview()
             except Exception as e:
                 logger.error(f"[pipeline] Test gen failed for {path}: {e}")
@@ -627,6 +628,7 @@ class PipelineOrchestrator:
                 content = _strip_fences(response.choices[0].message.content or "")
                 await self._write_file(container_id, auth_token, path, content)
                 files_written.append(path)
+                yield sse.file_written(path, len(content))
             except Exception as e:
                 logger.error(f"[pipeline] Test gen failed for {path}: {e}")
 
@@ -763,6 +765,7 @@ class PipelineOrchestrator:
                                     await self._write_file(
                                         container_id, auth_token, fixed.path, fixed.content,
                                     )
+                                    yield sse.file_written(fixed.path, len(fixed.content))
                                     yield sse.refresh_preview()
                                     files_fixed += 1
                             except Exception as e:
