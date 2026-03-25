@@ -10,6 +10,13 @@ to generate, output the COMPLETE file content.
 - NEVER declare hooks at module scope
 - Computed values from state (filter, map, reduce) MUST be inside the component
 
+### Imports — CRITICAL
+- ONLY import files that are in the generation plan or already exist in the project
+- NEVER import layout components (Sidebar, Header, Footer, Layout) unless they are listed in the file plan
+- NEVER import from @/components/ unless that component is being generated in the same batch
+- For App.tsx: use a simple layout with direct <Routes> — NO wrapper layout components
+- Standard library imports are fine: react, react-router-dom, lucide-react, @tanstack/react-query
+
 ### Exports
 - Pages in src/pages/ MUST use `export default function ComponentName()`
 - Components in src/components/ can use named exports

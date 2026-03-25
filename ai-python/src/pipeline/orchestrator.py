@@ -397,9 +397,71 @@ class PipelineOrchestrator:
                 yield sse.done_marker()
                 return
 
+        # ---------------------------------------------------------------
+        # Fast path for fix_bug: validate → fix loop → done
+        # No need to regenerate from spec — just fix the build errors.
+        # ---------------------------------------------------------------
+        if classification.intent == "fix_bug" and current_spec:
+            yield sse.status("fixing", "Checking build errors...")
+            if trace:
+                trace.step_start("fix_bug")
+
+            spec = current_spec
+            scopes = {"frontend"}
+            if include_backend:
+                scopes.add("backend")
+
+            # Get the file plan so fix loop can match error hints to operations
+            file_tree = await self._get_file_tree(container_id, auth_token)
+            plan = await plan_from_spec(
+                spec=spec,
+                file_tree=file_tree,
+                include_backend=include_backend,
+                model_id=f"openrouter/{self.fast_model}",
+                api_key=self.api_key,
+            )
+
+            await asyncio.sleep(2)
+            validation = await validate_build(
+                container_id, auth_token, self.backend_client, scopes,
+            )
+
+            if validation.success:
+                yield sse.assistant("Build is passing — no errors found.")
+            else:
+                async for event in self._run_fix_loop(
+                    container_id, auth_token, plan, spec, scopes,
+                    validation, sse, trace, cancel_event,
+                ):
+                    yield event
+
+                # Re-validate after fix loop
+                await asyncio.sleep(2)
+                final = await validate_build(
+                    container_id, auth_token, self.backend_client, scopes,
+                )
+                if final.success:
+                    yield sse.assistant("Build errors fixed!")
+                else:
+                    error_summary = format_errors_for_fix(final.errors)
+                    yield sse.assistant(
+                        f"Some build errors remain after auto-fix:\n\n```\n{error_summary[:500]}\n```\n\n"
+                        "I'll try a different approach — please describe the issue."
+                    )
+
+            if trace:
+                trace.step_end("fix_bug")
+            yield sse.done(None)
+            yield sse.done_marker()
+            return
+
+        # ---------------------------------------------------------------
+        # Normal edit path: update spec → plan → generate → validate
+        # ---------------------------------------------------------------
+
         # Step 1: Update spec if we have one
         old_spec = current_spec  # Keep reference for diff
-        if current_spec and classification.intent != "fix_bug":
+        if current_spec:
             yield sse.status("thinking", "Updating spec...")
             if trace:
                 trace.step_start("spec")
@@ -423,10 +485,6 @@ class PipelineOrchestrator:
                 if trace:
                     trace.step_end("spec", status="failed", error="; ".join(errors))
                 logger.warning(f"[pipeline] Spec update failed, using current: {errors}")
-        elif current_spec:
-            spec = current_spec
-            if trace:
-                trace.step_skip("spec", "using existing spec")
         else:
             old_spec = None
             spec = empty_spec("Project")
