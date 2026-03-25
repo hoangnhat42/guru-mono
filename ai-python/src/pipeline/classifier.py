@@ -49,15 +49,24 @@ async def classify(
     if any(p in msg_lower for p in social_patterns) and len(msg_lower) < 50:
         return Classification(intent="question", description="Social/conversational message")
 
-    # Confirmations
-    confirm_words = {
+    # Confirmations — split into exact-only and substring-safe sets
+    # Exact: only match if the ENTIRE message is this phrase (ambiguous words like "build", "start")
+    exact_confirm = {
         "yes", "ok", "okay", "sure", "go ahead", "looks good", "looks great",
         "được", "ổn", "đúng rồi", "làm đi", "bắt đầu", "tiếp tục",
         "build", "start", "proceed", "continue", "do it", "ship it",
         "build it", "create it", "make it", "match", "matched",
         "confirm", "approved", "lgtm", "đồng ý", "ok luôn", "oke",
+        "go", "let's go", "yep", "yup", "y", "đi", "ừ", "ừm",
     }
-    if msg_lower in confirm_words or (len(msg_lower) < 30 and any(w in msg_lower for w in confirm_words)):
+    # Substring-safe: can appear inside a short message and still mean "confirm"
+    substring_confirm = {
+        "looks good", "looks great", "go ahead", "do it", "ship it",
+        "lgtm", "đúng rồi", "ok luôn",
+    }
+    if msg_lower in exact_confirm:
+        return Classification(intent="confirm", description="User confirms the plan")
+    if len(msg_lower) < 40 and any(w in msg_lower for w in substring_confirm):
         return Classification(intent="confirm", description="User confirms the plan")
 
     # New project (first message, no spec, no history)
