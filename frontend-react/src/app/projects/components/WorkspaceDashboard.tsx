@@ -251,6 +251,14 @@ export const WorkspaceDashboard = ({
   const resizeStartWidthRef = useRef<number>(380);
   const isResizingRef = useRef<boolean>(false);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
+
+  const [uiMode, setUiMode] = useState<boolean>(() => {
+    try { return localStorage.getItem("guru_ui_mode") === "true"; } catch { return false; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem("guru_ui_mode", String(uiMode)); } catch {}
+  }, [uiMode]);
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prevMessageCountRef = useRef(0);
@@ -990,7 +998,8 @@ export const WorkspaceDashboard = ({
           }).catch(() => {});
         }
       },
-      chatMode
+      chatMode,
+      uiMode,
     );
 
     streamCancelRef.current = cancel;
@@ -1477,6 +1486,8 @@ export const WorkspaceDashboard = ({
                   excelAnalyses={excelAnalyses}
                   onExcelAnalysisAdd={(analysis) => setExcelAnalyses(prev => [...prev, analysis])}
                   onExcelAnalysisRemove={(index) => setExcelAnalyses(prev => prev.filter((_, i) => i !== index))}
+                  uiMode={uiMode}
+                  onUiModeChange={setUiMode}
                 />
               </div>
             </div>
@@ -1709,6 +1720,8 @@ export const WorkspaceDashboard = ({
                       excelAnalyses={excelAnalyses}
                       onExcelAnalysisAdd={(analysis) => setExcelAnalyses(prev => [...prev, analysis])}
                       onExcelAnalysisRemove={(index) => setExcelAnalyses(prev => prev.filter((_, i) => i !== index))}
+                      uiMode={uiMode}
+                      onUiModeChange={setUiMode}
                     />
                   </div>
                 </div>
