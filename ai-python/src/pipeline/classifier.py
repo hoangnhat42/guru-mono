@@ -132,9 +132,10 @@ def _heuristic_classify(message: str, has_spec: bool) -> Classification:
     if any(w in msg_lower for w in question_words):
         return Classification(intent="question", description=message[:100], complexity="simple")
 
-    # Backend request
-    backend_words = ["backend", "database", "api", "server", "persistence", "tạo backend"]
-    if any(w in msg_lower for w in backend_words):
+    # Backend request — ONLY when user EXPLICITLY asks for backend
+    backend_explicit = ["tạo backend", "generate backend", "add backend", "thêm backend",
+                        "create backend", "build backend", "add database", "add persistence"]
+    if any(w in msg_lower for w in backend_explicit):
         return Classification(
             intent="edit",
             scope={"backend": True, "frontend": True, "database": True},
@@ -142,10 +143,10 @@ def _heuristic_classify(message: str, has_spec: bool) -> Classification:
             complexity="complex",
         )
 
-    # Default: edit
+    # Default: edit — FRONTEND ONLY (never auto-include backend)
     return Classification(
         intent="edit",
-        scope={"frontend": True, "backend": has_spec},
+        scope={"frontend": True, "backend": False},
         description=message[:100],
         complexity="moderate",
     )

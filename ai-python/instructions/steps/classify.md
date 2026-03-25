@@ -62,9 +62,10 @@ Respond with ONLY valid JSON (no markdown fences, no explanation):
 
 ## Scope Detection
 - Analyze which entities, pages, and fields are affected
-- Set backend=true if changes involve API/database
-- Set frontend=true if changes involve UI/pages
-- Set database=true if schema changes needed (new tables, new columns)
+- Set frontend=true for ALL UI/page changes (this is the default)
+- Set backend=true ONLY when the user EXPLICITLY requests backend generation (e.g. "add backend", "generate backend", "add database persistence"). Do NOT auto-enable backend.
+- Set database=true ONLY alongside backend=true
+- When in doubt, set backend=false — frontend-only is the default
 
 ## Complexity
 - simple: Single file change, cosmetic update, small edit (<20 lines)
