@@ -53,13 +53,18 @@ def _deterministic_router(spec: AppSpec) -> str:
         imports.append('import Register from "./pages/Register";')
 
     lines = imports + [""]
-    imports.append('import ErrorBoundary from "./components/ErrorBoundary";')
-
+    lines.append("const ErrorFallback = () => (")
+    lines.append('  <div className="flex flex-col items-center justify-center min-h-screen gap-4 p-8">')
+    lines.append('    <h1 className="text-2xl font-bold text-red-600">Something went wrong</h1>')
+    lines.append('    <button onClick={() => window.location.reload()} className="px-4 py-2 bg-primary text-white rounded-md">Reload</button>')
+    lines.append("  </div>")
+    lines.append(");")
+    lines.append("")
     lines.append("const router = createBrowserRouter([")
     lines.append("  {")
     lines.append('    path: "/",')
     lines.append("    element: <Layout />,")
-    lines.append("    errorElement: <ErrorBoundary />,")
+    lines.append("    errorElement: <ErrorFallback />,")
     lines.append("    children: [")
 
     for screen in spec.screens:
