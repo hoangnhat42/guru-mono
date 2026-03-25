@@ -34,6 +34,105 @@ class GeneratedFile:
     scope: str  # frontend, backend
 
 
+def _deterministic_router(spec: AppSpec) -> str:
+    """Generate router.tsx deterministically from spec screens.
+
+    This MUST match the exact file names from the planner (screen.name + .tsx).
+    Never let the LLM generate this file — it consistently gets names wrong.
+    """
+    auth_enabled = spec.auth.enabled if spec.auth else False
+    imports = ['import { createBrowserRouter } from "react-router-dom";']
+    imports.append('import Layout from "./components/layout/Layout";')
+
+    # Page imports — MUST match planner: src/pages/{screen.name}.tsx
+    for screen in spec.screens:
+        imports.append(f'import {screen.name} from "./pages/{screen.name}";')
+
+    if auth_enabled:
+        imports.append('import Login from "./pages/Login";')
+        imports.append('import Register from "./pages/Register";')
+
+    lines = imports + [""]
+    lines.append("const router = createBrowserRouter([")
+    lines.append("  {")
+    lines.append('    path: "/",')
+    lines.append("    element: <Layout />,")
+    lines.append("    children: [")
+
+    for screen in spec.screens:
+        route = screen.route if screen.route != "/" else ""
+        idx = f'index: true, ' if screen.route == "/" else ""
+        path_attr = "" if screen.route == "/" else f'path: "{screen.route.lstrip("/")}", '
+        lines.append(f"      {{ {idx}{path_attr}element: <{screen.name} /> }},")
+
+    lines.append("    ],")
+    lines.append("  },")
+
+    if auth_enabled:
+        lines.append('  { path: "/login", element: <Login /> },')
+        lines.append('  { path: "/register", element: <Register /> },')
+
+    lines.append("], {")
+    lines.append("  basename: import.meta.env.BASE_URL,")
+    lines.append("});")
+    lines.append("")
+    lines.append("export default router;")
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+def _deterministic_app(spec: AppSpec) -> str:
+    """Generate App.tsx deterministically."""
+    auth_enabled = spec.auth.enabled if spec.auth else False
+    lines = [
+        'import { RouterProvider } from "react-router-dom";',
+        'import { QueryClient, QueryClientProvider } from "@tanstack/react-query";',
+        'import { Toaster } from "@/components/ui/sonner";',
+        'import router from "./router";',
+    ]
+    if auth_enabled:
+        lines.append('import { AuthProvider } from "@/contexts/AuthContext";')
+
+    lines.append("")
+    lines.append("const queryClient = new QueryClient();")
+    lines.append("")
+    lines.append("export default function App() {")
+    lines.append("  return (")
+    lines.append("    <QueryClientProvider client={queryClient}>")
+    if auth_enabled:
+        lines.append("      <AuthProvider>")
+    lines.append("        <RouterProvider router={router} />")
+    lines.append("        <Toaster richColors />")
+    if auth_enabled:
+        lines.append("      </AuthProvider>")
+    lines.append("    </QueryClientProvider>")
+    lines.append("  );")
+    lines.append("}")
+    lines.append("")
+
+    return "\n".join(lines)
+
+
+def _deterministic_types(spec: AppSpec) -> str:
+    """Generate types/index.ts deterministically from spec entities."""
+    lines = []
+    for entity in spec.entities:
+        lines.append(f"export interface {entity.name} {{")
+        for field in entity.fields:
+            ts_type = {
+                "uuid": "string", "string": "string", "text": "string",
+                "integer": "number", "decimal": "number", "boolean": "boolean",
+                "datetime": "string", "date": "string", "json": "Record<string, unknown>",
+                "enum": " | ".join(f'"{v}"' for v in (field.enum_values or [])) or "string",
+            }.get(field.type.value, "string")
+            opt = "?" if not field.required and not field.primary else ""
+            lines.append(f"  {field.name}{opt}: {ts_type};")
+        lines.append("}")
+        lines.append("")
+    return "\n".join(lines)
+
+
 async def generate_file(
     operation: FileOperation,
     spec: AppSpec,
@@ -43,8 +142,17 @@ async def generate_file(
 ) -> GeneratedFile:
     """Generate code for a single file.
 
-    Uses a focused prompt with only the relevant spec subset and conventions.
+    Uses deterministic generation for wiring files (router, App, types)
+    and LLM generation for page/component files.
     """
+    # --- Deterministic generation for wiring files ---
+    if operation.path == "src/router.tsx":
+        return GeneratedFile(path=operation.path, content=_deterministic_router(spec), scope=operation.scope)
+    if operation.path == "src/App.tsx":
+        return GeneratedFile(path=operation.path, content=_deterministic_app(spec), scope=operation.scope)
+    if operation.path == "src/types/index.ts":
+        return GeneratedFile(path=operation.path, content=_deterministic_types(spec), scope=operation.scope)
+
     is_frontend = operation.scope == "frontend"
 
     # Build focused system prompt
