@@ -24,7 +24,9 @@ func main() {
 	// Database connection
 	pool := db.MustConnect()
 	defer pool.Close()
-	db.RunMigrations(pool)
+	if err := db.RunMigrations(pool); err != nil {
+		log.Fatalf("Database migration failed: %v", err)
+	}
 
 	// Gin router
 	gin.SetMode(gin.ReleaseMode)

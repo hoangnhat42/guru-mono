@@ -61,7 +61,9 @@ func main() {
 
     pool := db.MustConnect()
     defer pool.Close()
-    db.RunMigrations(pool)
+    if err := db.RunMigrations(pool); err != nil {
+        log.Fatalf("Database migration failed: %v", err)
+    }
 
     gin.SetMode(gin.ReleaseMode)
     r := gin.Default()
@@ -114,7 +116,7 @@ func main() {
 **Rules for main.go:**
 - Import `"app/handlers"` (not `"{module}/handlers"`, not anything else)
 - Call `handlers.Register{PascalCaseEntity}Routes(api, pool)` for EVERY entity in the spec
-- `db.RunMigrations(pool)` MUST be called BEFORE any route registration
+- `db.RunMigrations(pool)` MUST be called with error check (`if err := db.RunMigrations(pool); err != nil { log.Fatalf(...) }`) BEFORE any route registration
 - Never put handler logic here — only wiring
 
 ---

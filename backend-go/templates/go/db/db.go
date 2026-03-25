@@ -45,7 +45,8 @@ func MustConnect() *pgxpool.Pool {
 
 // RunMigrations executes all SQL files in db/migrations/ in order.
 // Uses CREATE TABLE IF NOT EXISTS so it's safe to run on every start.
-func RunMigrations(pool *pgxpool.Pool) {
+// Returns an error if any migration fails — callers should treat this as fatal.
+func RunMigrations(pool *pgxpool.Pool) error {
 	// Find the migrations directory relative to this source file
 	_, thisFile, _, _ := runtime.Caller(0)
 	migrationsDir := filepath.Join(filepath.Dir(thisFile), "migrations")
@@ -53,7 +54,7 @@ func RunMigrations(pool *pgxpool.Pool) {
 	entries, err := os.ReadDir(migrationsDir)
 	if err != nil {
 		log.Printf("No migrations directory found at %s, skipping", migrationsDir)
-		return
+		return nil // no migrations is fine
 	}
 
 	// Sort by filename (001_, 002_, etc.)
@@ -70,15 +71,13 @@ func RunMigrations(pool *pgxpool.Pool) {
 		path := filepath.Join(migrationsDir, name)
 		content, err := os.ReadFile(path)
 		if err != nil {
-			log.Printf("Warning: could not read migration %s: %v", name, err)
-			continue
+			return fmt.Errorf("read migration %s: %w", name, err)
 		}
-		_, err = pool.Exec(ctx, string(content))
-		if err != nil {
-			log.Printf("Warning: migration %s failed: %v", name, err)
-		} else {
-			log.Printf("Migration %s applied", name)
+		if _, err = pool.Exec(ctx, string(content)); err != nil {
+			return fmt.Errorf("migration %s failed: %w", name, err)
 		}
+		log.Printf("Migration %s applied", name)
 	}
-	fmt.Println("Database migrations complete")
+	log.Println("Database migrations complete")
+	return nil
 }

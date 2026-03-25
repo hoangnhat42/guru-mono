@@ -50,9 +50,10 @@ type ProcessInfo struct {
 	LastAccessedAt  string `json:"lastAccessedAt"`
 	BeContainerName string `json:"beContainerName"`
 	BackendPort     int    `json:"backendPort"`
-	BackendStatus   string `json:"backendStatus"` // "running", "stopped", "starting"
+	BackendStatus   string `json:"backendStatus"` // "running", "stopped", "starting", "error"
 	BackendReady    bool   `json:"backendReady"`
-	BackendType     string `json:"backendType"` // always "golang"
+	BackendType     string `json:"backendType"`  // always "golang"
+	BackendError    string `json:"backendError"` // last docker logs snippet when BackendStatus == "error"
 }
 
 // ---------------------------------------------------------------------------
@@ -836,10 +837,12 @@ func (pm *ProcessManager) StartBackendProcess(id string) (int, error) {
 			pm.mu.Unlock()
 			log.Printf("[process] backend ready for %s on port %d", id, bePort)
 		} else {
+			logs, _ := DockerLogs(info.BeContainerName, 50)
 			pm.mu.Lock()
 			info.BackendStatus = "error"
+			info.BackendError = logs
 			pm.mu.Unlock()
-			log.Printf("[process] backend failed readiness check for %s", id)
+			log.Printf("[process] backend failed readiness check for %s. Last logs:\n%s", id, logs)
 		}
 	}()
 
@@ -962,8 +965,10 @@ func (pm *ProcessManager) EnsureBackendRunning(id string) (int, error) {
 		return port, nil
 	}
 
+	logs, _ := DockerLogs(info.BeContainerName, 50)
 	pm.mu.Lock()
 	info.BackendStatus = "error"
+	info.BackendError = logs
 	pm.mu.Unlock()
 	return 0, fmt.Errorf("backend for %s failed readiness check after restart", id)
 }
@@ -992,6 +997,7 @@ func (pm *ProcessManager) GetBackendProcessInfo(id string) map[string]interface{
 		"port":        info.BackendPort,
 		"ready":       info.BackendReady,
 		"backendType": info.BackendType,
+		"error":       info.BackendError,
 	}
 }
 

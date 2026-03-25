@@ -304,6 +304,21 @@ export const WorkspaceDashboard = ({
             setDbStatus("connected");
           } else if (s === "starting") {
             setBackendStatus("starting");
+          } else if (s === "error") {
+            setBackendStatus("offline");
+            if (data.error) {
+              setConsoleLogs(prev => {
+                // Only add once per failure — avoid duplicate entries on poll
+                const alreadyLogged = prev.some(l => l.message === data.error);
+                if (alreadyLogged) return prev;
+                return [...prev, {
+                  type: "error",
+                  message: `[Backend] Startup failed:\n${data.error}`,
+                  timestamp: new Date().toISOString(),
+                }];
+              });
+              setConsoleOpen(true);
+            }
           } else {
             setBackendStatus("offline");
           }

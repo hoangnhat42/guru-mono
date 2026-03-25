@@ -763,6 +763,7 @@ func handleBackendStatus(c *gin.Context) {
 		"port":        info["port"],
 		"ready":       info["ready"],
 		"backendType": info["backendType"],
+		"error":       info["error"],
 	})
 }
 
