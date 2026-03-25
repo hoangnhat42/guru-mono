@@ -59,6 +59,7 @@ type sendMessageRequest struct {
 	Stream      bool         `json:"stream"`
 	Pipeline    string       `json:"pipeline"` // "legacy" (old agent loop) or "structured" (new pipeline), default: "structured"
 	Mode        string       `json:"mode"`     // "default" or "ui" (UI-focused generation with full codebase context)
+	UIMode      bool         `json:"uiMode"`
 }
 
 // aiPythonChatRequest is the request body sent to AI-Python's /api/chat/stream.
@@ -68,6 +69,7 @@ type aiPythonChatRequest struct {
 	Attachments []Attachment `json:"attachments"`
 	Pipeline    string       `json:"pipeline"`
 	Mode        string       `json:"mode"`
+	UIMode      bool         `json:"ui_mode"`
 }
 
 // ---------------------------------------------------------------------------
@@ -180,6 +182,7 @@ func handleStreamMessage(c *gin.Context, containerID string, req sendMessageRequ
 		Attachments: req.Attachments,
 		Pipeline:    "single",
 		Mode:        mode,
+		UIMode:      req.UIMode,
 	}
 
 	bodyBytes, err := json.Marshal(proxyBody)
@@ -292,6 +295,7 @@ func handleSyncMessage(c *gin.Context, containerID string, req sendMessageReques
 		Attachments: req.Attachments,
 		Pipeline:    "single",
 		Mode:        syncMode,
+		UIMode:      req.UIMode,
 	}
 
 	bodyBytes, err := json.Marshal(proxyBody)
