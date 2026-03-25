@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class Classification:
-    intent: str  # new_project, edit, question, fix_bug, confirm
+    intent: str  # new_project, edit, question, fix_bug, confirm, generate_tests
     scope: dict = field(default_factory=dict)
     description: str = ""
     complexity: str = "moderate"  # simple, moderate, complex

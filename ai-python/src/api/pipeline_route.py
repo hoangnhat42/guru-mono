@@ -17,6 +17,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from src.pipeline.orchestrator import PipelineOrchestrator
+from src.pipeline.templates import list_templates, get_template
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -165,3 +166,23 @@ async def chat_pipeline(chat_req: PipelineChatRequest, request: Request):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/api/ai/templates")
+async def get_templates():
+    """Return available app spec templates.
+
+    Returns a list of pre-built templates (todo, blog, crm, ecommerce) that
+    can be used to start a new project without LLM spec generation.
+    """
+    return {"templates": list_templates()}
+
+
+@router.get("/api/ai/templates/{slug}")
+async def get_template_by_slug(slug: str):
+    """Return the full spec for a specific template slug."""
+    spec = get_template(slug)
+    if spec is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail=f"Template '{slug}' not found")
+    return {"slug": slug, "spec": spec}

@@ -9,7 +9,7 @@ Respond with ONLY valid JSON (no markdown fences, no explanation):
 
 ```
 {
-  "intent": "new_project" | "edit" | "question" | "fix_bug" | "confirm",
+  "intent": "new_project" | "edit" | "question" | "fix_bug" | "confirm" | "generate_tests",
   "scope": {
     "entities": ["EntityName", ...],
     "pages": ["PageName", ...],
@@ -45,6 +45,11 @@ Respond with ONLY valid JSON (no markdown fences, no explanation):
 - User reports something not working
 - "data disappears", "app crashes", "nothing shows up", "lỗi", "không hoạt động"
 - Build errors, runtime errors, API failures
+
+### "generate_tests"
+- User explicitly asks to generate tests, write tests, add test coverage
+- "generate tests", "write unit tests", "add tests for my app", "create test files"
+- Always requires an existing spec (entities + screens)
 
 ### "question"
 - User asks about the project without wanting code changes

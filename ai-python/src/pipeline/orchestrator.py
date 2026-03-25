@@ -23,6 +23,7 @@ from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
 from src.pipeline.spec_diff import diff_specs, SpecDiff
 from src.pipeline.generator import generate_all, GeneratedFile
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
+from src.pipeline.templates import match_template, get_template
 from src.pipeline.trace import PipelineTrace
 from src.tools.base import BackendGoClient
 
@@ -136,6 +137,19 @@ class PipelineOrchestrator:
                 trace.finish()
                 return
 
+            if classification.intent == "generate_tests":
+                if current_spec:
+                    async for event in self._handle_generate_tests(
+                        container_id, auth_token, current_spec, sse, cancel_event, trace,
+                    ):
+                        yield event
+                else:
+                    yield sse.assistant("No project spec found. Generate your app first, then I can write tests for it.")
+                    yield sse.done(None)
+                    yield sse.done_marker()
+                trace.finish()
+                return
+
             # Fallback
             yield sse.assistant("I'm not sure what you'd like me to do. Could you rephrase?")
             yield sse.done(None)
@@ -161,28 +175,51 @@ class PipelineOrchestrator:
         cancel_event: Optional[asyncio.Event],
         trace: Optional[PipelineTrace] = None,
     ) -> AsyncGenerator[str, None]:
-        """Handle new project: generate spec → present to user for confirmation."""
+        """Handle new project: generate spec → present to user for confirmation.
+
+        If the message matches a known template (todo, blog, crm, ecommerce),
+        the pre-built spec is used directly — skipping the LLM spec generation call.
+        """
         yield sse.status("thinking", "Analyzing requirements...")
         if trace:
             trace.step_start("spec")
 
-        spec, errors = await generate_spec(
-            message=message,
-            model_id=f"openrouter/{self.default_model}",
-            api_key=self.api_key,
-        )
+        # Fast path: try template match before calling LLM
+        template_slug = match_template(message)
+        template_data = get_template(template_slug) if template_slug else None
 
-        if not spec or errors:
-            if trace:
-                trace.step_end("spec", status="failed", error="; ".join(errors))
-            error_msg = "; ".join(errors) if errors else "Failed to generate spec"
-            yield sse.assistant(f"I had trouble understanding the requirements: {error_msg}\n\nCould you describe your app in more detail?")
-            yield sse.done(None)
-            yield sse.done_marker()
-            return
+        if template_data:
+            logger.info(f"[pipeline] Template match: {template_slug}")
+            yield sse.status("thinking", f"Using '{template_slug}' template...")
+            from src.models.spec import parse_spec
+            try:
+                spec, _ = parse_spec(template_data)
+            except Exception as e:
+                logger.warning(f"[pipeline] Template parse failed, falling back to LLM: {e}")
+                spec = None
+                template_slug = None
+        else:
+            spec = None
+
+        # Fallback: generate spec via LLM
+        if spec is None:
+            spec, errors = await generate_spec(
+                message=message,
+                model_id=f"openrouter/{self.default_model}",
+                api_key=self.api_key,
+            )
+
+            if not spec or errors:
+                if trace:
+                    trace.step_end("spec", status="failed", error="; ".join(errors if errors else []))
+                error_msg = "; ".join(errors) if errors else "Failed to generate spec"
+                yield sse.assistant(f"I had trouble understanding the requirements: {error_msg}\n\nCould you describe your app in more detail?")
+                yield sse.done(None)
+                yield sse.done_marker()
+                return
 
         if trace:
-            trace.step_end("spec", result=spec)
+            trace.step_end("spec", result={"template": template_slug} if template_slug else spec)
 
         # Save spec to backend-go
         await self._save_spec(container_id, auth_token, spec)
@@ -493,6 +530,119 @@ class PipelineOrchestrator:
 
         except Exception as e:
             yield sse.error(f"Failed to answer: {e}")
+
+        yield sse.done(None)
+        yield sse.done_marker()
+
+    async def _handle_generate_tests(
+        self,
+        container_id: str,
+        auth_token: str,
+        spec: AppSpec,
+        sse: SSEBridge,
+        cancel_event: Optional[asyncio.Event],
+        trace: Optional[PipelineTrace] = None,
+    ) -> AsyncGenerator[str, None]:
+        """Generate test files for the current spec.
+
+        Creates:
+        - backend/{entity}_handler_test.go for each entity (Go httptest)
+        - src/__tests__/{Screen}.test.tsx for each screen (vitest + RTL)
+        """
+        from src.pipeline.base import load_prompt
+        from src.pipeline.generator import _strip_fences
+        from litellm import acompletion
+
+        yield sse.status("writing", "Generating tests...")
+        if trace:
+            trace.step_start("generate_tests")
+
+        test_prompt = load_prompt("generate_tests")
+        files_written: list[str] = []
+
+        # --- Backend tests: one per entity handler ---
+        for entity in spec.entities:
+            if _cancelled(cancel_event):
+                yield sse.status("cancelled", "Cancelled")
+                return
+
+            endpoints = [ep for ep in spec.api.endpoints if ep.entity == entity.name]
+            if not endpoints:
+                continue
+
+            path = f"backend/handlers/{entity.name.lower()}_handler_test.go"
+            yield sse.status("writing", f"Writing {path}")
+
+            try:
+                response = await acompletion(
+                    model=f"openrouter/{self.default_model}",
+                    messages=[
+                        {"role": "system", "content": test_prompt},
+                        {"role": "user", "content": (
+                            f"Generate Go httptest tests for entity: {entity.name}\n"
+                            f"Table: {entity.table}\n"
+                            f"Endpoints:\n{json.dumps([ep.model_dump() for ep in endpoints], indent=2)}\n"
+                            f"Fields:\n{json.dumps([f.model_dump() for f in entity.fields], indent=2)}\n\n"
+                            f"Output the COMPLETE backend/handlers/{entity.name.lower()}_handler_test.go file."
+                        )},
+                    ],
+                    api_key=self.api_key,
+                    max_tokens=4000,
+                    temperature=0.0,
+                    stream=False,
+                )
+                content = _strip_fences(response.choices[0].message.content or "")
+                await self._write_file(container_id, auth_token, path, content)
+                files_written.append(path)
+                yield sse.refresh_preview()
+            except Exception as e:
+                logger.error(f"[pipeline] Test gen failed for {path}: {e}")
+
+        # --- Frontend tests: one per screen ---
+        for screen in spec.screens:
+            if _cancelled(cancel_event):
+                yield sse.status("cancelled", "Cancelled")
+                return
+
+            path = f"src/__tests__/{screen.name}.test.tsx"
+            yield sse.status("writing", f"Writing {path}")
+
+            try:
+                response = await acompletion(
+                    model=f"openrouter/{self.default_model}",
+                    messages=[
+                        {"role": "system", "content": test_prompt},
+                        {"role": "user", "content": (
+                            f"Generate vitest + React Testing Library tests for page: {screen.name}\n"
+                            f"Route: {screen.route}\n"
+                            f"Type: {screen.type}\n"
+                            f"Entity: {screen.entity or 'none'}\n\n"
+                            f"Output the COMPLETE src/__tests__/{screen.name}.test.tsx file."
+                        )},
+                    ],
+                    api_key=self.api_key,
+                    max_tokens=2000,
+                    temperature=0.0,
+                    stream=False,
+                )
+                content = _strip_fences(response.choices[0].message.content or "")
+                await self._write_file(container_id, auth_token, path, content)
+                files_written.append(path)
+            except Exception as e:
+                logger.error(f"[pipeline] Test gen failed for {path}: {e}")
+
+        if trace:
+            trace.step_end("generate_tests", result=len(files_written))
+
+        if files_written:
+            file_list = "\n".join(f"- `{f}`" for f in files_written)
+            yield sse.assistant(
+                f"Generated {len(files_written)} test files:\n\n{file_list}\n\n"
+                f"Backend tests use `net/http/httptest` and skip when `TEST_DATABASE_URL` is not set. "
+                f"Frontend tests use Vitest + React Testing Library."
+            )
+        else:
+            yield sse.assistant("No test files were generated — the spec has no entities or screens yet.")
 
         yield sse.done(None)
         yield sse.done_marker()
