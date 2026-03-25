@@ -117,11 +117,12 @@ def deterministic_plan(
         scope="frontend",
     ))
 
-    # Router
+    # Router — depends on all page files (exact paths, not globs)
+    page_paths = [f"src/pages/{screen.name}.tsx" for screen in spec.screens]
     ops.append(FileOperation(
         action="create", path="src/router.tsx",
         reason="Route definitions for all pages",
-        scope="frontend", depends_on=["src/pages/*.tsx"],
+        scope="frontend", depends_on=page_paths,
     ))
 
     # App.tsx
@@ -152,12 +153,8 @@ def deterministic_plan(
     if include_backend and spec.entities:
         build_order = ["backend", "frontend"]
 
-        # DB connection
-        ops.append(FileOperation(
-            action="create", path="backend/db/db.go",
-            reason="Database connection pool and migration runner",
-            scope="backend",
-        ))
+        # NOTE: backend/db/db.go is platform-provided (READ-ONLY) — NEVER regenerate it.
+        # The template already contains MustConnect() and RunMigrations() implementations.
 
         # Migrations
         for i, entity in enumerate(spec.entities, 1):
@@ -178,19 +175,22 @@ def deterministic_plan(
             ))
 
         # Handlers
+        handler_paths = []
         for entity in spec.entities:
             snake = _to_snake(entity.name)
+            handler_path = f"backend/handlers/{snake}_handler.go"
+            handler_paths.append(handler_path)
             ops.append(FileOperation(
-                action="create", path=f"backend/handlers/{snake}_handler.go",
+                action="create", path=handler_path,
                 reason=f"CRUD handlers for {entity.name}",
                 scope="backend", depends_on=[f"backend/models/{snake}.go"],
             ))
 
-        # Main entry
+        # Main entry — depends on all handler files (exact paths, not globs)
         ops.append(FileOperation(
             action="create", path="backend/main.go",
             reason="Server entry point, registers all routes",
-            scope="backend", depends_on=["backend/handlers/*.go"],
+            scope="backend", depends_on=handler_paths,
         ))
     else:
         build_order = ["frontend"]

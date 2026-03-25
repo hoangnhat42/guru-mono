@@ -30,11 +30,28 @@ to generate, output the COMPLETE file content.
 import api from "@/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 
-// Fetch
-const { data: items = [], isLoading } = useQuery({
+// Fetch — ALWAYS handle isLoading and isError
+const { data: items = [], isLoading, isError } = useQuery({
   queryKey: ["items"],
   queryFn: () => api.get("/api/items").then(r => r.data.items || []),
 });
+
+// ALWAYS render loading + error states before the main content:
+if (isLoading) {
+  return (
+    <div className="flex items-center justify-center h-64">
+      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+    </div>
+  );
+}
+if (isError) {
+  return (
+    <div className="flex flex-col items-center justify-center h-64 gap-2 text-muted-foreground">
+      <p>Không thể tải dữ liệu. Vui lòng thử lại.</p>
+      <Button variant="outline" onClick={() => window.location.reload()}>Thử lại</Button>
+    </div>
+  );
+}
 
 // Create
 const createMutation = useMutation({
@@ -43,8 +60,18 @@ const createMutation = useMutation({
     queryClient.invalidateQueries({ queryKey: ["items"] });
     toast.success("Tạo thành công");
   },
+  onError: () => {
+    toast.error("Có lỗi xảy ra. Vui lòng thử lại.");
+  },
 });
 ```
+
+### Loading & Error State Rules
+- **ALWAYS** add `isLoading` and `isError` checks after every `useQuery` call
+- Loading: centered spinner using `animate-spin` Tailwind class
+- Error: centered message in `text-muted-foreground` with a retry button
+- Empty state (items.length === 0): icon + heading + "Chưa có dữ liệu" + CTA button
+- Never render the main list/table until loading is false and error is false
 
 ### Array Syntax
 - ALWAYS put commas between array elements (route configs, columns, menu items)
