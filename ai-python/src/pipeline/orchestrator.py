@@ -21,7 +21,7 @@ from src.pipeline.classifier import classify, Classification
 from src.pipeline.spec_engine import generate_spec, update_spec, present_spec_to_user
 from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
 from src.pipeline.spec_diff import diff_specs, SpecDiff
-from src.pipeline.generator import generate_all, GeneratedFile, collect_missing_packages
+from src.pipeline.generator import generate_all, generate_all_single_call, GeneratedFile, collect_missing_packages
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
 from src.pipeline.base import load_prompt, load_shared, build_messages
 from src.pipeline.templates import match_template, get_template
@@ -303,10 +303,9 @@ class PipelineOrchestrator:
         scopes: set[str] = set()
         files_done = 0
 
-        async for generated in generate_all(
+        async for generated in generate_all_single_call(
             plan=plan,
             spec=spec,
-            read_file_fn=lambda p: self._read_file(container_id, auth_token, p),
             model_id=f"openrouter/{self.default_model}",
             api_key=self.api_key,
             include_backend=False,

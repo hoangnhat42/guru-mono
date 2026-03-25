@@ -28,6 +28,7 @@ to generate, output the COMPLETE file content.
   - Use localStorage for CRUD persistence: save/load data from localStorage
   - Start with 3-5 sample items so the UI is NOT empty on first load
   - Wrap localStorage access in a simple hook or helper
+  - For generating unique IDs: use `Math.random().toString(36).substring(2, 15)` — NEVER use crypto.randomUUID() (it fails on HTTP)
   - Example: `const [todos, setTodos] = useState<Todo[]>(() => JSON.parse(localStorage.getItem('todos') || '[]'));`
   - On save: `localStorage.setItem('todos', JSON.stringify(updated));`
   - Generate 3-5 realistic sample items and seed them on first load if localStorage is empty

@@ -206,6 +206,7 @@ export const WorkspaceDashboard = ({
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [hasProcessedPrompt, setHasProcessedPrompt] = useState<boolean>(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+  const [isGeneratingFiles, setIsGeneratingFiles] = useState<boolean>(false);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [excelAnalyses, setExcelAnalyses] = useState<ExcelAnalysis[]>([]);
@@ -511,6 +512,11 @@ export const WorkspaceDashboard = ({
                       if (status && statusConfig[status]) {
                         setGenerationStatus(status);
                         if (data.data?.message) setStatusMessage(data.data.message);
+                      }
+                      // Mark file generation active when writing starts
+                      const statusStr = data.data?.status as string;
+                      if (statusStr === "writing" || statusStr === "fixing") {
+                        setIsGeneratingFiles(true);
                       }
                       setConsoleLogs(prev => [...prev, {
                         type: "info",
@@ -840,13 +846,16 @@ export const WorkspaceDashboard = ({
               return newMessages;
             });
           } else if (data.type === "status") {
-            // Handle status events from backend error recovery
             const status = data.data?.status as GenerationStatus;
             if (status && statusConfig[status]) {
               setGenerationStatus(status);
               if (data.data?.message) {
                 setStatusMessage(data.data.message);
               }
+            }
+            const statusStr2 = data.data?.status as string;
+            if (statusStr2 === "writing" || statusStr2 === "fixing") {
+              setIsGeneratingFiles(true);
             }
             setConsoleLogs(prev => [...prev, {
               type: "info",
@@ -862,6 +871,7 @@ export const WorkspaceDashboard = ({
             }]);
             setConsoleOpen(true);
           } else if (data.type === "file_written") {
+            setIsGeneratingFiles(true);
             const fw = data.data as { path: string; size: number };
             if (fw?.path) {
               setChangedFiles(prev => [...prev, { path: fw.path, size: fw.size ?? 0 }]);
@@ -879,6 +889,7 @@ export const WorkspaceDashboard = ({
           } else if (data.type === "error") {
             setStreamingMessageId(null);
             setIsLoading(false);
+            setIsGeneratingFiles(false);
             setGenerationStatus("idle");
             const errorMsg = data.data?.error || "An unexpected error occurred";
             toast.error(errorMsg);
@@ -904,6 +915,7 @@ export const WorkspaceDashboard = ({
             }
             setStreamingMessageId(null);
             setIsLoading(false);
+            setIsGeneratingFiles(false);
             setGenerationStatus("ready");
             setStatusMessage("");
 
@@ -1485,7 +1497,7 @@ export const WorkspaceDashboard = ({
               <div className="flex-1 min-h-0">
                 <div className="h-full p-6 relative z-10">
                   <div className="h-full bg-white/70 dark:bg-gray-900/40 backdrop-blur-sm rounded-xl border border-neutral-200 dark:border-gray-800/40 overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/20 relative">
-                    <LivePreview containerId={containerId} isDesktopView={true} isGenerating={isLoading} />
+                    <LivePreview containerId={containerId} isDesktopView={true} isGenerating={isGeneratingFiles} />
                     {/* Open Workspace button overlay when ready */}
                     {generationStatus === "ready" && (
                       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 animate-in fade-in slide-in-from-bottom-4 duration-500">

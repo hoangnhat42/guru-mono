@@ -194,7 +194,8 @@ async def generate_file(
                 "\nBackend is NOT available yet. "
                 "Use localStorage for data persistence with full CRUD. "
                 "Seed 3-5 realistic sample items on first load if localStorage is empty. "
-                "Use useState + localStorage directly."
+                "Use useState + localStorage directly. "
+                "For unique IDs use Math.random().toString(36).substring(2, 15) — NEVER crypto.randomUUID() (fails on HTTP)."
             )
         else:
             user_parts.append(
@@ -229,6 +230,171 @@ async def generate_file(
     content = _strip_fences(content)
 
     return GeneratedFile(path=operation.path, content=content, scope=operation.scope)
+
+
+async def generate_all_single_call(
+    plan: FilePlan,
+    spec: AppSpec,
+    model_id: str,
+    api_key: str,
+    include_backend: bool = False,
+) -> AsyncGenerator[GeneratedFile, None]:
+    """Generate ALL frontend pages in a SINGLE LLM call.
+
+    Instead of generating each file separately (losing cross-file context),
+    sends the full spec and asks the LLM to generate all pages at once.
+    Wiring files (router, App, types) are still deterministic.
+
+    This is the v0/Lovable approach: one call, full context, all files.
+    """
+    import re
+
+    sorted_ops = _topological_sort(plan.operations)
+    planned_paths = {op.path for op in plan.operations}
+
+    # 1. Yield deterministic wiring files immediately
+    for op in sorted_ops:
+        if op.action == "delete":
+            yield GeneratedFile(path=op.path, content="", scope=op.scope)
+            continue
+        if op.path == "src/router.tsx":
+            yield GeneratedFile(path=op.path, content=_deterministic_router(spec), scope=op.scope)
+            continue
+        if op.path == "src/App.tsx":
+            yield GeneratedFile(path=op.path, content=_deterministic_app(spec), scope=op.scope)
+            continue
+        if op.path == "src/types/index.ts":
+            yield GeneratedFile(path=op.path, content=_deterministic_types(spec), scope=op.scope)
+            continue
+
+    # 2. Collect all LLM-generated files (pages + components)
+    llm_ops = [
+        op for op in sorted_ops
+        if op.action != "delete"
+        and op.path not in ("src/router.tsx", "src/App.tsx", "src/types/index.ts")
+        and op.scope == "frontend"
+    ]
+    backend_ops = [op for op in sorted_ops if op.scope == "backend"]
+
+    # 3. Generate ALL frontend pages in a single LLM call
+    if llm_ops:
+        system_parts = [
+            load_prompt("generate_frontend"),
+            load_shared("tech_stack"),
+            load_shared("design_system"),
+        ]
+        system_prompt = "\n\n".join(p for p in system_parts if p)
+
+        # Build a single prompt with full spec + all files to generate
+        file_list = "\n".join(f"- {op.path}: {op.reason}" for op in llm_ops)
+        spec_json = spec.model_dump_json(indent=2, by_alias=True)
+
+        data_strategy = (
+            "Backend is NOT available yet. "
+            "Use localStorage for data persistence with full CRUD. "
+            "Seed 3-5 realistic sample items on first load if localStorage is empty. "
+            "Use useState + localStorage directly. "
+            "For unique IDs use Math.random().toString(36).substring(2, 15) — NEVER crypto.randomUUID() (fails on HTTP)."
+        ) if not include_backend else (
+            "Backend IS available. "
+            "Use @tanstack/react-query with api client from @/lib/api for all CRUD operations."
+        )
+
+        user_content = (
+            f"Generate ALL of these files for the application.\n\n"
+            f"## Files to generate:\n{file_list}\n\n"
+            f"## Full application spec:\n{spec_json}\n\n"
+            f"## Data strategy:\n{data_strategy}\n\n"
+            f"## Output format\n"
+            f"For EACH file, output:\n"
+            f"===FILE: path/to/file.tsx===\n"
+            f"<complete file content>\n"
+            f"===END===\n\n"
+            f"Generate ALL files listed above. Each file must be COMPLETE — no placeholders.\n"
+            f"Make sure all files are consistent with each other (shared types, imports, navigation)."
+        )
+
+        try:
+            response = await acompletion(
+                model=model_id,
+                messages=build_messages(system_prompt, user_content, model_id),
+                api_key=api_key,
+                max_tokens=32000,
+                temperature=0.1,
+                stream=False,
+            )
+            raw_output = response.choices[0].message.content or ""
+        except Exception as e:
+            logger.error(f"[generator] Single-call generation failed: {e}, falling back to per-file")
+            # Fallback to per-file generation
+            async for result in _generate_per_file(llm_ops, spec, model_id, api_key, include_backend, planned_paths):
+                yield result
+            return
+
+        # Parse ===FILE: ...=== blocks
+        file_blocks = re.findall(
+            r'===FILE:\s*(.+?)\s*===\s*\n(.*?)===END===',
+            raw_output,
+            re.DOTALL,
+        )
+
+        generated_paths = set()
+        for path, content in file_blocks:
+            path = path.strip()
+            content = content.strip()
+            if not path or not content:
+                continue
+            content = _strip_fences(content)
+            content = _strip_phantom_imports(content, planned_paths)
+            content = _strip_inline_error_boundary(content, path)
+            content = _ensure_default_export(content, path)
+            logger.info(f"[generator] Generated {path} ({len(content)} chars)")
+            yield GeneratedFile(path=path, content=content, scope="frontend")
+            generated_paths.add(path)
+
+        # Check if any files were missed — generate them individually
+        for op in llm_ops:
+            if op.path not in generated_paths:
+                logger.warning(f"[generator] File {op.path} was missed in single call, generating individually")
+                try:
+                    result = await generate_file(op, spec, None, model_id, api_key, include_backend)
+                    result.content = _strip_phantom_imports(result.content, planned_paths)
+                    result.content = _strip_inline_error_boundary(result.content, op.path)
+                    result.content = _ensure_default_export(result.content, op.path)
+                    yield result
+                except Exception as e:
+                    logger.error(f"[generator] Failed to generate {op.path}: {e}")
+                    yield GeneratedFile(path=op.path, content=f"// GENERATION ERROR: {e}", scope=op.scope)
+
+    # 4. Generate backend files per-file (if any)
+    for op in backend_ops:
+        try:
+            result = await generate_file(op, spec, None, model_id, api_key, include_backend)
+            yield result
+        except Exception as e:
+            logger.error(f"[generator] Failed to generate {op.path}: {e}")
+            yield GeneratedFile(path=op.path, content=f"// GENERATION ERROR: {e}", scope=op.scope)
+
+
+async def _generate_per_file(
+    ops: list[FileOperation],
+    spec: AppSpec,
+    model_id: str,
+    api_key: str,
+    include_backend: bool,
+    planned_paths: set[str],
+) -> AsyncGenerator[GeneratedFile, None]:
+    """Fallback: generate files one at a time."""
+    for op in ops:
+        try:
+            result = await generate_file(op, spec, None, model_id, api_key, include_backend)
+            result.content = _strip_phantom_imports(result.content, planned_paths)
+            result.content = _strip_inline_error_boundary(result.content, op.path)
+            result.content = _ensure_default_export(result.content, op.path)
+            yield result
+        except Exception as e:
+            logger.error(f"[generator] Failed to generate {op.path}: {e}")
+            yield GeneratedFile(path=op.path, content=f"// GENERATION ERROR: {e}", scope=op.scope)
 
 
 async def generate_all(

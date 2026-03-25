@@ -146,12 +146,12 @@ def deterministic_plan(
         ))
         auth_page_paths = [login_path, register_path]
 
-    # Router — depends on all page files (exact paths, not globs)
+    # Router — depends on all page files + Layout (must be written LAST before App.tsx)
     page_paths = [f"src/pages/{screen.name}.tsx" for screen in spec.screens]
     ops.append(FileOperation(
         action="create", path="src/router.tsx",
         reason="Route definitions for all pages",
-        scope="frontend", depends_on=page_paths + auth_page_paths,
+        scope="frontend", depends_on=page_paths + auth_page_paths + ["src/components/layout/Layout.tsx"],
     ))
 
     # App.tsx — wraps with AuthProvider when auth is enabled
@@ -164,17 +164,7 @@ def deterministic_plan(
         scope="frontend", depends_on=app_deps,
     ))
 
-    # Layout
-    layout_reason = "Main layout with sidebar navigation"
-    if not auth_enabled:
-        layout_reason += ". Auth is DISABLED — do NOT import AuthContext or useAuth"
-    ops.append(FileOperation(
-        action="create", path="src/components/layout/Layout.tsx",
-        reason=layout_reason,
-        scope="frontend",
-    ))
-
-    # Pages from screens
+    # Pages from screens — these are independent and generate in parallel
     for screen in spec.screens:
         page_name = screen.name
         path = f"src/pages/{page_name}.tsx"
@@ -183,6 +173,16 @@ def deterministic_plan(
             reason=f"{screen.type.value} page for {screen.entity or 'dashboard'}",
             scope="frontend", depends_on=["src/types/index.ts"],
         ))
+
+    # Layout — depends on pages (so it's written AFTER pages exist)
+    layout_reason = "Main layout with sidebar navigation"
+    if not auth_enabled:
+        layout_reason += ". Auth is DISABLED — do NOT import AuthContext or useAuth"
+    ops.append(FileOperation(
+        action="create", path="src/components/layout/Layout.tsx",
+        reason=layout_reason,
+        scope="frontend", depends_on=page_paths,
+    ))
 
     # --- Backend (optional) ---
     if include_backend and spec.entities:
