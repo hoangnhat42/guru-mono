@@ -265,6 +265,7 @@ async def generate_all(
                 )
             else:
                 result.content = _strip_phantom_imports(result.content, planned_paths)
+                result.content = _ensure_default_export(result.content, op.path)
                 logger.info(f"[generator] Generated {op.path} ({len(result.content)} chars)")
                 yield result
 
@@ -276,6 +277,7 @@ async def generate_all(
         try:
             generated = await generate_file(op, spec, existing, model_id, api_key)
             generated.content = _strip_phantom_imports(generated.content, planned_paths)
+            generated.content = _ensure_default_export(generated.content, op.path)
             logger.info(f"[generator] Generated {op.path} ({len(generated.content)} chars)")
             yield generated
         except Exception as e:
@@ -356,6 +358,47 @@ def _strip_fences(text: str) -> str:
             lines = lines[:-1]  # Remove closing fence
         text = "\n".join(lines)
     return text
+
+
+def _ensure_default_export(content: str, path: str) -> str:
+    """Ensure the file has a default export. LLM often uses named exports
+    for Layout, pages, etc. but router.tsx imports them as default.
+
+    Rules from generate_frontend.md:
+    - Pages in src/pages/ MUST use export default
+    - Layout component MUST use export default
+    """
+    import re
+
+    needs_default = (
+        path.startswith("src/pages/")
+        or "layout" in path.lower()
+    )
+    if not needs_default:
+        return content
+
+    # Already has default export
+    if re.search(r'export\s+default\s+', content):
+        return content
+
+    # Find named export function/const and convert to default
+    # Pattern: "export function Foo(" → "export default function Foo("
+    content = re.sub(
+        r'^(export)\s+(function\s+\w+)',
+        r'export default \2',
+        content,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    # Pattern: "export const Foo =" → "const Foo =\n... export default Foo"
+    if 'export default' not in content:
+        m = re.search(r'^export\s+(?:const|let)\s+(\w+)\s*=', content, re.MULTILINE)
+        if m:
+            name = m.group(1)
+            content = content.replace(f'export const {name}', f'const {name}', 1)
+            content = content.rstrip() + f'\n\nexport default {name};\n'
+
+    return content
 
 
 def _strip_phantom_imports(content: str, planned_paths: set[str]) -> str:
