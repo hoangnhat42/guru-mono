@@ -116,6 +116,13 @@ def deterministic_plan(
         scope="frontend",
     ))
 
+    # Shared components (always generated)
+    ops.append(FileOperation(
+        action="create", path="src/components/ErrorBoundary.tsx",
+        reason="Class-based ErrorBoundary to catch render crashes in data-fetching pages",
+        scope="frontend",
+    ))
+
     # Auth files (when spec.auth.enabled)
     auth_page_paths: list[str] = []
     if auth_enabled:

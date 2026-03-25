@@ -5,6 +5,7 @@ Emits events in the EXACT format the frontend expects:
 - {"type": "assistant", "data": {"content": str}}
 - {"type": "exec_output", "data": {"command": str, "scope": str, "output": str, "exitCode": int, "success": bool}}
 - {"type": "phase_update", "data": {"action": str, "key": str|null, "summary": str|null}}
+- {"type": "file_written", "data": {"path": str, "size": int}}
 - {"type": "refresh_preview", "data": {"reason": str}}
 - {"type": "done", "data": {"id": str, "hasCommands": bool, "commands": int}}
 - {"type": "error", "data": {"error": str}}
@@ -36,6 +37,10 @@ class SSEBridge:
 
     def phase_update(self, action: str, key: str | None = None, summary: str | None = None) -> str:
         return self._event("phase_update", {"action": action, "key": key, "summary": summary})
+
+    def file_written(self, path: str, size: int) -> str:
+        """Emitted after each file is written so the frontend can show a diff panel."""
+        return self._event("file_written", {"path": path, "size": size})
 
     def refresh_preview(self, reason: str = "files_changed") -> str:
         return self._event("refresh_preview", {"reason": reason})

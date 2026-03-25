@@ -304,6 +304,7 @@ class PipelineOrchestrator:
             await self._write_file(container_id, auth_token, generated.path, generated.content)
             files_written.append(generated.path)
             scopes.add(generated.scope)
+            yield sse.file_written(generated.path, len(generated.content))
             yield sse.refresh_preview()
 
         if not files_written:
@@ -460,6 +461,7 @@ class PipelineOrchestrator:
             await self._write_file(container_id, auth_token, generated.path, generated.content)
             files_written.append(generated.path)
             scopes.add(generated.scope)
+            yield sse.file_written(generated.path, len(generated.content))
             yield sse.refresh_preview()
 
         if trace:

@@ -82,6 +82,63 @@ const createMutation = useMutation({
 - Icons: import { Plus, Search, Trash2 } from "lucide-react"
 - ONLY import from pre-installed packages listed in tech_stack
 
+### Error Boundaries
+
+Wrap every data-fetching page in an ErrorBoundary so a single crash doesn't blank the whole app.
+
+Create `src/components/ErrorBoundary.tsx` once and reuse it:
+
+```tsx
+import { Component, ErrorInfo, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+
+interface Props { children: ReactNode; fallback?: ReactNode; }
+interface State { hasError: boolean; }
+
+export class ErrorBoundary extends Component<Props, State> {
+  state: State = { hasError: false };
+  static getDerivedStateFromError(): State { return { hasError: true }; }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[ErrorBoundary]", error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback ?? (
+        <div className="flex flex-col items-center justify-center h-64 gap-3 text-muted-foreground">
+          <p className="text-sm">Đã xảy ra lỗi. Vui lòng thử lại.</p>
+          <Button variant="outline" size="sm" onClick={() => this.setState({ hasError: false })}>
+            Thử lại
+          </Button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+```
+
+Wrap every page that calls an API:
+
+```tsx
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+
+export default function TaskListPage() {
+  return (
+    <ErrorBoundary>
+      <TaskListContent />
+    </ErrorBoundary>
+  );
+}
+function TaskListContent() {
+  // useQuery, table, etc.
+}
+```
+
+**Rules:**
+- ALWAYS generate `src/components/ErrorBoundary.tsx` when generating any page file
+- ALWAYS wrap the page's return in `<ErrorBoundary>` with the data-fetching part in a separate inner component
+- Class component is required (React error boundaries cannot be function components)
+
 ---
 
 ## Auth Generation (when spec.auth.enabled = true)

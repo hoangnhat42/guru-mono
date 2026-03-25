@@ -30,11 +30,12 @@ func SetAIPythonURL(url string) {
 }
 
 // RegisterChatRoutes mounts chat endpoints on the given router group.
-// All routes require authentication.
+// All routes require authentication. Message sending (which triggers LLM generation)
+// is additionally rate-limited to prevent runaway costs.
 func RegisterChatRoutes(rg *gin.RouterGroup) {
 	g := rg.Group("", middleware.RequireAuth())
 	{
-		g.POST("/:containerId/messages", handleSendMessage)
+		g.POST("/:containerId/messages", middleware.RateLimit(), handleSendMessage)
 		g.GET("/:containerId/messages", handleGetMessages)
 	}
 }
