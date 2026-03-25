@@ -1,5 +1,6 @@
-import { FileText, Image, Paperclip, Send, X } from "lucide-react";
+import { FileText, Image, Paperclip, Send, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { toast } from "react-hot-toast";
 import { parseExcelFile } from "@/lib/excel";
 import { analyzeExcelFile, type ExcelAnalysis } from "@/lib/excel-analyzer";
@@ -17,6 +18,8 @@ interface ChatInputProps {
   excelAnalyses?: ExcelAnalysis[];
   onExcelAnalysisAdd?: (analysis: ExcelAnalysis) => void;
   onExcelAnalysisRemove?: (index: number) => void;
+  uiMode?: boolean;
+  onUiModeChange?: (enabled: boolean) => void;
 }
 
 export const ChatInput = ({
@@ -31,6 +34,8 @@ export const ChatInput = ({
   excelAnalyses,
   onExcelAnalysisAdd,
   onExcelAnalysisRemove,
+  uiMode = false,
+  onUiModeChange,
 }: ChatInputProps) => {
   const [attachments, setAttachments] = useState<File[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -351,7 +356,7 @@ export const ChatInput = ({
                   onKeyDown(e);
                 }
               }}
-              placeholder={isProcessing ? "Processing files..." : "What do you want to build?"}
+              placeholder={isProcessing ? "Processing files..." : uiMode ? "Describe the UI you want to build..." : "What do you want to build?"}
               disabled={disabled || isProcessing}
               className="w-full bg-transparent text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] resize-none focus:outline-none py-2 px-0 min-h-[44px] max-h-[120px] text-sm leading-relaxed disabled:opacity-50"
               rows={1}
@@ -396,6 +401,38 @@ export const ChatInput = ({
               <Paperclip className="w-4 h-4" />
               <span>{isProcessing ? "Processing..." : "Attach"}</span>
             </button>
+
+            {/* UI Mode Toggle */}
+            {onUiModeChange && (
+              <button
+                type="button"
+                onClick={() => onUiModeChange(!uiMode)}
+                className={`flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-md transition-all ${
+                  uiMode
+                    ? "bg-[var(--guru-accent)]/15 text-[var(--guru-accent)] border border-[var(--guru-accent)]/30"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] btn-glass"
+                }`}
+                disabled={disabled}
+              >
+                <motion.div
+                  animate={{ scale: uiMode ? 1.1 : 1, rotate: uiMode ? 5 : 0 }}
+                  transition={{ type: "spring", stiffness: 500, damping: 20 }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                </motion.div>
+                <span className="font-medium">UI</span>
+                {uiMode && (
+                  <motion.div
+                    initial={{ width: 0, opacity: 0 }}
+                    animate={{ width: "auto", opacity: 1 }}
+                    exit={{ width: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <span className="text-xs opacity-70">ON</span>
+                  </motion.div>
+                )}
+              </button>
+            )}
           </div>
 
           <div className="text-xs text-[var(--muted-foreground)] text-right">
