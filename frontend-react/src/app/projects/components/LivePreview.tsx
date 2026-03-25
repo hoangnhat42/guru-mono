@@ -81,8 +81,10 @@ export const LivePreview = ({
     prevIsGenerating.current = isGenerating;
   }, [isGenerating, containerId]);
 
-  // Fetch container metadata
+  // Fetch container metadata — freeze during generation to prevent re-renders
   useEffect(() => {
+    if (isGenerating || isWaitingForCleanBuild) return;
+
     const controller = new AbortController();
 
     const fetchContainer = async () => {
@@ -109,10 +111,12 @@ export const LivePreview = ({
       controller.abort();
       clearInterval(interval);
     };
-  }, [containerId]);
+  }, [containerId, isGenerating, isWaitingForCleanBuild]);
 
   // Poll /ready endpoint until the dev server is actually accepting connections
+  // Freeze during generation — the clean-build poll handles readiness after gen
   useEffect(() => {
+    if (isGenerating || isWaitingForCleanBuild) return;
     if (!container || container.status !== "running" || !container.url) return;
     if (isServerReady) return;
 
@@ -140,7 +144,7 @@ export const LivePreview = ({
       controller.abort();
       if (readyPollRef.current) clearInterval(readyPollRef.current);
     };
-  }, [container, containerId, isServerReady]);
+  }, [container, containerId, isServerReady, isGenerating, isWaitingForCleanBuild]);
 
   // Guard: if the iframe navigates outside the preview prefix (e.g. to "/"),
   // reset it back to the correct preview URL so it doesn't show the parent app.

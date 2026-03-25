@@ -450,6 +450,48 @@ def _strip_inline_error_boundary(content: str, path: str) -> str:
     return content
 
 
+# Packages that come with the template — never need installing
+PREINSTALLED_PACKAGES = {
+    "react", "react-dom", "react-router-dom",
+    "tailwindcss", "@tailwindcss/vite", "tailwind-merge", "clsx",
+    "lucide-react", "framer-motion", "sonner",
+    "axios", "@tanstack/react-query", "zustand",
+    "date-fns", "zod", "react-hook-form", "@hookform/resolvers",
+    "recharts",
+}
+
+
+def extract_npm_imports(content: str) -> set[str]:
+    """Extract npm package names imported in the given source code."""
+    import re
+    packages: set[str] = set()
+    for line in content.split("\n"):
+        m = re.match(r'^import\s+.*from\s+["\']([^"\'@./][^"\']*)["\'];?\s*$', line)
+        if not m:
+            m = re.match(r'^import\s+["\']([^"\'@./][^"\']*)["\'];?\s*$', line)
+        if not m:
+            # Also catch: const x = require("pkg")
+            m = re.search(r'require\(["\']([^"\'@./][^"\']*)["\']', line)
+        if m:
+            pkg = m.group(1)
+            base_pkg = pkg.split("/")[0]
+            if pkg.startswith("@"):
+                base_pkg = "/".join(pkg.split("/")[:2])
+            packages.add(base_pkg)
+    return packages
+
+
+def collect_missing_packages(generated_contents: list[str]) -> list[str]:
+    """Given a list of generated file contents, return packages that need installing."""
+    all_imports: set[str] = set()
+    for content in generated_contents:
+        all_imports |= extract_npm_imports(content)
+    missing = all_imports - PREINSTALLED_PACKAGES
+    if missing:
+        logger.info(f"[generator] Missing packages to install: {missing}")
+    return sorted(missing)
+
+
 def _strip_phantom_imports(content: str, planned_paths: set[str]) -> str:
     """Remove import lines that reference @/ paths not in the plan or known libs.
 

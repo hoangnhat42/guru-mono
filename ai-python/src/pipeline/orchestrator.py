@@ -21,7 +21,7 @@ from src.pipeline.classifier import classify, Classification
 from src.pipeline.spec_engine import generate_spec, update_spec, present_spec_to_user
 from src.pipeline.planner import plan_from_spec, deterministic_plan, FilePlan
 from src.pipeline.spec_diff import diff_specs, SpecDiff
-from src.pipeline.generator import generate_all, GeneratedFile
+from src.pipeline.generator import generate_all, GeneratedFile, collect_missing_packages
 from src.pipeline.validator import validate_build, format_errors_for_fix, MAX_FIX_ATTEMPTS
 from src.pipeline.base import load_prompt, build_messages
 from src.pipeline.templates import match_template, get_template
@@ -299,6 +299,7 @@ class PipelineOrchestrator:
 
         # Generate and write files
         files_written: list[str] = []
+        generated_contents: list[str] = []
         scopes: set[str] = set()
         files_done = 0
 
@@ -322,6 +323,7 @@ class PipelineOrchestrator:
             yield sse.status("writing", f"Writing {generated.path} ({files_done}/{plan.estimated_files})")
             await self._write_file(container_id, auth_token, generated.path, generated.content)
             files_written.append(generated.path)
+            generated_contents.append(generated.content)
             scopes.add(generated.scope)
             yield sse.file_written(generated.path, len(generated.content))
             yield sse.refresh_preview()
@@ -334,6 +336,9 @@ class PipelineOrchestrator:
 
         if trace:
             trace.step_end("generate", result=len(files_written))
+
+        # Auto-install missing npm packages before build
+        await self._install_missing_packages(container_id, auth_token, generated_contents)
 
         # Validate + multi-attempt fix loop
         yield sse.status("fixing", "Checking build...")
@@ -519,6 +524,7 @@ class PipelineOrchestrator:
         if trace:
             trace.step_start("generate")
         files_written: list[str] = []
+        generated_contents: list[str] = []
         scopes: set[str] = set()
         files_done = 0
 
@@ -541,12 +547,17 @@ class PipelineOrchestrator:
             yield sse.status("writing", f"Writing {generated.path} ({files_done}/{plan.estimated_files})")
             await self._write_file(container_id, auth_token, generated.path, generated.content)
             files_written.append(generated.path)
+            generated_contents.append(generated.content)
             scopes.add(generated.scope)
             yield sse.file_written(generated.path, len(generated.content))
             yield sse.refresh_preview()
 
         if trace:
             trace.step_end("generate", result=len(files_written))
+
+        # Auto-install missing npm packages before build
+        if generated_contents:
+            await self._install_missing_packages(container_id, auth_token, generated_contents)
 
         # Step 4: Validate + multi-attempt fix loop
         if files_written:
@@ -801,6 +812,33 @@ class PipelineOrchestrator:
                 json={"path": path, "content": content},
                 headers=self.backend_client._headers(auth_token),
             )
+
+    async def _install_missing_packages(
+        self, container_id: str, auth_token: str, generated_contents: list[str]
+    ):
+        """Detect npm packages imported in generated code that aren't pre-installed, and bun add them."""
+        missing = collect_missing_packages(generated_contents)
+        if not missing:
+            return
+        pkg_list = " ".join(missing)
+        logger.info(f"[pipeline] Installing missing packages: {pkg_list}")
+        try:
+            async with self.backend_client.create_client() as http:
+                resp = await http.post(
+                    f"/containers/{container_id}/exec",
+                    json={"command": f"bun add {pkg_list} 2>&1 | tail -20", "scope": "frontend"},
+                    headers=self.backend_client._headers(auth_token),
+                    timeout=60.0,
+                )
+                if resp.status_code < 400:
+                    data = resp.json()
+                    if data.get("exitCode", 0) != 0:
+                        output = data.get("stdout", "") + data.get("stderr", "")
+                        logger.warning(f"[pipeline] bun add failed: {output}")
+                    else:
+                        logger.info(f"[pipeline] Installed: {pkg_list}")
+        except Exception as e:
+            logger.warning(f"[pipeline] Failed to install packages: {e}")
 
     async def _complete_phase(self, container_id: str, auth_token: str, phase_key: str, summary: str):
         """Mark a phase as completed."""

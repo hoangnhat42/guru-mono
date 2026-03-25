@@ -11,9 +11,10 @@ to generate, output the COMPLETE file content.
 - Computed values from state (filter, map, reduce) MUST be inside the component
 
 ### Imports
-- Import from pre-installed packages freely: react, react-router-dom, lucide-react, @tanstack/react-query, sonner
-- Import shadcn/ui components from @/components/ui/ (these are always available)
+- Import from pre-installed packages freely: react, react-dom, react-router-dom, lucide-react, framer-motion, sonner, axios, @tanstack/react-query, zustand, date-fns, zod, react-hook-form, @hookform/resolvers, recharts, tailwind-merge, clsx
+- Import shadcn/ui components from @/components/ui/ (always available)
 - Import types from @/types (always available)
+- You may import other npm packages if needed — they will be auto-installed
 - NEVER import layout components (Sidebar, Header, Footer, Layout) in page files — Layout is handled by the router
 - NEVER import ErrorBoundary — error handling is at the router level
 - For App.tsx: use a simple layout with direct <Routes> — NO wrapper layout components
