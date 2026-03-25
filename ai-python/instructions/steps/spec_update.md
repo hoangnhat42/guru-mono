@@ -12,6 +12,8 @@ produce an UPDATED spec.
 - Increment the "version" field by 1
 - Maintain referential integrity (no orphan references)
 - Parent entities before child entities in the entities array
+- Every dashboard widget MUST have a "label" field (string)
+- Field "default" values MUST be strings (e.g. "false" not false)
 
 ## Output Format
 Respond with ONLY the complete updated spec JSON (not a diff). The output must be

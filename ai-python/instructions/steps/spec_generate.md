@@ -31,7 +31,7 @@ conform exactly to this schema:
     }
   ],
   "screens": [
-    { "name": "Dashboard", "route": "/", "type": "dashboard", "widgets": [...] },
+    { "name": "Dashboard", "route": "/", "type": "dashboard", "widgets": [{"type": "stat_card", "label": "Total Items", "entity": "EntityName", "query": "count"}, {"type": "chart", "label": "Items by Status", "entity": "EntityName", "chart_type": "pie", "group_by": "status"}] },
     { "name": "EntityList", "route": "/entities", "type": "list", "entity": "EntityName", "features": ["search", "filter", "sort", "pagination"], "actions": ["create", "edit", "delete"] },
     { "name": "EntityForm", "route": "/entities/new", "type": "form", "entity": "EntityName", "fields": ["field_name", "status", "ref_id"] }
   ],
@@ -62,13 +62,15 @@ conform exactly to this schema:
 - Entity names: PascalCase, singular (e.g., "PurchaseOrder")
 - Foreign keys: use "reference": "EntityName.id"
 - Enum fields MUST have "enum_values" list
+- Field "default" values MUST be strings (e.g. "false" not false, "0" not 0)
 - Parent tables BEFORE child tables (referenced entity first)
 
 ### Screens
 - Route "/" is ALWAYS the dashboard or main page
 - List pages: include search, filter, sort, pagination features
 - Form pages: list the field names to show
-- Dashboard: include widgets (stat_card, chart) referencing entities
+- Dashboard: include widgets (stat_card, chart) referencing entities. Every widget MUST have a "label" field (human-readable title, e.g. "Total Tasks", "Tasks by Status")
+- Widget format: `{"type": "stat_card", "label": "Total Items", "entity": "Item", "query": "count"}` or `{"type": "chart", "label": "Items by Status", "entity": "Item", "chart_type": "pie", "group_by": "status"}`
 
 ### API Endpoints
 - Follow REST conventions: GET (list/get), POST (create), PUT (update), DELETE (delete)

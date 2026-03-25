@@ -40,17 +40,27 @@ async def classify(
     # Quick heuristic shortcuts (avoid LLM call for obvious cases)
     msg_lower = message.strip().lower()
 
+    # Social / conversational messages (greetings, "who are you", help)
+    social_patterns = [
+        "bạn là ai", "bạn là gì", "hello", "hi", "hey", "xin chào",
+        "chào", "help", "giúp", "who are you", "what are you",
+        "what can you do", "bạn làm được gì",
+    ]
+    if any(p in msg_lower for p in social_patterns) and len(msg_lower) < 50:
+        return Classification(intent="question", description="Social/conversational message")
+
     # Confirmations
     confirm_words = {
         "yes", "ok", "okay", "sure", "go ahead", "looks good", "looks great",
         "được", "ổn", "đúng rồi", "làm đi", "bắt đầu", "tiếp tục",
         "build", "start", "proceed", "continue", "do it", "ship it",
         "build it", "create it", "make it", "match", "matched",
+        "confirm", "approved", "lgtm", "đồng ý", "ok luôn", "oke",
     }
-    if msg_lower in confirm_words or (len(msg_lower) < 20 and any(w in msg_lower for w in confirm_words)):
+    if msg_lower in confirm_words or (len(msg_lower) < 30 and any(w in msg_lower for w in confirm_words)):
         return Classification(intent="confirm", description="User confirms the plan")
 
-    # New project (first message, no spec)
+    # New project (first message, no spec, no history)
     if not has_spec and not history_summary:
         return Classification(
             intent="new_project",

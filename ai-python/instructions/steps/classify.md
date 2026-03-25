@@ -9,7 +9,7 @@ Respond with ONLY valid JSON (no markdown fences, no explanation):
 
 ```
 {
-  "intent": "new_project" | "edit" | "question" | "fix_bug" | "confirm" | "generate_tests",
+  "intent": "new_project" | "edit" | "question" | "fix_bug" | "confirm" | "generate_tests" | "social",
   "scope": {
     "entities": ["EntityName", ...],
     "pages": ["PageName", ...],
@@ -50,6 +50,11 @@ Respond with ONLY valid JSON (no markdown fences, no explanation):
 - User explicitly asks to generate tests, write tests, add test coverage
 - "generate tests", "write unit tests", "add tests for my app", "create test files"
 - Always requires an existing spec (entities + screens)
+
+### "social"
+- Greetings, self-introduction requests, or general chit-chat NOT about building an app
+- "hello", "who are you?", "bạn là ai?", "what can you do?", "help"
+- Do NOT classify as new_project — these are conversational, not app requests
 
 ### "question"
 - User asks about the project without wanting code changes

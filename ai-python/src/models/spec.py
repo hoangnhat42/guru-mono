@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -68,6 +68,15 @@ class FieldSpec(BaseModel):
     enum_values: Optional[list[str]] = None
     description: Optional[str] = None
 
+    @field_validator("default", mode="before")
+    @classmethod
+    def coerce_default_to_str(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        if isinstance(v, bool):
+            return str(v).lower()  # False -> "false", True -> "true"
+        return str(v)
+
     @model_validator(mode="after")
     def check_enum_values(self):
         if self.type == FieldType.enum and not self.enum_values:
@@ -106,11 +115,22 @@ class EntitySpec(BaseModel):
 class WidgetSpec(BaseModel):
     """A dashboard widget."""
     type: str  # stat_card, chart, activity_feed, etc.
-    label: str
+    label: str = ""
+    title: Optional[str] = None  # AI sometimes sends 'title' instead of 'label'
     entity: Optional[str] = None
     chart_type: Optional[str] = None  # pie, bar, line, area
     group_by: Optional[str] = None
     query: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def fill_label_from_title(cls, data: dict) -> dict:
+        if isinstance(data, dict):
+            if not data.get("label") and data.get("title"):
+                data["label"] = data["title"]
+            elif not data.get("label"):
+                data["label"] = data.get("type", "Widget")
+        return data
 
 
 class ScreenSpec(BaseModel):

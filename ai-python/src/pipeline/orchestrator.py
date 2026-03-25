@@ -77,9 +77,11 @@ class PipelineOrchestrator:
             current_spec = None
             if current_spec_json:
                 try:
-                    current_spec, _ = parse_spec(current_spec_json)
-                except Exception:
-                    pass
+                    current_spec, errors = parse_spec(current_spec_json)
+                    if errors:
+                        logger.warning(f"[pipeline] Spec parse warnings: {errors}")
+                except Exception as e:
+                    logger.error(f"[pipeline] Spec parse failed: {e}")
 
             has_spec = current_spec is not None and len(current_spec.entities) > 0
             history_summary = self._summarize_history(history)
@@ -101,8 +103,8 @@ class PipelineOrchestrator:
             # Route based on intent
             # -----------------------------------------------------------
 
-            if classification.intent == "question":
-                trace.step_skip("spec", "question intent")
+            if classification.intent in ("question", "social"):
+                trace.step_skip("spec", f"{classification.intent} intent")
                 async for event in self._handle_question(message, history, sse):
                     yield event
                 trace.finish()
@@ -123,7 +125,17 @@ class PipelineOrchestrator:
                     ):
                         yield event
                 else:
-                    yield sse.assistant("I don't have a plan to confirm yet. Could you describe what you'd like to build?")
+                    # No spec found — log for debugging and give helpful message
+                    logger.warning(
+                        f"[pipeline] Confirm intent but no spec. "
+                        f"current_spec_json exists: {current_spec_json is not None}, "
+                        f"current_spec parsed: {current_spec is not None}"
+                    )
+                    yield sse.assistant(
+                        "I don't have a project plan to confirm yet. "
+                        "Please describe what you'd like to build — for example: "
+                        "\"Build me a Todo app\" or \"Create an inventory management system\"."
+                    )
                     yield sse.done(None)
                     yield sse.done_marker()
                 trace.finish()
@@ -223,7 +235,17 @@ class PipelineOrchestrator:
             trace.step_end("spec", result={"template": template_slug} if template_slug else spec)
 
         # Save spec to backend-go
-        await self._save_spec(container_id, auth_token, spec)
+        saved = await self._save_spec(container_id, auth_token, spec)
+        if not saved:
+            logger.error(f"[pipeline] CRITICAL: Spec save failed for {container_id}")
+            yield sse.assistant("⚠️ Generated the spec but failed to save it. Please try again.")
+            yield sse.done(None)
+            yield sse.done_marker()
+            return
+
+        # Emit spec_saved event so frontend can update the spec panel
+        spec_json = spec.model_dump(by_alias=True, mode="json")
+        yield sse.spec_saved(spec_json, spec.version)
 
         # Present spec to user
         summary = await present_spec_to_user(spec)
@@ -390,7 +412,10 @@ class PipelineOrchestrator:
             )
             if updated_spec and not errors:
                 spec = updated_spec
-                await self._save_spec(container_id, auth_token, spec)
+                saved = await self._save_spec(container_id, auth_token, spec)
+                if saved:
+                    spec_json = spec.model_dump(by_alias=True, mode="json")
+                    yield sse.spec_saved(spec_json, spec.version)
                 if trace:
                     trace.step_end("spec", result=spec)
             else:
@@ -510,8 +535,16 @@ class PipelineOrchestrator:
         """Handle a question with a single LLM call (no code generation)."""
         from litellm import acompletion
 
+        system_content = (
+            "You are GURU, an AI-powered full-stack development platform. "
+            "You help users build, modify, and deploy containerized web applications via chat. "
+            "Answer the user's question concisely. "
+            "IMPORTANT: Always respond in the same language as the user's message. "
+            "If the user writes in Vietnamese, respond in Vietnamese. "
+            "If the user writes in English, respond in English."
+        )
         messages = [
-            {"role": "system", "content": "You are GURU, an AI assistant for web app development. Answer the user's question concisely."},
+            {"role": "system", "content": system_content},
             *history[-10:],
             {"role": "user", "content": message},
         ]
@@ -652,18 +685,27 @@ class PipelineOrchestrator:
     # Backend-Go API helpers
     # ------------------------------------------------------------------
 
-    async def _save_spec(self, container_id: str, auth_token: str, spec: AppSpec):
-        """Save spec to backend-go via PUT /containers/:id/spec."""
+    async def _save_spec(self, container_id: str, auth_token: str, spec: AppSpec) -> bool:
+        """Save spec to backend-go via PUT /containers/:id/spec.
+
+        Returns True on success, False on failure.
+        Uses mode='json' to ensure datetime objects are serialized properly.
+        """
         try:
-            spec_json = spec.model_dump(by_alias=True)
+            spec_json = spec.model_dump(by_alias=True, mode="json")
             async with self.backend_client.create_client() as http:
-                await http.put(
+                resp = await http.put(
                     f"/containers/{container_id}/spec",
                     json={"spec": spec_json},
                     headers=self.backend_client._headers(auth_token),
                 )
+                if resp.status_code not in (200, 201):
+                    logger.error(f"[pipeline] Spec save returned {resp.status_code}: {resp.text}")
+                    return False
+                return True
         except Exception as e:
-            logger.warning(f"[pipeline] Failed to save spec: {e}")
+            logger.error(f"[pipeline] Failed to save spec: {e}")
+            return False
 
     async def _get_file_tree(self, container_id: str, auth_token: str) -> str:
         """Get file tree from backend-go."""

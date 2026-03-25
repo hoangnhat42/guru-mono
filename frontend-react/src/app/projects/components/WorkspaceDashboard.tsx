@@ -100,6 +100,87 @@ const statusOrder: GenerationStatus[] = [
   "generating_frontend", "building", "fixing_errors", "ready"
 ];
 
+// --- Extracted sub-components (outside parent to avoid re-mount on every keystroke) ---
+
+const WelcomeMessage = () => (
+  <div className="flex flex-col items-start mb-4">
+    <div className="flex items-center gap-2 mb-2">
+      <img
+        className="size-6 rounded"
+        src="/logo-no-text-light.png"
+        alt="Guru Avatar"
+      />
+      <span className="text-xs font-medium text-[var(--foreground)]">
+        Guru
+      </span>
+    </div>
+    <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
+      <p className="text-sm leading-relaxed text-[var(--foreground)] mb-2">
+        Welcome to GURU! I&apos;m here to help you build,
+        modify, and deploy your application.
+      </p>
+      <p className="text-sm leading-relaxed text-[var(--muted-foreground)] mb-0">
+        Just describe what you&apos;d like to build or change, and I&apos;ll help
+        you make it happen!
+      </p>
+    </div>
+  </div>
+);
+
+const StatusDot = ({ status }: { status: "offline" | "starting" | "running" | "connected" }) => {
+  const colors = {
+    offline: "bg-gray-400",
+    starting: "bg-yellow-400 animate-pulse",
+    running: "bg-green-400",
+    connected: "bg-green-400",
+  };
+  return <span className={`inline-block w-2 h-2 rounded-full ${colors[status]}`} />;
+};
+
+const GenerationProgressBar = ({
+  generationStatus,
+  statusMessage,
+}: {
+  generationStatus: GenerationStatus;
+  statusMessage: string;
+}) => {
+  if (generationStatus === "idle") return null;
+
+  const currentIndex = statusOrder.indexOf(generationStatus);
+  const progress = generationStatus === "ready" ? 100 : Math.max(5, ((currentIndex + 1) / statusOrder.length) * 100);
+  const config = statusConfig[generationStatus];
+
+  return (
+    <div className="px-4 py-2 bg-white/50 dark:bg-gray-900/50 border-b border-neutral-200 dark:border-gray-800/30">
+      <div className="flex items-center justify-between mb-1.5">
+        <div className="flex items-center gap-2">
+          {generationStatus !== "ready" ? (
+            <Loader2 className={`w-3.5 h-3.5 animate-spin ${config.color}`} />
+          ) : (
+            <CheckCircle className="w-3.5 h-3.5 text-green-400" />
+          )}
+          <span className={`text-xs font-medium ${config.color}`}>
+            {statusMessage || config.label}
+          </span>
+        </div>
+        <span className="text-xs text-gray-400">{Math.round(progress)}%</span>
+      </div>
+      <div className="w-full h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ease-out ${
+            generationStatus === "ready"
+              ? "bg-green-400"
+              : generationStatus === "fixing_errors"
+              ? "bg-red-400"
+              : "bg-gradient-to-r from-blue-400 to-cyan-400"
+          }`}
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+    </div>
+  );
+};
+
 interface ProjectInfo {
   name: string;
   description?: string;
@@ -450,6 +531,9 @@ export const WorkspaceDashboard = ({
                           detail: { type: "refresh", containerId },
                         })
                       );
+                    } else if (data.type === "spec_saved") {
+                      // Spec was persisted — refresh the spec panel
+                      setSpecRefreshKey((k) => k + 1);
                     } else if (data.type === "phase_update") {
                       // Refresh phases and spec from server
                       getPhases(containerId).then(setPhases).catch(() => {});
@@ -791,6 +875,9 @@ export const WorkspaceDashboard = ({
                 detail: { type: "refresh", containerId },
               })
             );
+          } else if (data.type === "spec_saved") {
+            // Spec was persisted — refresh the spec panel
+            setSpecRefreshKey((k) => k + 1);
           } else if (data.type === "phase_update") {
             // Refresh phases from server
             getPhases(containerId).then(setPhases).catch(() => {});
@@ -1062,80 +1149,6 @@ export const WorkspaceDashboard = ({
     }
   };
 
-  const WelcomeMessage = () => (
-    <div className="flex flex-col items-start mb-4">
-      <div className="flex items-center gap-2 mb-2">
-        <img
-          className="size-6 rounded"
-          src="/logo-no-text-light.png"
-          alt="Guru Avatar"
-        />
-        <span className="text-xs font-medium text-[var(--foreground)]">
-          Guru
-        </span>
-      </div>
-      <div className="rounded-xl bg-neutral-50/80 dark:bg-gray-800/30 border border-neutral-200/60 dark:border-gray-700/30 px-3.5 py-3 w-full">
-        <p className="text-sm leading-relaxed text-[var(--foreground)] mb-2">
-          Welcome to GURU! I&apos;m here to help you build,
-          modify, and deploy your application.
-        </p>
-        <p className="text-sm leading-relaxed text-[var(--muted-foreground)] mb-0">
-          Just describe what you&apos;d like to build or change, and I&apos;ll help
-          you make it happen!
-        </p>
-      </div>
-    </div>
-  );
-
-  // Status indicator dot component
-  const StatusDot = ({ status }: { status: "offline" | "starting" | "running" | "connected" }) => {
-    const colors = {
-      offline: "bg-gray-400",
-      starting: "bg-yellow-400 animate-pulse",
-      running: "bg-green-400",
-      connected: "bg-green-400",
-    };
-    return <span className={`inline-block w-2 h-2 rounded-full ${colors[status]}`} />;
-  };
-
-  // Generation progress bar
-  const GenerationProgressBar = () => {
-    if (generationStatus === "idle") return null;
-
-    const currentIndex = statusOrder.indexOf(generationStatus);
-    const progress = generationStatus === "ready" ? 100 : Math.max(5, ((currentIndex + 1) / statusOrder.length) * 100);
-    const config = statusConfig[generationStatus];
-
-    return (
-      <div className="px-4 py-2 bg-white/50 dark:bg-gray-900/50 border-b border-neutral-200 dark:border-gray-800/30">
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-2">
-            {generationStatus !== "ready" ? (
-              <Loader2 className={`w-3.5 h-3.5 animate-spin ${config.color}`} />
-            ) : (
-              <CheckCircle className="w-3.5 h-3.5 text-green-400" />
-            )}
-            <span className={`text-xs font-medium ${config.color}`}>
-              {statusMessage || config.label}
-            </span>
-          </div>
-          <span className="text-xs text-gray-400">{Math.round(progress)}%</span>
-        </div>
-        <div className="w-full h-1 bg-gray-200 dark:bg-gray-800 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-500 ease-out ${
-              generationStatus === "ready"
-                ? "bg-green-400"
-                : generationStatus === "fixing_errors"
-                ? "bg-red-400"
-                : "bg-gradient-to-r from-blue-400 to-cyan-400"
-            }`}
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </div>
-    );
-  };
 
   return (
     <div className="flex h-screen bg-background text-foreground relative overflow-hidden">
@@ -1388,7 +1401,7 @@ export const WorkspaceDashboard = ({
                 <span className="text-xs font-medium text-gray-600 dark:text-white/70 uppercase tracking-wider">Chat</span>
               </div>
 
-              <GenerationProgressBar />
+              <GenerationProgressBar generationStatus={generationStatus} statusMessage={statusMessage} />
 
               <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
                 <div className="space-y-6">
@@ -1596,7 +1609,7 @@ export const WorkspaceDashboard = ({
                   </div>
 
                   {/* Generation Progress Bar */}
-                  <GenerationProgressBar />
+                  <GenerationProgressBar generationStatus={generationStatus} statusMessage={statusMessage} />
 
                   <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 custom-scrollbar relative z-10">
                     <div className="space-y-6">

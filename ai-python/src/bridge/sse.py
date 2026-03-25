@@ -42,6 +42,10 @@ class SSEBridge:
         """Emitted after each file is written so the frontend can show a diff panel."""
         return self._event("file_written", {"path": path, "size": size})
 
+    def spec_saved(self, spec: dict, version: int) -> str:
+        """Emitted after spec is persisted so the frontend can update the spec panel."""
+        return self._event("spec_saved", {"spec": spec, "version": version})
+
     def refresh_preview(self, reason: str = "files_changed") -> str:
         return self._event("refresh_preview", {"reason": reason})
 
