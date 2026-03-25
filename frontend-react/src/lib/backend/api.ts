@@ -321,7 +321,8 @@ export function sendChatMessageStream(
   onMessage: (data: any) => void,
   onError?: (error: string) => void,
   onComplete?: () => void,
-  mode: "default" | "ui" = "default"
+  mode: "default" | "ui" = "default",
+  uiMode?: boolean
 ): () => void {
   let abortController = new AbortController();
 
@@ -333,7 +334,7 @@ export function sendChatMessageStream(
       "Content-Type": "application/json",
       ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ message, attachments, stream: true, mode }),
+    body: JSON.stringify({ message, attachments, stream: true, mode, uiMode: uiMode || false }),
     signal: abortController.signal,
   })
     .then(async (response) => {
