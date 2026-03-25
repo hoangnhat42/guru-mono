@@ -129,48 +129,57 @@ async def update_spec(
 
 
 async def present_spec_to_user(spec: AppSpec) -> str:
-    """Format the spec as a human-readable summary for the user to confirm.
+    """Format the spec as a friendly, non-technical summary.
 
-    This is NOT an LLM call — just formatting.
+    Shows what the app will look like from a USER perspective —
+    no database tables, no API endpoints, no internal field types.
     """
     lines = []
-    lines.append(f"**{spec.project.name}** — {spec.project.description}")
+    lines.append(f"I'll build **{spec.project.name}** for you!")
     lines.append("")
 
+    # Describe data in user-friendly terms
     if spec.entities:
-        lines.append("### Entities")
         for entity in spec.entities:
-            desc = f" — {entity.description}" if entity.description else ""
-            lines.append(f"- **{entity.name}** (`{entity.table}`){desc}")
+            fields = []
             for f in entity.fields:
-                if f.primary:
+                if f.primary or f.name in ("created_at", "updated_at", "id"):
                     continue
-                if f.name in ("created_at", "updated_at"):
-                    continue
-                extras = []
-                if f.required:
-                    extras.append("required")
-                if f.reference:
-                    extras.append(f"→ {f.reference}")
                 if f.enum_values:
-                    extras.append(f"[{', '.join(f.enum_values)}]")
-                extra_str = f" ({', '.join(extras)})" if extras else ""
-                lines.append(f"  - `{f.name}`: {f.type.value}{extra_str}")
+                    fields.append(f"{f.name} ({', '.join(f.enum_values)})")
+                else:
+                    fields.append(f.name)
+            if fields:
+                lines.append(f"Each **{entity.name.lower()}** will have: {', '.join(fields)}")
         lines.append("")
 
+    # Describe pages in plain language
     if spec.screens:
-        lines.append("### Pages")
+        page_descriptions = []
         for screen in spec.screens:
-            entity_str = f" [{screen.entity}]" if screen.entity else ""
-            features_str = f" — {', '.join(screen.features)}" if screen.features else ""
-            lines.append(f"- **{screen.name}** (`{screen.route}`) {screen.type.value}{entity_str}{features_str}")
-        lines.append("")
+            if screen.type.value == "dashboard":
+                page_descriptions.append("A **dashboard** with stats and charts")
+            elif screen.type.value == "list":
+                features = []
+                if "search" in screen.features:
+                    features.append("search")
+                if "filter" in screen.features:
+                    features.append("filter")
+                if "sort" in screen.features:
+                    features.append("sort")
+                feat_str = f" with {', '.join(features)}" if features else ""
+                page_descriptions.append(f"A **{screen.entity or 'data'} list**{feat_str}")
+            elif screen.type.value == "form":
+                if "edit" in screen.name.lower():
+                    page_descriptions.append(f"An **edit form** for {screen.entity or 'items'}")
+                else:
+                    page_descriptions.append(f"A **create form** for new {screen.entity or 'items'}")
 
-    if spec.api.endpoints:
-        lines.append(f"### API Endpoints ({len(spec.api.endpoints)} total)")
-        for ep in spec.api.endpoints:
-            lines.append(f"- `{ep.method.value} {spec.api.prefix}{ep.path}` → {ep.handler}")
-        lines.append("")
+        if page_descriptions:
+            lines.append("**Pages I'll create:**")
+            for desc in page_descriptions:
+                lines.append(f"- {desc}")
+            lines.append("")
 
-    lines.append("Does this match what you had in mind? Any changes before I start building?")
+    lines.append("Ready to build? Say **yes** or tell me what to change.")
     return "\n".join(lines)
