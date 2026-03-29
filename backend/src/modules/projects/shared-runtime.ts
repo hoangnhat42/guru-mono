@@ -68,12 +68,13 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
   // Ensure package.json exists with required deps
   await ensureBackendPackageJson(backendDir);
 
-  // Rewrite db/index.ts to use project-specific schema
+  // Always create db/index.ts with project-specific schema search_path
   const schemaName = `p_${projectId.replace(/-/g, "_")}`;
-  const dbIndexPath = join(backendDir, "src", "db", "index.ts");
+  const dbDir = join(backendDir, "src", "db");
+  const dbIndexPath = join(dbDir, "index.ts");
   try {
-    await stat(dbIndexPath);
-    const { writeFile: writeFs } = await import("fs/promises");
+    const { mkdir: mkdirFs, writeFile: writeFs } = await import("fs/promises");
+    await mkdirFs(dbDir, { recursive: true });
     const dbCode = `import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
@@ -84,8 +85,8 @@ export const db = drizzle(sql, { schema });
 `;
     await writeFs(dbIndexPath, dbCode);
     logger.info({ projectId, schemaName }, "Configured DB with project schema");
-  } catch {
-    // No db/index.ts — skip
+  } catch (err) {
+    logger.warn({ err, projectId }, "Failed to create db/index.ts");
   }
 
   // Install dependencies
