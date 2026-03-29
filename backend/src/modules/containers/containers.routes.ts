@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { v4 as uuidv4 } from "uuid";
 import * as containerService from "./containers.service";
+import * as monitor from "./container-monitor";
 import { containerParamsSchema } from "./containers.schema";
 
 export const containerRoutes = new Hono()
@@ -18,6 +19,9 @@ export const containerRoutes = new Hono()
         imageName,
         containerId
       );
+      // Start error monitoring
+      monitor.startMonitoring(container.id);
+
       return c.json({
         success: true,
         containerId: container.id,
@@ -43,6 +47,7 @@ export const containerRoutes = new Hono()
     async (c) => {
       const { containerId } = c.req.valid("param");
       const { port } = await containerService.startContainer(containerId);
+      monitor.startMonitoring(containerId);
       return c.json({
         success: true,
         containerId,
@@ -59,6 +64,7 @@ export const containerRoutes = new Hono()
     zValidator("param", containerParamsSchema),
     async (c) => {
       const { containerId } = c.req.valid("param");
+      monitor.stopMonitoring(containerId);
       await containerService.stopContainer(containerId);
       return c.json({
         success: true,
@@ -66,6 +72,16 @@ export const containerRoutes = new Hono()
         status: "stopped",
         message: "Container stopped successfully",
       });
+    }
+  )
+
+  .get(
+    "/:containerId/errors",
+    zValidator("param", containerParamsSchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      const errors = await monitor.getUnresolvedErrors(containerId);
+      return c.json({ success: true, errors });
     }
   )
 
