@@ -57,7 +57,7 @@ export const projectRoutes = new Hono()
     async (c) => {
       const { id } = c.req.valid("param");
       const project = await projectService.getProject(id);
-      if (project.phase !== "planning") {
+      if (project.phase !== "planning" && project.phase !== "setup") {
         throw new (await import("../../lib/errors")).AppError(
           "INVALID_PHASE",
           `Cannot confirm plan in phase: ${project.phase}`,

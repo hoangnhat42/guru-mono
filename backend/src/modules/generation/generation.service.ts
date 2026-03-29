@@ -41,7 +41,13 @@ async function getProjectPhase(projectId: string): Promise<string> {
     .select({ phase: projects.phase })
     .from(projects)
     .where(eq(projects.id, projectId));
-  return project?.phase || "planning";
+  const phase = project?.phase || "planning";
+  // Auto-transition setup → planning on first interaction
+  if (phase === "setup") {
+    await db.update(projects).set({ phase: "planning" }).where(eq(projects.id, projectId));
+    return "planning";
+  }
+  return phase;
 }
 
 const openai = new OpenAI({
