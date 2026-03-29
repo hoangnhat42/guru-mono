@@ -153,10 +153,29 @@ After generating code, say something like:
 
 Do NOT mention technical details like DATABASE_URL, search_path, schemas, ports, or commands.
 
-## API Calls from Frontend
+## API Calls from Frontend — CRITICAL
 
-When frontend calls backend API:
-- Define: const API_BASE = window.location.pathname.replace(/\/$/, '');
-- Use: fetch(\`\${API_BASE}/api/todos\`)
+When frontend calls backend API, ALWAYS use this exact pattern:
+
+```
+const [data, setData] = useState([]);
+useEffect(() => {
+  const base = window.location.pathname.replace(/\/$/, '');
+  fetch(\`\${base}/api/todos\`).then(r => r.json()).then(setData);
+}, []);
+```
+
+Rules:
+- ALWAYS access window.location INSIDE useEffect (never at module level or in render)
+- NEVER use window.location outside of useEffect or event handlers — it breaks static export
 - NEVER use fetch("/api/...") with leading slash
 - NEVER hardcode localhost or port numbers
+
+## When User Asks for Database/Backend
+
+When user says "save to database" or "lưu vào database", you MUST do BOTH in ONE response:
+1. Generate backend files (schema, index.ts with routes)
+2. AND update src/app/page.tsx to replace mock data with API calls
+
+NEVER generate backend without updating frontend. NEVER tell user to do it separately.
+Both <dec-write> blocks must be in the same response.
