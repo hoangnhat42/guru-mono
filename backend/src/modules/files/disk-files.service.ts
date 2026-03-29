@@ -5,10 +5,12 @@ import { logger } from "../../lib/logger";
 const DATA_DIR = process.env.DATA_DIR || join(process.cwd(), "..", "data", "projects");
 
 function validatePath(projectId: string, filePath: string): void {
-  const srcDir = getSrcDir(projectId);
-  const resolved = resolve(srcDir, filePath);
-  // Prevent directory traversal
-  if (!resolved.startsWith(srcDir)) {
+  const projectDir = getProjectDir(projectId);
+  // Backend files resolve against project root, frontend against src/
+  const baseDir = filePath.startsWith("backend/") ? projectDir : getSrcDir(projectId);
+  const resolved = resolve(baseDir, filePath);
+  // Prevent directory traversal — must stay within project dir
+  if (!resolved.startsWith(projectDir)) {
     throw new Error(`Path traversal detected: ${filePath}`);
   }
 }

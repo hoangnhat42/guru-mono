@@ -119,5 +119,8 @@ export const db = drizzle(sql, { schema });
 - When you add new packages to package.json, the platform auto-installs them on next build
 - When you write backend code, the platform auto-deploys it — just write the code
 - If there's a missing dependency error, fix it by adding the package to package.json via <dec-write>, the platform will install it
-- When frontend calls backend API, ALWAYS use relative URLs: fetch("/api/todos") — NEVER hardcode localhost or port numbers
-- The platform automatically routes /api/* to the backend — the user does not need to know about ports
+- When frontend calls backend API, use the pattern: fetch(\`\${window.location.pathname.replace(/\/$/, '')}/api/todos\`) to make API calls relative to the preview path
+- Simpler alternative: define const API_BASE = window.location.pathname.replace(/\/$/, ''); then use fetch(\`\${API_BASE}/api/todos\`)
+- NEVER use fetch("/api/...") with leading slash — it bypasses the preview routing
+- NEVER hardcode localhost, port numbers, or absolute URLs for API calls
+- The platform automatically routes {preview-path}/api/* to the backend

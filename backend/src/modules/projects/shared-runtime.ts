@@ -1,11 +1,14 @@
 import { Hono } from "hono";
-import { stat } from "fs/promises";
+import { readFile, stat } from "fs/promises";
 import { join } from "path";
-import { getSrcDir } from "../files/disk-files.service";
+import { exec } from "child_process";
+import { promisify } from "util";
+import { getProjectDir } from "../files/disk-files.service";
 import { logger } from "../../lib/logger";
 
+const execAsync = promisify(exec);
 const projectApps = new Map<string, { app: Hono; loadedAt: number }>();
-const CACHE_TTL = 30_000; // 30 seconds — reload if stale
+const CACHE_TTL = 30_000;
 
 export const sharedRuntime = new Hono();
 
@@ -17,9 +20,8 @@ sharedRuntime.all("/:projectId/api/*", async (c) => {
   try {
     const projectApp = await getOrLoadProject(projectId);
 
-    // Create a new request with the sub-path
     const url = new URL(c.req.url);
-    url.pathname = `/api${subPath}`;
+    url.pathname = subPath || "/";
 
     const newRequest = new Request(url.toString(), {
       method: c.req.method,
@@ -29,14 +31,11 @@ sharedRuntime.all("/:projectId/api/*", async (c) => {
         : undefined,
     });
 
-    const response = await projectApp.fetch(newRequest);
-    return response;
+    return await projectApp.fetch(newRequest);
   } catch (err) {
-    logger.error({ err, projectId }, "Shared runtime error");
-    return c.json(
-      { error: "Backend not available", details: err instanceof Error ? err.message : "Unknown" },
-      503
-    );
+    const msg = err instanceof Error ? err.message : "Unknown error";
+    logger.error({ err, projectId, subPath }, "Shared runtime error");
+    return c.json({ error: "Backend not available", details: msg }, 503);
   }
 });
 
@@ -54,25 +53,48 @@ async function getOrLoadProject(projectId: string): Promise<Hono> {
 }
 
 async function loadProjectApp(projectId: string): Promise<Hono> {
-  const srcDir = getSrcDir(projectId);
-  const backendDir = join(srcDir, "..", "backend");
+  const projectDir = getProjectDir(projectId);
+  const backendDir = join(projectDir, "backend");
   const entryPath = join(backendDir, "src", "index.ts");
 
-  // Check if backend exists
+  // Check if backend code exists
   try {
     await stat(entryPath);
   } catch {
     throw new Error(`No backend found for project ${projectId}`);
   }
 
-  // Dynamic import of the project's Hono app
-  // Use timestamp to bust cache on reload
+  // Ensure package.json exists with required deps
+  await ensureBackendPackageJson(backendDir);
+
+  // Install dependencies
+  try {
+    logger.info({ projectId }, "Installing backend dependencies...");
+    await execAsync("bun install", { cwd: backendDir, timeout: 60_000 });
+  } catch (err) {
+    logger.error({ err, projectId }, "Failed to install backend deps");
+    throw new Error(`Backend dependency install failed: ${err instanceof Error ? err.message : "unknown"}`);
+  }
+
+  // Auto-create database tables using drizzle-kit push
+  try {
+    logger.info({ projectId }, "Pushing database schema...");
+    await execAsync("bunx drizzle-kit push --dialect postgresql --schema ./src/db/schema.ts --url postgresql://postgres:postgres@localhost:5432/december", {
+      cwd: backendDir,
+      timeout: 30_000,
+    });
+    logger.info({ projectId }, "Database schema pushed");
+  } catch (err) {
+    logger.warn({ err, projectId }, "Schema push failed (tables may already exist)");
+  }
+
+  // Dynamic import
   try {
     const module = await import(`${entryPath}?t=${Date.now()}`);
     const app = module.default as Hono;
 
     if (!app || typeof app.fetch !== "function") {
-      throw new Error("Project backend does not export a valid Hono app");
+      throw new Error("Backend does not export a valid Hono app");
     }
 
     logger.info({ projectId }, "Loaded project backend");
@@ -80,6 +102,30 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
   } catch (err) {
     logger.error({ err, projectId, entryPath }, "Failed to load project backend");
     throw err;
+  }
+}
+
+async function ensureBackendPackageJson(backendDir: string): Promise<void> {
+  const pkgPath = join(backendDir, "package.json");
+  try {
+    await stat(pkgPath);
+  } catch {
+    // Create default package.json with required deps
+    const pkg = {
+      name: "guru-project-backend",
+      version: "0.1.0",
+      private: true,
+      dependencies: {
+        hono: "^4.7.0",
+        "drizzle-orm": "^0.36.0",
+        "drizzle-kit": "^0.28.0",
+        postgres: "^3.4.0",
+        zod: "^3.24.0",
+      },
+    };
+    const { writeFile } = await import("fs/promises");
+    await writeFile(pkgPath, JSON.stringify(pkg, null, 2));
+    logger.info("Created backend package.json with default deps");
   }
 }
 
