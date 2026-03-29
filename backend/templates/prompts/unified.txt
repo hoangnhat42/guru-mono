@@ -87,9 +87,15 @@ export default app;
 </dec-write>
 
 <dec-write path="backend/src/db/schema.ts">
-import { pgTable, text, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, boolean, timestamp, serial } from "drizzle-orm/pg-core";
 // Always use pgTable (PostgreSQL), never sqliteTable
+// Column types: text, boolean, timestamp, serial, integer, varchar
 </dec-write>
+
+IMPORTANT import rules for Drizzle ORM:
+- Table definitions: import { pgTable, text, ... } from "drizzle-orm/pg-core"
+- Query operators (eq, and, or, desc, asc): import { eq, and, desc } from "drizzle-orm" — NOT from "drizzle-orm/pg-core"
+- Do NOT use @hono/zod-validator — use plain zod validation instead: const parsed = schema.safeParse(await c.req.json())
 
 <dec-write path="backend/src/db/index.ts">
 import { drizzle } from "drizzle-orm/postgres-js";

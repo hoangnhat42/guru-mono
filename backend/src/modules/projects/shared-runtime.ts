@@ -15,13 +15,14 @@ export const sharedRuntime = new Hono();
 // Route all requests by projectId
 sharedRuntime.all("/:projectId/api/*", async (c) => {
   const projectId = c.req.param("projectId");
-  const subPath = c.req.path.replace(`/${projectId}/api`, "") || "/";
+  // Keep /api/... prefix — backend apps define routes like app.route("/api/notes", ...)
+  const apiPath = c.req.path.replace(`/${projectId}`, "") || "/";
 
   try {
     const projectApp = await getOrLoadProject(projectId);
 
     const url = new URL(c.req.url);
-    url.pathname = subPath || "/";
+    url.pathname = apiPath;
 
     const newRequest = new Request(url.toString(), {
       method: c.req.method,
@@ -76,16 +77,61 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
     throw new Error(`Backend dependency install failed: ${err instanceof Error ? err.message : "unknown"}`);
   }
 
-  // Auto-create database tables using drizzle-kit push
+  // Auto-create database tables — use SQL directly instead of drizzle-kit (which hangs)
   try {
-    logger.info({ projectId }, "Pushing database schema...");
-    await execAsync("bunx drizzle-kit push --dialect postgresql --schema ./src/db/schema.ts --url postgresql://postgres:postgres@localhost:5432/december", {
-      cwd: backendDir,
-      timeout: 30_000,
-    });
-    logger.info({ projectId }, "Database schema pushed");
+    logger.info({ projectId }, "Creating database tables...");
+    const schemaPath = join(backendDir, "src", "db", "schema.ts");
+    try {
+      await stat(schemaPath);
+      // Import schema and create tables using raw SQL via postgres.js
+      const { default: pg } = await import("postgres");
+      const sql = pg("postgresql://postgres:postgres@localhost:5432/december");
+      const schemaContent = await (await import("fs/promises")).readFile(schemaPath, "utf-8");
+
+      // Extract table definitions and create simple CREATE TABLE IF NOT EXISTS
+      const tableMatches = schemaContent.matchAll(/pgTable\("(\w+)",\s*\{([^}]+)\}/g);
+      for (const match of tableMatches) {
+        const tableName = match[1];
+        const columnsRaw = match[2];
+
+        // Parse basic column types
+        const columns: string[] = [];
+        const colMatches = columnsRaw.matchAll(/(\w+):\s*(serial|text|boolean|integer|timestamp|varchar)\("(\w+)"\)([^,]*)/g);
+        for (const col of colMatches) {
+          const colName = col[3];
+          const colType = col[2];
+          const rest = col[4];
+
+          let sqlType = "TEXT";
+          if (colType === "serial") sqlType = "SERIAL";
+          else if (colType === "text" || colType === "varchar") sqlType = "TEXT";
+          else if (colType === "boolean") sqlType = "BOOLEAN";
+          else if (colType === "integer") sqlType = "INTEGER";
+          else if (colType === "timestamp") sqlType = "TIMESTAMP";
+
+          let constraints = "";
+          if (rest.includes("primaryKey")) constraints += " PRIMARY KEY";
+          if (rest.includes("notNull")) constraints += " NOT NULL";
+          if (rest.includes("defaultNow")) constraints += " DEFAULT NOW()";
+          if (rest.includes("default(false)")) constraints += " DEFAULT FALSE";
+          if (rest.includes("default(true)")) constraints += " DEFAULT TRUE";
+
+          columns.push(`${colName} ${sqlType}${constraints}`);
+        }
+
+        if (columns.length > 0) {
+          const createSQL = `CREATE TABLE IF NOT EXISTS ${tableName} (${columns.join(", ")})`;
+          await sql.unsafe(createSQL);
+          logger.info({ projectId, tableName }, "Table created/verified");
+        }
+      }
+
+      await sql.end();
+    } catch {
+      // No schema file or parse error — skip
+    }
   } catch (err) {
-    logger.warn({ err, projectId }, "Schema push failed (tables may already exist)");
+    logger.warn({ err, projectId }, "Auto table creation failed");
   }
 
   // Dynamic import
@@ -117,6 +163,7 @@ async function ensureBackendPackageJson(backendDir: string): Promise<void> {
       private: true,
       dependencies: {
         hono: "^4.7.0",
+        "@hono/zod-validator": "^0.4.0",
         "drizzle-orm": "^0.36.0",
         "drizzle-kit": "^0.28.0",
         postgres: "^3.4.0",
