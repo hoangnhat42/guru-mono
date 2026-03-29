@@ -37,7 +37,7 @@ Available UI Components (import from @/components/ui/):
 - Button: import { Button } from "@/components/ui/button" — variant: "default"|"outline"|"ghost"|"destructive", size: "sm"|"md"|"lg"
 - Input: import { Input } from "@/components/ui/input"
 - Card, CardHeader, CardContent, CardTitle: import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card"
-- Checkbox: import { Checkbox } from "@/components/ui/checkbox" — props: checked, onChange, label
+- Checkbox: import { Checkbox } from "@/components/ui/checkbox" — props: checked, onCheckedChange (boolean callback), onChange (event callback), label
 - Badge: import { Badge } from "@/components/ui/badge" — variant: "default"|"success"|"warning"|"danger"
 
 Available Icons: import { Plus, Trash2, Check, X, Search, Filter, Edit, Save, ... } from "lucide-react"

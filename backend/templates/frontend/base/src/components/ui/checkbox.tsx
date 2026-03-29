@@ -3,12 +3,19 @@
 import { forwardRef } from "react";
 import { Check } from "lucide-react";
 
-interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> {
+interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "onChange"> {
   label?: string;
+  onCheckedChange?: (checked: boolean) => void;
+  onChange?: React.ChangeEventHandler<HTMLInputElement>;
 }
 
 export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
-  ({ className = "", label, checked, onChange, ...props }, ref) => {
+  ({ className = "", label, checked, onChange, onCheckedChange, ...props }, ref) => {
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      onChange?.(e);
+      onCheckedChange?.(e.target.checked);
+    };
+
     return (
       <label className="flex items-center gap-2 cursor-pointer">
         <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
@@ -19,7 +26,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
             ref={ref}
             type="checkbox"
             checked={checked}
-            onChange={onChange}
+            onChange={handleChange}
             className="sr-only"
             {...props}
           />
