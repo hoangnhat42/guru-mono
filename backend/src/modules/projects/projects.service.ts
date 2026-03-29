@@ -99,7 +99,7 @@ export async function triggerBuild(id: string) {
 export async function scaffoldBackend(projectId: string, projectName: string) {
   const projectDir = diskFiles.getProjectDir(projectId);
   const backendDir = join(projectDir, "backend");
-  const templateDir = join(process.cwd(), "templates", "backend", "base");
+  const templateDir = join(process.cwd(), "templates", "backend", "v0");
 
   await mkdir(backendDir, { recursive: true });
   await cp(templateDir, backendDir, { recursive: true });
