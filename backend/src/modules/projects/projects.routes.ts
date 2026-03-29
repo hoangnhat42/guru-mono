@@ -45,6 +45,7 @@ export const projectRoutes = new Hono()
       return c.json({
         data: {
           buildStatus: project.buildStatus,
+          buildError: project.buildError || null,
           previewUrl: project.previewUrl,
           updatedAt: project.updatedAt?.toISOString(),
         },

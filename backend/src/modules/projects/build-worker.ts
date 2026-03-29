@@ -54,6 +54,7 @@ async function processQueue(): Promise<void> {
         .update(projects)
         .set({
           buildStatus: "ready",
+          buildError: null,
           previewUrl: `/preview/${projectId}`,
           updatedAt: new Date(),
         })
@@ -62,14 +63,15 @@ async function processQueue(): Promise<void> {
     } else {
       await db
         .update(projects)
-        .set({ buildStatus: "error", updatedAt: new Date() })
+        .set({ buildStatus: "error", buildError: result.error || "Unknown build error", updatedAt: new Date() })
         .where(eq(projects.id, projectId));
       logger.error({ projectId, error: result.error }, "Build failed");
     }
   } catch (err) {
+    const errorMsg = err instanceof Error ? err.message : "Build crashed";
     await db
       .update(projects)
-      .set({ buildStatus: "error", updatedAt: new Date() })
+      .set({ buildStatus: "error", buildError: errorMsg, updatedAt: new Date() })
       .where(eq(projects.id, projectId));
     logger.error({ err, projectId }, "Build crashed");
   } finally {

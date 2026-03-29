@@ -7,6 +7,7 @@ export const projects = pgTable("projects", {
   projectType: text("project_type").notNull().default("blank"),
   phase: text("phase").notNull().default("setup"),
   buildStatus: text("build_status").notNull().default("pending"),
+  buildError: text("build_error"),
   previewUrl: text("preview_url"),
   // Legacy Docker fields (will be removed later)
   containerId: text("container_id"),

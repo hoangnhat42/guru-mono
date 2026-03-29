@@ -88,7 +88,7 @@ export async function deleteProject(projectId: string) {
 }
 
 export async function getBuildStatus(projectId: string) {
-  const res = await fetchApi<{ data: { buildStatus: string; previewUrl: string | null; updatedAt: string } }>(
+  const res = await fetchApi<{ data: { buildStatus: string; buildError: string | null; previewUrl: string | null; updatedAt: string } }>(
     `/api/v1/projects/${projectId}/build/status`
   );
   return res.data;

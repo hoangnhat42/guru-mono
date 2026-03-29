@@ -5,29 +5,34 @@ import { usePreviewStore } from "../store";
 import { API_BASE_URL, getBuildStatus } from "@/lib/api/client";
 
 export function usePreview(containerId: string) {
-  const { setContainerUrl, addError, setLoading } = usePreviewStore();
+  const { setContainerUrl, addError, setLoading, setBuildStatus, setBuildError } =
+    usePreviewStore();
   const lastUpdatedAt = useRef<string>("");
 
-  // Poll build status — auto-refresh preview when updatedAt changes
   useEffect(() => {
     const previewUrl = `${API_BASE_URL}/preview/${containerId}`;
 
     async function checkBuild() {
       try {
         const status = await getBuildStatus(containerId);
+        setBuildStatus(status.buildStatus);
+        setBuildError((status as any).buildError || null);
 
         if (status.buildStatus === "ready") {
           setLoading(false);
-          const updatedAt = (status as any).updatedAt || "";
-
-          // Refresh iframe if updatedAt changed (new build completed)
+          const updatedAt = status.updatedAt || "";
           if (updatedAt !== lastUpdatedAt.current) {
             lastUpdatedAt.current = updatedAt;
             setContainerUrl(`${previewUrl}?v=${encodeURIComponent(updatedAt)}`);
           }
+        } else if (status.buildStatus === "error") {
+          setLoading(false);
+          // Still show last good build if available
+          if (!lastUpdatedAt.current) {
+            setContainerUrl(null);
+          }
         } else {
           setLoading(true);
-          // Don't change URL during build — keep showing last good version
         }
       } catch {
         // Will retry
@@ -35,11 +40,10 @@ export function usePreview(containerId: string) {
     }
 
     checkBuild();
-    const interval = setInterval(checkBuild, 2000); // Poll every 2s for faster feedback
+    const interval = setInterval(checkBuild, 2000);
     return () => clearInterval(interval);
-  }, [containerId, setContainerUrl, setLoading]);
+  }, [containerId, setContainerUrl, setLoading, setBuildStatus, setBuildError]);
 
-  // Listen for iframe postMessage errors
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
       if (event.data?.type === "preview-error") {
@@ -50,7 +54,6 @@ export function usePreview(containerId: string) {
         });
       }
     }
-
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
   }, [addError]);
