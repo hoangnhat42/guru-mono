@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { v4 as uuidv4 } from "uuid";
 import * as projectService from "./projects.service";
+import * as buildWorker from "./build-worker";
 import { projectParamsSchema, createProjectSchema } from "./projects.schema";
 
 export const projectRoutes = new Hono()
@@ -12,10 +12,7 @@ export const projectRoutes = new Hono()
 
   .post("/", zValidator("json", createProjectSchema), async (c) => {
     const input = c.req.valid("json");
-    const project = await projectService.createProject({
-      id: uuidv4(),
-      name: input.name,
-    });
+    const project = await projectService.createProject(input);
     return c.json({ data: project }, 201);
   })
 
@@ -29,6 +26,31 @@ export const projectRoutes = new Hono()
     }
   )
 
+  .post(
+    "/:id/build",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const result = await projectService.triggerBuild(id);
+      return c.json({ data: result });
+    }
+  )
+
+  .get(
+    "/:id/build/status",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const project = await projectService.getProject(id);
+      return c.json({
+        data: {
+          buildStatus: project.buildStatus,
+          previewUrl: project.previewUrl,
+        },
+      });
+    }
+  )
+
   .delete(
     "/:id",
     zValidator("param", projectParamsSchema),
@@ -37,4 +59,8 @@ export const projectRoutes = new Hono()
       await projectService.deleteProject(id);
       return c.json({ data: { id, message: "Project deleted" } });
     }
-  );
+  )
+
+  .get("/build/queue", async (c) => {
+    return c.json({ data: buildWorker.getBuildQueueStatus() });
+  });

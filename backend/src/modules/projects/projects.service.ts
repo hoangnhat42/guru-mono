@@ -2,24 +2,37 @@ import { eq } from "drizzle-orm";
 import { db } from "../../db";
 import { projects } from "../../db/schema";
 import { AppError } from "../../lib/errors";
+import * as diskFiles from "../files/disk-files.service";
+import * as buildWorker from "./build-worker";
+import { v4 as uuidv4 } from "uuid";
 
 export async function createProject(input: {
-  id: string;
   name: string;
-  containerId?: string;
-  containerPort?: number;
-  containerStatus?: string;
+  description?: string;
+  projectType: string;
 }) {
+  const id = uuidv4();
+
+  // Copy template to disk
+  await diskFiles.createProjectFromTemplate(id, input.projectType, input.name);
+
+  // Insert into DB
   const [project] = await db
     .insert(projects)
     .values({
-      id: input.id,
+      id,
       name: input.name,
-      containerId: input.containerId,
-      containerPort: input.containerPort,
-      containerStatus: input.containerStatus ?? "stopped",
+      description: input.description,
+      projectType: input.projectType,
+      phase: "setup",
+      buildStatus: "pending",
+      previewUrl: `/preview/${id}`,
     })
     .returning();
+
+  // Queue initial build
+  await buildWorker.queueBuild(id);
+
   return project;
 }
 
@@ -37,6 +50,10 @@ export async function listProjects() {
 }
 
 export async function deleteProject(id: string) {
+  // Delete files from disk
+  await diskFiles.deleteProject(id);
+
+  // Delete from DB (cascades to sessions, messages, etc.)
   const [deleted] = await db
     .delete(projects)
     .where(eq(projects.id, id))
@@ -49,9 +66,9 @@ export async function updateProject(
   id: string,
   data: Partial<{
     name: string;
-    containerId: string;
-    containerPort: number;
-    containerStatus: string;
+    description: string;
+    phase: string;
+    buildStatus: string;
   }>
 ) {
   const [updated] = await db
@@ -61,4 +78,10 @@ export async function updateProject(
     .returning();
   if (!updated) throw AppError.notFound("Project", id);
   return updated;
+}
+
+export async function triggerBuild(id: string) {
+  const project = await getProject(id);
+  await buildWorker.queueBuild(project.id);
+  return { message: "Build queued", projectId: id };
 }
