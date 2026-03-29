@@ -6,31 +6,28 @@ import { API_BASE_URL, getBuildStatus } from "@/lib/api/client";
 
 export function usePreview(containerId: string) {
   const { setContainerUrl, addError, setLoading } = usePreviewStore();
-  const lastBuildStatus = useRef<string>("");
+  const lastUpdatedAt = useRef<string>("");
 
-  // Poll for build status and auto-refresh preview when build completes
+  // Poll build status — auto-refresh preview when updatedAt changes
   useEffect(() => {
     const previewUrl = `${API_BASE_URL}/preview/${containerId}`;
 
     async function checkBuild() {
       try {
         const status = await getBuildStatus(containerId);
-        const prev = lastBuildStatus.current;
-        lastBuildStatus.current = status.buildStatus;
 
         if (status.buildStatus === "ready") {
           setLoading(false);
+          const updatedAt = (status as any).updatedAt || "";
 
-          // If status just changed to ready (rebuild completed), force iframe refresh
-          if (prev && prev !== "ready") {
-            // Add cache-busting timestamp to force reload
-            setContainerUrl(`${previewUrl}?t=${Date.now()}`);
-          } else {
-            setContainerUrl(previewUrl);
+          // Refresh iframe if updatedAt changed (new build completed)
+          if (updatedAt !== lastUpdatedAt.current) {
+            lastUpdatedAt.current = updatedAt;
+            setContainerUrl(`${previewUrl}?v=${encodeURIComponent(updatedAt)}`);
           }
         } else {
           setLoading(true);
-          setContainerUrl(previewUrl); // Shows building spinner
+          // Don't change URL during build — keep showing last good version
         }
       } catch {
         // Will retry
@@ -38,7 +35,7 @@ export function usePreview(containerId: string) {
     }
 
     checkBuild();
-    const interval = setInterval(checkBuild, 3000);
+    const interval = setInterval(checkBuild, 2000); // Poll every 2s for faster feedback
     return () => clearInterval(interval);
   }, [containerId, setContainerUrl, setLoading]);
 
@@ -59,8 +56,9 @@ export function usePreview(containerId: string) {
   }, [addError]);
 
   const refresh = useCallback(() => {
-    const previewUrl = `${API_BASE_URL}/preview/${containerId}?t=${Date.now()}`;
-    setContainerUrl(previewUrl);
+    setContainerUrl(
+      `${API_BASE_URL}/preview/${containerId}?v=${Date.now()}`
+    );
   }, [containerId, setContainerUrl]);
 
   return { refresh };

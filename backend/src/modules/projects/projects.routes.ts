@@ -46,6 +46,7 @@ export const projectRoutes = new Hono()
         data: {
           buildStatus: project.buildStatus,
           previewUrl: project.previewUrl,
+          updatedAt: project.updatedAt?.toISOString(),
         },
       });
     }
