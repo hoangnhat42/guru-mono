@@ -1,23 +1,36 @@
 "use client";
 
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { usePreviewStore } from "../store";
 import { API_BASE_URL, getBuildStatus } from "@/lib/api/client";
 
 export function usePreview(containerId: string) {
   const { setContainerUrl, addError, setLoading } = usePreviewStore();
+  const lastBuildStatus = useRef<string>("");
 
-  // Poll for build status and set preview URL
+  // Poll for build status and auto-refresh preview when build completes
   useEffect(() => {
+    const previewUrl = `${API_BASE_URL}/preview/${containerId}`;
+
     async function checkBuild() {
       try {
         const status = await getBuildStatus(containerId);
+        const prev = lastBuildStatus.current;
+        lastBuildStatus.current = status.buildStatus;
+
         if (status.buildStatus === "ready") {
-          setContainerUrl(`${API_BASE_URL}/preview/${containerId}`);
           setLoading(false);
+
+          // If status just changed to ready (rebuild completed), force iframe refresh
+          if (prev && prev !== "ready") {
+            // Add cache-busting timestamp to force reload
+            setContainerUrl(`${previewUrl}?t=${Date.now()}`);
+          } else {
+            setContainerUrl(previewUrl);
+          }
         } else {
-          setContainerUrl(`${API_BASE_URL}/preview/${containerId}`);
           setLoading(true);
+          setContainerUrl(previewUrl); // Shows building spinner
         }
       } catch {
         // Will retry
@@ -26,7 +39,6 @@ export function usePreview(containerId: string) {
 
     checkBuild();
     const interval = setInterval(checkBuild, 3000);
-
     return () => clearInterval(interval);
   }, [containerId, setContainerUrl, setLoading]);
 
@@ -47,11 +59,9 @@ export function usePreview(containerId: string) {
   }, [addError]);
 
   const refresh = useCallback(() => {
-    const iframe = document.querySelector("iframe") as HTMLIFrameElement;
-    if (iframe) {
-      iframe.src = iframe.src;
-    }
-  }, []);
+    const previewUrl = `${API_BASE_URL}/preview/${containerId}?t=${Date.now()}`;
+    setContainerUrl(previewUrl);
+  }, [containerId, setContainerUrl]);
 
   return { refresh };
 }

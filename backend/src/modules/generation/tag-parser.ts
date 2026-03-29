@@ -30,10 +30,14 @@ export function parseOperations(content: string): FileOperation[] {
 
   // Parse writes
   while ((match = patterns.write.exec(content)) !== null) {
+    let fileContent = match[2].trim();
+    // Strip markdown code fences that AI sometimes wraps around code
+    fileContent = fileContent.replace(/^```(?:typescript|tsx|jsx|javascript|css|json|html|ts|js)?\n?/i, "");
+    fileContent = fileContent.replace(/\n?```\s*$/, "");
     ops.push({
       type: "write",
       path: match[1],
-      content: match[2].trim(),
+      content: fileContent.trim(),
     });
   }
 
