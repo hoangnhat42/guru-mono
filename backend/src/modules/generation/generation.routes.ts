@@ -4,6 +4,7 @@ import * as generationService from "./generation.service";
 import { generationParamsSchema, sendMessageBodySchema } from "./generation.schema";
 import { logger } from "../../lib/logger";
 import { queueBuild } from "../projects/build-worker";
+import { invalidateProjectCache } from "../projects/shared-runtime";
 
 export const generationRoutes = new Hono()
   .post(
@@ -72,6 +73,9 @@ export const generationRoutes = new Hono()
                     queueBuild(containerId).catch((err) =>
                       logger.error({ err }, "Auto-rebuild failed")
                     );
+
+                    // Invalidate shared runtime cache if backend files changed
+                    invalidateProjectCache(containerId);
                   }
                 }
 
