@@ -48,9 +48,9 @@ export function LivePreviewPanel({ containerId }: LivePreviewProps) {
         {containerUrl && (
           <iframe
             src={containerUrl}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             className="w-full h-full border-0 bg-white"
             title="Live Preview"
+            allow="cross-origin-isolated"
           />
         )}
       </div>
