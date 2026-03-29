@@ -120,7 +120,7 @@ export const generationRoutes = new Hono()
     zValidator("param", generationParamsSchema),
     async (c) => {
       const { containerId } = c.req.valid("param");
-      const session = generationService.getOrCreateChatSession(containerId);
+      const session = await generationService.getOrCreateChatSession(containerId);
       return c.json({
         success: true,
         messages: session.messages,
