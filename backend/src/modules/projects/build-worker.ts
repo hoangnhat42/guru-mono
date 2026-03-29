@@ -89,16 +89,12 @@ async function buildProject(projectId: string): Promise<BuildResult> {
   const start = Date.now();
 
   try {
-    // Check if node_modules exists, install if not
-    try {
-      await stat(join(srcDir, "node_modules"));
-    } catch {
-      logger.info({ projectId }, "Installing dependencies...");
-      await execAsync("bun install", {
-        cwd: srcDir,
-        timeout: 60_000, // 1 min timeout
-      });
-    }
+    // Always run bun install — handles new dependencies added by AI
+    logger.info({ projectId }, "Installing dependencies...");
+    await execAsync("bun install", {
+      cwd: srcDir,
+      timeout: 60_000,
+    });
 
     // Build (next export via output: "export" in next.config.ts)
     logger.info({ projectId }, "Building project...");

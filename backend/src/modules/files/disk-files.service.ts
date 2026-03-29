@@ -177,14 +177,21 @@ async function buildContentTree(dir: string, rootDir: string): Promise<FileConte
 // Read single file
 export async function readProjectFile(projectId: string, filePath: string): Promise<string> {
   validatePath(projectId, filePath);
-  const fullPath = join(getSrcDir(projectId), filePath);
+  const baseDir = filePath.startsWith("backend/")
+    ? getProjectDir(projectId)
+    : getSrcDir(projectId);
+  const fullPath = join(baseDir, filePath);
   return readFile(fullPath, "utf-8");
 }
 
 // Write single file (create dirs if needed)
 export async function writeProjectFile(projectId: string, filePath: string, content: string): Promise<void> {
   validatePath(projectId, filePath);
-  const fullPath = join(getSrcDir(projectId), filePath);
+  // Backend files go to project root, frontend files go to src/
+  const baseDir = filePath.startsWith("backend/")
+    ? getProjectDir(projectId)
+    : getSrcDir(projectId);
+  const fullPath = join(baseDir, filePath);
   await mkdir(dirname(fullPath), { recursive: true });
   await writeFile(fullPath, content, "utf-8");
   logger.debug({ projectId, filePath }, "File written");
@@ -205,7 +212,10 @@ export async function renameProjectFile(projectId: string, oldPath: string, newP
 // Delete file
 export async function removeProjectFile(projectId: string, filePath: string): Promise<void> {
   validatePath(projectId, filePath);
-  const fullPath = join(getSrcDir(projectId), filePath);
+  const baseDir = filePath.startsWith("backend/")
+    ? getProjectDir(projectId)
+    : getSrcDir(projectId);
+  const fullPath = join(baseDir, filePath);
   await rm(fullPath, { force: true });
   logger.debug({ projectId, filePath }, "File removed");
 }
