@@ -27,6 +27,7 @@ import { ChatPanel } from "@/features/chat/components/ChatPanel";
 import { LivePreviewPanel } from "@/features/preview/components/LivePreview";
 import { LazyCodeEditor } from "@/features/editor/components/LazyCodeEditor";
 import { useEffect, useState } from "react";
+import { VersionSelector } from "@/features/workspace/components/VersionSelector";
 
 interface WorkspaceDashboardProps {
   containerId: string;
@@ -228,6 +229,8 @@ export const WorkspaceDashboard = ({
             </button>
 
             <div className="h-4 w-px bg-gray-700/40 mx-1" />
+
+            <VersionSelector projectId={containerId} />
 
             <button
               onClick={handleExportCode}
