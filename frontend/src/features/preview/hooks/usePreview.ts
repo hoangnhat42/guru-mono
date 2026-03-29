@@ -23,7 +23,15 @@ export function usePreview(containerId: string) {
           const updatedAt = status.updatedAt || "";
           if (updatedAt !== lastUpdatedAt.current) {
             lastUpdatedAt.current = updatedAt;
-            setContainerUrl(`${previewUrl}?v=${encodeURIComponent(updatedAt)}`);
+            const newUrl = `${previewUrl}?v=${encodeURIComponent(updatedAt)}`;
+            setContainerUrl(newUrl);
+            // Also force iframe reload for stubborn caching
+            setTimeout(() => {
+              const iframe = document.querySelector('iframe[title="Live Preview"]') as HTMLIFrameElement;
+              if (iframe && iframe.src !== newUrl) {
+                iframe.src = newUrl;
+              }
+            }, 500);
           }
         } else if (status.buildStatus === "error") {
           setLoading(false);
