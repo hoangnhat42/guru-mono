@@ -13,6 +13,7 @@ export function createApp(deps: {
   fileRoutes: Hono;
   generationRoutes: Hono;
   projectRoutes: Hono;
+  previewRoutes: Hono;
 }) {
   const app = new Hono();
 
@@ -54,6 +55,9 @@ export function createApp(deps: {
   app.route("/api/v1/containers", deps.containerRoutes);
   app.route("/api/v1/files", deps.fileRoutes);
   app.route("/api/v1/generate", deps.generationRoutes);
+
+  // Preview serving (before backward-compat routes)
+  app.route("/preview", deps.previewRoutes);
 
   // Backward-compatible routes for current frontend
   app.route("/containers", deps.containerRoutes);

@@ -7,6 +7,7 @@ import { containerRoutes } from "./modules/containers/containers.routes";
 import { fileRoutes } from "./modules/files/files.routes";
 import { generationRoutes } from "./modules/generation/generation.routes";
 import { projectRoutes } from "./modules/projects/projects.routes";
+import { previewRoutes } from "./modules/projects/preview.routes";
 import { createApp } from "./app";
 import { initPool, stopPool } from "./modules/containers/container-pool";
 
@@ -15,6 +16,7 @@ const app = createApp({
   fileRoutes,
   generationRoutes,
   projectRoutes,
+  previewRoutes,
 });
 
 // Start container pool in background (don't await — it's slow)
