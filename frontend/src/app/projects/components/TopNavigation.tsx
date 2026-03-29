@@ -12,6 +12,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api/client";
 
 interface TopNavigationProps {
   sidebarOpen: boolean;
@@ -38,7 +39,7 @@ export const TopNavigation = ({
     if (containerId) {
       const fetchContainerUrl = async () => {
         try {
-          const response = await fetch(`http://localhost:4000/containers`);
+          const response = await fetch(`${API_BASE_URL}/containers`);
           const data = await response.json();
           if (data.success) {
             const container = data.containers.find(

@@ -93,96 +93,9 @@ const parseSpecialTags = (
   };
 
   const executeFileOperation = async (type: string, match: RegExpExecArray) => {
-    if (!containerId || !messageId || !executeOperations) return;
-    if (isMessageExecuted(containerId, messageId)) return;
-
-    try {
-      let response;
-
-      switch (type) {
-        case "write":
-          console.log(
-            `[FILE OP] Writing file: ${match[1]} (${
-              match[2].trim().length
-            } chars)`
-          );
-          response = await fetch(
-            `http://localhost:4000/containers/${containerId}/files`,
-            {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                path: match[1],
-                content: match[2].trim(),
-              }),
-            }
-          );
-          console.log(
-            `[FILE OP] Write file ${match[1]} - Status: ${response.status}`
-          );
-          break;
-        case "rename":
-          console.log(`[FILE OP] Renaming file: ${match[1]} → ${match[2]}`);
-          response = await fetch(
-            `http://localhost:4000/containers/${containerId}/files/rename`,
-            {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ oldPath: match[1], newPath: match[2] }),
-            }
-          );
-          console.log(
-            `[FILE OP] Rename ${match[1]} → ${match[2]} - Status: ${response.status}`
-          );
-          break;
-        case "delete":
-          console.log(`[FILE OP] Deleting file: ${match[1]}`);
-          response = await fetch(
-            `http://localhost:4000/containers/${containerId}/files`,
-            {
-              method: "DELETE",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ path: match[1] }),
-            }
-          );
-          console.log(
-            `[FILE OP] Delete ${match[1]} - Status: ${response.status}`
-          );
-          break;
-        case "dependency":
-          const packageName = match[1] || match[3]?.trim();
-          const version = match[2];
-          console.log(
-            `[FILE OP] Installing dependency: ${packageName} ${
-              version ? `@${version}` : ""
-            }`
-          );
-          response = await fetch(
-            `http://localhost:4000/containers/${containerId}/dependencies`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ packageName, isDev: false }),
-            }
-          );
-          console.log(
-            `[FILE OP] Install ${packageName} - Status: ${response.status}`
-          );
-          break;
-      }
-
-      if (response && !response.ok) {
-        const errorText = await response.text();
-        throw new Error(`HTTP ${response.status}: ${errorText}`);
-      }
-
-      console.log(`[FILE OP] ${type} operation completed successfully`);
-      if (messageId && containerId) {
-        markMessageExecuted(containerId, messageId);
-      }
-    } catch (error) {
-      console.error(`[FILE OP] ${type} operation failed:`, error);
-    }
+    // File operations are now handled server-side via the streaming pipeline.
+    // This component only renders the operation status.
+    return;
   };
 
   const allMatches: Array<{

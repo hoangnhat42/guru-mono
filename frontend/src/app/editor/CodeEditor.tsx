@@ -2,6 +2,7 @@
 
 import { Save, Search, X } from "lucide-react";
 import React, { useEffect, useState } from "react";
+import { API_BASE_URL } from "@/lib/api/client";
 import { FileTree } from "./components/FileTree";
 import Sidebar from "./components/Sidebar";
 import { Code } from "./utils/Code";
@@ -44,7 +45,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
       try {
         setIsLoading(true);
         const response = await fetch(
-          `http://localhost:4000/containers/${containerId}/file-tree`
+          `${API_BASE_URL}/containers/${containerId}/file-tree`
         );
 
         if (!response.ok) {
@@ -188,7 +189,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
   const loadFileContent = async (file: File) => {
     try {
       const response = await fetch(
-        `http://localhost:4000/containers/${containerId}/file?path=${encodeURIComponent(
+        `${API_BASE_URL}/containers/${containerId}/file?path=${encodeURIComponent(
           file.path || file.id
         )}`
       );
@@ -257,7 +258,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ containerId }) => {
 
     try {
       const response = await fetch(
-        `http://localhost:4000/containers/${containerId}/files`,
+        `${API_BASE_URL}/containers/${containerId}/files`,
         {
           method: "PUT",
           headers: {
