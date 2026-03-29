@@ -3,6 +3,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useChatStore } from "../store";
 import { usePreviewStore } from "@/features/preview/store";
+import { useEditorStore } from "@/features/editor/store";
 import { useStreamingChat } from "../hooks/useStreamingChat";
 import { getChatHistory } from "@/lib/api/client";
 import { Send } from "lucide-react";
@@ -24,6 +25,7 @@ export function ChatPanel({ containerId }: ChatPanelProps) {
     useChatStore.getState().clearMessages();
     usePreviewStore.getState().setContainerUrl(null);
     usePreviewStore.getState().setLoading(true);
+    useEditorStore.setState({ openTabs: [], activeTabPath: null });
 
     async function loadHistory() {
       try {
