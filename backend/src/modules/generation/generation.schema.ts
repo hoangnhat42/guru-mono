@@ -18,4 +18,5 @@ export const sendMessageBodySchema = z.object({
     )
     .default([]),
   stream: z.boolean().default(false),
+  activeFiles: z.array(z.string()).default([]),
 });

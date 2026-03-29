@@ -11,7 +11,7 @@ export const generationRoutes = new Hono()
     zValidator("json", sendMessageBodySchema),
     async (c) => {
       const { containerId } = c.req.valid("param");
-      const { message, attachments, stream } = c.req.valid("json");
+      const { message, attachments, stream, activeFiles } = c.req.valid("json");
 
       if (stream) {
         // Use raw streaming format compatible with current frontend
@@ -27,7 +27,8 @@ export const generationRoutes = new Hono()
                 const messageStream = generationService.sendMessageStream(
                   containerId,
                   message,
-                  attachments
+                  attachments,
+                  activeFiles
                 );
 
                 let lastAssistantContent = "";
@@ -90,7 +91,8 @@ export const generationRoutes = new Hono()
       const result = await generationService.sendMessage(
         containerId,
         message,
-        attachments
+        attachments,
+        activeFiles
       );
 
       return c.json({

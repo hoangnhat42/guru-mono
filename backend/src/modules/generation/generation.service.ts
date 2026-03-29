@@ -4,6 +4,7 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { docker } from "../containers/containers.service";
 import * as fileService from "../files/files.service";
+import * as contextBuilder from "./context-builder";
 import * as chatDb from "./chat-persistence";
 import { logger } from "../../lib/logger";
 import { parseOperations, hasOperations } from "./tag-parser";
@@ -55,13 +56,16 @@ function buildMessageContent(
   return content;
 }
 
-async function buildSystemPrompt(containerId: string): Promise<string> {
-  const fileContentTree = await fileService.getFileContentTree(
-    docker,
-    containerId
-  );
-  const codeContext = JSON.stringify(fileContentTree, null, 2);
-  return `${systemPromptTemplate}\n\nCurrent codebase structure and content:\n${codeContext}`;
+async function buildSystemPrompt(
+  containerId: string,
+  activeFiles?: string[]
+): Promise<string> {
+  const context = await contextBuilder.buildContext({
+    containerId,
+    activeFiles,
+  });
+
+  return `${systemPromptTemplate}\n\n${context}`;
 }
 
 export async function getOrCreateChatSession(containerId: string) {
@@ -77,7 +81,8 @@ export async function getOrCreateChatSession(containerId: string) {
 export async function sendMessage(
   containerId: string,
   userMessage: string,
-  attachments: Attachment[] = []
+  attachments: Attachment[] = [],
+  activeFiles?: string[]
 ): Promise<{
   userMessage: chatDb.MessageRecord;
   assistantMessage: chatDb.MessageRecord;
@@ -93,7 +98,7 @@ export async function sendMessage(
   });
 
   const allMessages = await chatDb.getSessionMessages(containerId);
-  const systemPrompt = await buildSystemPrompt(containerId);
+  const systemPrompt = await buildSystemPrompt(containerId, activeFiles);
 
   const openaiMessages = [
     { role: "system" as const, content: systemPrompt },
@@ -141,7 +146,8 @@ export async function sendMessage(
 export async function* sendMessageStream(
   containerId: string,
   userMessage: string,
-  attachments: Attachment[] = []
+  attachments: Attachment[] = [],
+  activeFiles?: string[]
 ): AsyncGenerator<{ type: "user" | "assistant" | "done"; data: unknown }> {
   const session = await chatDb.getOrCreateSession(containerId);
 
@@ -162,7 +168,7 @@ export async function* sendMessageStream(
   yield { type: "user", data: userMsg };
 
   const allMessages = await chatDb.getSessionMessages(containerId);
-  const systemPrompt = await buildSystemPrompt(containerId);
+  const systemPrompt = await buildSystemPrompt(containerId, activeFiles);
 
   const openaiMessages = [
     { role: "system" as const, content: systemPrompt },
