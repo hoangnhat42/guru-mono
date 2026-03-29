@@ -118,6 +118,63 @@ export const projectRoutes = new Hono()
     }
   )
 
+  // --- Version Management ---
+  .get(
+    "/:id/versions",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const versionService = await import("./version.service");
+      const versions = await versionService.listVersions(id);
+      // Transform: include fileCount as number, not the full jsonb
+      return c.json({
+        data: versions.map((v) => ({
+          id: v.id,
+          version: v.version,
+          name: v.name,
+          createdAt: v.createdAt,
+          fileCount: typeof v.fileCount === "object" ? Object.keys(v.fileCount as object).length : 0,
+        })),
+      });
+    }
+  )
+
+  .post(
+    "/:id/versions",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const body = await c.req.json().catch(() => ({}));
+      const name = body?.name as string | undefined;
+      const versionService = await import("./version.service");
+      const version = await versionService.createVersion(id, name);
+      return c.json({ data: version }, 201);
+    }
+  )
+
+  .post(
+    "/:id/versions/:versionId/restore",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const id = c.req.param("id");
+      const versionId = c.req.param("versionId");
+      const versionService = await import("./version.service");
+      const version = await versionService.restoreVersion(id, versionId);
+
+      // Trigger rebuild after restore
+      const { queueBuild } = await import("./build-worker");
+      await queueBuild(id);
+
+      return c.json({
+        data: {
+          version: version.version,
+          name: version.name,
+          message: "Version restored. Rebuilding preview...",
+        },
+      });
+    }
+  )
+
   .delete(
     "/:id",
     zValidator("param", projectParamsSchema),
