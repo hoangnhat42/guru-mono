@@ -29,11 +29,15 @@ function getPhasePrompt(phase: string): string {
   };
 
   const fileName = phasePromptMap[phase] || "planning.txt";
+  let phaseInstructions = "";
   try {
-    return readFileSync(join(PROMPTS_DIR, fileName), "utf-8");
+    phaseInstructions = readFileSync(join(PROMPTS_DIR, fileName), "utf-8");
   } catch {
-    return BASE_PROMPT;
+    // No phase-specific prompt — use base only
   }
+
+  // Combine: base prompt (has dec-write format docs) + phase-specific instructions
+  return `${BASE_PROMPT}\n\n## Phase-Specific Instructions\n\n${phaseInstructions}`;
 }
 
 async function getProjectPhase(projectId: string): Promise<string> {
