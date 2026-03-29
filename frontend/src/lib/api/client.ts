@@ -46,10 +46,45 @@ export async function getProjects() {
 }
 
 export async function getProject(id: string) {
-  const res = await fetchApi<{ data: { id: string; name: string; buildStatus: string; previewUrl: string | null } }>(
+  const res = await fetchApi<{ data: { id: string; name: string; phase: string; buildStatus: string; previewUrl: string | null } }>(
     `/api/v1/projects/${id}`
   );
   return res.data;
+}
+
+export async function confirmPlan(projectId: string) {
+  return fetchApi<{ data: { phase: string } }>(
+    `/api/v1/projects/${projectId}/phase/confirm-plan`,
+    { method: "POST" }
+  );
+}
+
+export async function requestBackend(projectId: string) {
+  return fetchApi<{ data: { phase: string } }>(
+    `/api/v1/projects/${projectId}/phase/request-backend`,
+    { method: "POST" }
+  );
+}
+
+export async function confirmBackend(projectId: string) {
+  return fetchApi<{ data: { phase: string } }>(
+    `/api/v1/projects/${projectId}/phase/confirm-backend`,
+    { method: "POST" }
+  );
+}
+
+export async function completeProject(projectId: string) {
+  return fetchApi<{ data: { phase: string } }>(
+    `/api/v1/projects/${projectId}/phase/complete`,
+    { method: "POST" }
+  );
+}
+
+export async function deleteProject(projectId: string) {
+  return fetchApi<{ data: { id: string } }>(
+    `/api/v1/projects/${projectId}`,
+    { method: "DELETE" }
+  );
 }
 
 export async function getBuildStatus(projectId: string) {
