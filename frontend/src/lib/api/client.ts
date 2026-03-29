@@ -32,10 +32,17 @@ export async function getContainers() {
 }
 
 export async function createContainer() {
-  return fetchApi<{ success: boolean; containerId: string; container: Record<string, unknown> }>(
-    "/containers/create",
-    { method: "POST" }
-  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120_000); // 2min timeout for Docker build
+
+  try {
+    return await fetchApi<{ success: boolean; containerId: string; container: Record<string, unknown> }>(
+      "/containers/create",
+      { method: "POST", signal: controller.signal }
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function startContainer(containerId: string) {

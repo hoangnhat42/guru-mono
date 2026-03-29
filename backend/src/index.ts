@@ -40,4 +40,5 @@ logger.info(
 export default {
   port: env.PORT,
   fetch: app.fetch,
+  idleTimeout: 255, // seconds — Docker build can take 60s+
 };

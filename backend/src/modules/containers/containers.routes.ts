@@ -12,6 +12,10 @@ export const containerRoutes = new Hono()
     return c.json({ success: true, containers });
   })
 
+  .get("/pool/status", async (c) => {
+    return c.json({ success: true, pool: pool.getPoolStatus() });
+  })
+
   .post("/create", async (c) => {
     const pooled = await pool.acquireContainer();
 
@@ -119,6 +123,4 @@ export const containerRoutes = new Hono()
     }
   )
 
-  .get("/pool/status", async (c) => {
-    return c.json({ success: true, pool: pool.getPoolStatus() });
-  });
+;
