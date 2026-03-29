@@ -18,10 +18,19 @@ export function LivePreviewPanel({ containerId, onSendMessage }: LivePreviewProp
   const buildStatus = usePreviewStore((s) => s.buildStatus);
   const buildError = usePreviewStore((s) => s.buildError);
   const errors = usePreviewStore((s) => s.errors);
+  const apiErrors = usePreviewStore((s) => s.apiErrors);
   const { refresh } = usePreview(containerId);
 
   const handleAskGuruFix = () => {
-    const errorMsg = buildError || errors.map((e) => e.message).join("\n");
+    let errorMsg = "";
+    if (buildError) {
+      errorMsg = `Frontend Build Error:\n${buildError}`;
+    } else if (apiErrors.length > 0) {
+      const latest = apiErrors[apiErrors.length - 1];
+      errorMsg = `Backend API Error:\n${latest.method} ${latest.url} → ${latest.status}\n${latest.error}`;
+    } else if (errors.length > 0) {
+      errorMsg = `Runtime Error:\n${errors.map((e) => e.message).join("\n")}`;
+    }
     const prompt = `Build Error - please fix this:\n\n${errorMsg}`;
     // Send directly to chat via Zustand store
     useChatStore.getState().setPendingFixMessage(prompt);
@@ -34,7 +43,7 @@ export function LivePreviewPanel({ containerId, onSendMessage }: LivePreviewProp
     toast.success("Error copied to clipboard");
   };
 
-  const hasError = buildStatus === "error" && buildError;
+  const hasError = (buildStatus === "error" && buildError) || apiErrors.length > 0;
 
   return (
     <div className="flex flex-col h-full bg-zinc-950">
@@ -87,14 +96,28 @@ export function LivePreviewPanel({ containerId, onSendMessage }: LivePreviewProp
                 {/* Error header */}
                 <div className="flex items-center gap-2 px-4 py-3 bg-red-500/10 border-b border-red-500/20">
                   <AlertTriangle size={16} className="text-red-400" />
-                  <span className="text-sm font-medium text-red-400">Build Failed</span>
+                  <span className="text-sm font-medium text-red-400">
+                    {buildError ? "Frontend Build Error" : apiErrors.length > 0 ? "Backend API Error" : "Error"}
+                  </span>
                 </div>
 
                 {/* Error message */}
                 <div className="p-4 max-h-64 overflow-y-auto">
-                  <pre className="text-xs text-red-300 font-mono whitespace-pre-wrap break-words leading-relaxed">
-                    {buildError}
-                  </pre>
+                  {buildError && (
+                    <pre className="text-xs text-red-300 font-mono whitespace-pre-wrap break-words leading-relaxed">
+                      {buildError}
+                    </pre>
+                  )}
+                  {!buildError && apiErrors.length > 0 && (
+                    <div className="space-y-2">
+                      {apiErrors.slice(-3).map((err, i) => (
+                        <div key={i} className="text-xs font-mono">
+                          <div className="text-yellow-400">{err.method} {err.url} → {err.status}</div>
+                          <div className="text-red-300 mt-1">{err.error}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Actions */}

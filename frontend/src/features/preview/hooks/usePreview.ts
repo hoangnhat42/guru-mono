@@ -52,6 +52,8 @@ export function usePreview(containerId: string) {
     return () => clearInterval(interval);
   }, [containerId, setContainerUrl, setLoading, setBuildStatus, setBuildError]);
 
+  const { addApiError } = usePreviewStore();
+
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
       if (event.data?.type === "preview-error") {
@@ -61,10 +63,19 @@ export function usePreview(containerId: string) {
           lineno: event.data.lineno,
         });
       }
+      // Capture API errors from iframe
+      if (event.data?.type === "api-error") {
+        addApiError({
+          method: event.data.method || "GET",
+          url: event.data.url || "",
+          status: event.data.status || 500,
+          error: event.data.error || "Unknown API error",
+        });
+      }
     }
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [addError]);
+  }, [addError, addApiError]);
 
   const refresh = useCallback(() => {
     setContainerUrl(

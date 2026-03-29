@@ -37,7 +37,20 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new ApiError(body.error || `Request failed: ${res.status}`, res.status);
+    const errorMsg = body.error || `Request failed: ${res.status}`;
+
+    // Report API error to parent frame (Guru platform) for error overlay
+    if (typeof window !== "undefined" && window.parent !== window) {
+      window.parent.postMessage({
+        type: "api-error",
+        method: options?.method || "GET",
+        url,
+        status: res.status,
+        error: errorMsg,
+      }, "*");
+    }
+
+    throw new ApiError(errorMsg, res.status);
   }
 
   // Handle empty responses (204, etc.)
