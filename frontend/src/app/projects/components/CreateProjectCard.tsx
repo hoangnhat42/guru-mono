@@ -18,7 +18,7 @@ export const CreateProjectCard = ({
     try {
       await createProject({
         name: "New Project",
-        projectType: "next.js",
+        projectType: "blank",
       });
       onProjectCreated();
     } catch (error) {

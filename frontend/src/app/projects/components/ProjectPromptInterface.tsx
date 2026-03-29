@@ -6,6 +6,13 @@ import { useState } from "react";
 import { toast } from "react-hot-toast";
 import { createProject } from "@/lib/api/client";
 
+function mapTemplateToType(template: string): "blank" | "wms" | "crm" {
+  const lower = template?.toLowerCase() || "";
+  if (lower.includes("wms") || lower.includes("warehouse")) return "wms";
+  if (lower.includes("crm") || lower.includes("contact")) return "crm";
+  return "blank";
+}
+
 interface ProjectPromptInterfaceProps {
   selectedTemplate: string;
   onTemplateChange: (template: string) => void;
@@ -36,7 +43,7 @@ export const ProjectPromptInterface = ({
       const result = await createProject({
         name: promptInput.trim().slice(0, 100) || "My Project",
         description: promptInput.trim(),
-        projectType: selectedTemplate?.toLowerCase() || "blank",
+        projectType: mapTemplateToType(selectedTemplate),
       });
 
       toast.success("Project created! Redirecting...", {
