@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import * as generationService from "./generation.service";
 import { generationParamsSchema, sendMessageBodySchema } from "./generation.schema";
 import { logger } from "../../lib/logger";
+import { queueBuild } from "../projects/build-worker";
 
 export const generationRoutes = new Hono()
   .post(
@@ -63,6 +64,13 @@ export const generationRoutes = new Hono()
                           data: { operations: opResults, canUndo: opResults.every(r => r.status === "success") },
                         })}\n\n`
                       )
+                    );
+                  }
+
+                  // Auto-rebuild preview after AI changes files
+                  if (opResults && opResults.some(r => r.status === "success")) {
+                    queueBuild(containerId).catch((err) =>
+                      logger.error({ err }, "Auto-rebuild failed")
                     );
                   }
                 }

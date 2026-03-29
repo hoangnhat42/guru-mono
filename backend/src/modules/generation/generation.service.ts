@@ -10,6 +10,7 @@ import * as chatDb from "./chat-persistence";
 import { logger } from "../../lib/logger";
 import { parseOperations, hasOperations } from "./tag-parser";
 import * as transaction from "../files/transaction";
+import { touchProject } from "../projects/projects.service";
 
 const PROMPTS_DIR = join(process.cwd(), "templates", "prompts");
 const BASE_PROMPT = readFileSync(
@@ -156,6 +157,9 @@ export async function sendMessage(
     model: env.AI_MODEL,
   });
 
+  // Track activity for resource cleanup
+  touchProject(containerId).catch(() => {});
+
   const userMsg: chatDb.MessageRecord = {
     id: userMsgId,
     role: "user",
@@ -241,6 +245,9 @@ export async function* sendMessageStream(
     content: assistantContent,
     model: env.AI_MODEL,
   });
+
+  // Track activity for resource cleanup
+  touchProject(containerId).catch(() => {});
 
   yield {
     type: "done",

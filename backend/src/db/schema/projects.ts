@@ -15,6 +15,7 @@ export const projects = pgTable("projects", {
   templateType: text("template_type").default("nextjs"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  lastActivityAt: timestamp("last_activity_at").notNull().defaultNow(),
 }, (table) => [
   index("idx_projects_container_id").on(table.containerId),
   index("idx_projects_phase").on(table.phase),

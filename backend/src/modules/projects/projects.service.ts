@@ -80,6 +80,13 @@ export async function updateProject(
   return updated;
 }
 
+export async function touchProject(id: string) {
+  await db
+    .update(projects)
+    .set({ lastActivityAt: new Date() })
+    .where(eq(projects.id, id));
+}
+
 export async function triggerBuild(id: string) {
   const project = await getProject(id);
   await buildWorker.queueBuild(project.id);

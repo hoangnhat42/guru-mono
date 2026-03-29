@@ -1,8 +1,17 @@
 import { readdir, readFile, writeFile, mkdir, rm, rename, stat, cp } from "fs/promises";
-import { join, dirname, relative } from "path";
+import { join, dirname, relative, resolve } from "path";
 import { logger } from "../../lib/logger";
 
 const DATA_DIR = process.env.DATA_DIR || join(process.cwd(), "..", "data", "projects");
+
+function validatePath(projectId: string, filePath: string): void {
+  const srcDir = getSrcDir(projectId);
+  const resolved = resolve(srcDir, filePath);
+  // Prevent directory traversal
+  if (!resolved.startsWith(srcDir)) {
+    throw new Error(`Path traversal detected: ${filePath}`);
+  }
+}
 const TEMPLATES_DIR = join(process.cwd(), "templates", "frontend");
 
 export function getProjectDir(projectId: string): string {
@@ -153,12 +162,14 @@ async function buildContentTree(dir: string, rootDir: string): Promise<FileConte
 
 // Read single file
 export async function readProjectFile(projectId: string, filePath: string): Promise<string> {
+  validatePath(projectId, filePath);
   const fullPath = join(getSrcDir(projectId), filePath);
   return readFile(fullPath, "utf-8");
 }
 
 // Write single file (create dirs if needed)
 export async function writeProjectFile(projectId: string, filePath: string, content: string): Promise<void> {
+  validatePath(projectId, filePath);
   const fullPath = join(getSrcDir(projectId), filePath);
   await mkdir(dirname(fullPath), { recursive: true });
   await writeFile(fullPath, content, "utf-8");
@@ -167,6 +178,8 @@ export async function writeProjectFile(projectId: string, filePath: string, cont
 
 // Rename file
 export async function renameProjectFile(projectId: string, oldPath: string, newPath: string): Promise<void> {
+  validatePath(projectId, oldPath);
+  validatePath(projectId, newPath);
   const srcDir = getSrcDir(projectId);
   const oldFull = join(srcDir, oldPath);
   const newFull = join(srcDir, newPath);
@@ -177,6 +190,7 @@ export async function renameProjectFile(projectId: string, oldPath: string, newP
 
 // Delete file
 export async function removeProjectFile(projectId: string, filePath: string): Promise<void> {
+  validatePath(projectId, filePath);
   const fullPath = join(getSrcDir(projectId), filePath);
   await rm(fullPath, { force: true });
   logger.debug({ projectId, filePath }, "File removed");
