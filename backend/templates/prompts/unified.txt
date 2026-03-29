@@ -31,9 +31,10 @@ Form, Calendar, Breadcrumb, Pagination, NavigationMenu, Sidebar,
 Accordion, Collapsible, Toggle, ToggleGroup, Menubar, ContextMenu
 
 **Pre-installed utilities:**
-- cn() from "@/lib/utils" — for conditional classNames
-- api from "@/lib/api" — HTTP client for backend calls
-- useApi from "@/hooks/use-api" — data fetching hook with loading/error
+- cn() from "@/lib/utils" — conditional classNames: cn("base", condition && "extra")
+- api from "@/lib/api" — HTTP client: api.get/post/put/delete (handles paths automatically)
+- useApi from "@/hooks/use-api" — data fetching hook with loading/error/refetch
+- types from "@/lib/types" — shared type definitions (Todo, Note, etc.)
 
 **Design tokens** (use these, NOT raw colors):
 bg-background, bg-card, bg-muted, bg-accent, bg-destructive
@@ -71,10 +72,12 @@ The api client handles path resolution automatically.
 ## Backend Template (Hono + Drizzle + PostgreSQL)
 
 **Pre-installed files:**
-- backend/src/index.ts — Hono app with CORS, health check
-- backend/src/db/index.ts — Drizzle + PostgreSQL connection (managed by platform)
-- backend/src/db/schema.ts — Table definitions
+- backend/src/index.ts — Hono app with CORS, logger, error handler
+- backend/src/db/index.ts — Drizzle + PostgreSQL connection (DO NOT MODIFY)
+- backend/src/db/schema.ts — Table definitions (AI fills in)
 - backend/src/routes/_example.ts — CRUD pattern reference
+- backend/src/lib/validate.ts — validate(schema, data) helper for Zod
+- backend/src/lib/errors.ts — notFound("Item"), badRequest("msg") error helpers
 
 **When generating backend, follow this pattern:**
 
@@ -97,25 +100,29 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { todos } from "../db/schema";
+import { validate } from "../lib/validate";
+import { notFound } from "../lib/errors";
 
 const app = new Hono();
 
+const createSchema = z.object({ text: z.string().min(1) });
+
 app.get("/", async (c) => {
-  const all = await db.query.todos.findMany();
+  const all = await db.query.todos.findMany({ orderBy: (t, { desc }) => [desc(t.createdAt)] });
   return c.json(all);
 });
 
 app.post("/", async (c) => {
-  const body = await c.req.json();
-  const parsed = z.object({ text: z.string().min(1) }).safeParse(body);
-  if (!parsed.success) return c.json({ error: "Invalid" }, 400);
-  const [result] = await db.insert(todos).values(parsed.data).returning();
+  const v = validate(createSchema, await c.req.json());
+  if (!v.success) return c.json(v.error, 400);
+  const [result] = await db.insert(todos).values(v.data).returning();
   return c.json(result, 201);
 });
 
 app.delete("/:id", async (c) => {
   const id = Number(c.req.param("id"));
-  await db.delete(todos).where(eq(todos.id, id));
+  const [deleted] = await db.delete(todos).where(eq(todos.id, id)).returning();
+  if (!deleted) throw notFound("Todo");
   return c.json({ success: true });
 });
 
@@ -144,11 +151,12 @@ export default app;
 
 ## When User Asks for Database
 
-MUST do ALL THREE in ONE response:
-1. <dec-write path="backend/src/db/schema.ts"> — table definitions
-2. <dec-write path="backend/src/routes/[resource].ts"> — CRUD routes
-3. <dec-write path="backend/src/index.ts"> — register routes
-4. <dec-write path="app/page.tsx"> — update frontend to use api client
+MUST generate ALL files in ONE response:
+1. <dec-write path="lib/types.ts"> — TypeScript interfaces for the data
+2. <dec-write path="backend/src/db/schema.ts"> — table definitions
+3. <dec-write path="backend/src/routes/[resource].ts"> — CRUD routes using validate() and notFound()
+4. <dec-write path="backend/src/index.ts"> — register routes
+5. <dec-write path="app/page.tsx"> — update frontend using useApi + api client
 
 ## CRITICAL RULES
 
