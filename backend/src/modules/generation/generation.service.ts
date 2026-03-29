@@ -1,17 +1,47 @@
 import OpenAI from "openai";
 import { env } from "../../config/env";
 import { readFileSync } from "fs";
-import { resolve } from "path";
+import { resolve, join } from "path";
+import { eq } from "drizzle-orm";
+import { db } from "../../db";
+import { projects } from "../../db/schema";
 import * as contextBuilder from "./context-builder";
 import * as chatDb from "./chat-persistence";
 import { logger } from "../../lib/logger";
 import { parseOperations, hasOperations } from "./tag-parser";
 import * as transaction from "../files/transaction";
 
-const systemPromptTemplate = readFileSync(
+const PROMPTS_DIR = join(process.cwd(), "templates", "prompts");
+const BASE_PROMPT = readFileSync(
   resolve(import.meta.dir, "../../utils/prompt.txt"),
   "utf-8"
 );
+
+function getPhasePrompt(phase: string): string {
+  const phasePromptMap: Record<string, string> = {
+    setup: "planning.txt",
+    planning: "planning.txt",
+    frontend: "frontend.txt",
+    backend_confirm: "backend-proposal.txt",
+    backend: "backend-generation.txt",
+    complete: "frontend.txt", // fallback
+  };
+
+  const fileName = phasePromptMap[phase] || "planning.txt";
+  try {
+    return readFileSync(join(PROMPTS_DIR, fileName), "utf-8");
+  } catch {
+    return BASE_PROMPT;
+  }
+}
+
+async function getProjectPhase(projectId: string): Promise<string> {
+  const [project] = await db
+    .select({ phase: projects.phase })
+    .from(projects)
+    .where(eq(projects.id, projectId));
+  return project?.phase || "planning";
+}
 
 const openai = new OpenAI({
   apiKey: env.AI_API_KEY,
@@ -58,12 +88,15 @@ async function buildSystemPrompt(
   containerId: string,
   activeFiles?: string[]
 ): Promise<string> {
+  const phase = await getProjectPhase(containerId);
+  const phasePrompt = getPhasePrompt(phase);
+
   const context = await contextBuilder.buildContext({
     containerId,
     activeFiles,
   });
 
-  return `${systemPromptTemplate}\n\n${context}`;
+  return `${phasePrompt}\n\n${context}`;
 }
 
 export async function getOrCreateChatSession(containerId: string) {

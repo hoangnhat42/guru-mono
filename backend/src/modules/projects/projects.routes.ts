@@ -51,6 +51,70 @@ export const projectRoutes = new Hono()
     }
   )
 
+  .post(
+    "/:id/phase/confirm-plan",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const project = await projectService.getProject(id);
+      if (project.phase !== "planning") {
+        throw new (await import("../../lib/errors")).AppError(
+          "INVALID_PHASE",
+          `Cannot confirm plan in phase: ${project.phase}`,
+          400
+        );
+      }
+      const updated = await projectService.updateProject(id, { phase: "frontend" });
+      return c.json({ data: updated });
+    }
+  )
+
+  .post(
+    "/:id/phase/request-backend",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const project = await projectService.getProject(id);
+      if (project.phase !== "frontend") {
+        throw new (await import("../../lib/errors")).AppError(
+          "INVALID_PHASE",
+          `Cannot request backend in phase: ${project.phase}`,
+          400
+        );
+      }
+      const updated = await projectService.updateProject(id, { phase: "backend_confirm" });
+      return c.json({ data: updated });
+    }
+  )
+
+  .post(
+    "/:id/phase/confirm-backend",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const project = await projectService.getProject(id);
+      if (project.phase !== "backend_confirm") {
+        throw new (await import("../../lib/errors")).AppError(
+          "INVALID_PHASE",
+          `Cannot confirm backend in phase: ${project.phase}`,
+          400
+        );
+      }
+      const updated = await projectService.updateProject(id, { phase: "backend" });
+      return c.json({ data: updated });
+    }
+  )
+
+  .post(
+    "/:id/phase/complete",
+    zValidator("param", projectParamsSchema),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const updated = await projectService.updateProject(id, { phase: "complete" });
+      return c.json({ data: updated });
+    }
+  )
+
   .delete(
     "/:id",
     zValidator("param", projectParamsSchema),
