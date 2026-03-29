@@ -1,33 +1,26 @@
-import express from "express";
-import chatRoutes from "./routes/chat";
-import containerRoutes from "./routes/containers";
+import { env } from "./config/env";
+import { logger } from "./lib/logger";
 
-const app = express();
+// Import route modules
+import { containerRoutes } from "./modules/containers/containers.routes";
+import { fileRoutes } from "./modules/files/files.routes";
+import { generationRoutes } from "./modules/generation/generation.routes";
+import { projectRoutes } from "./modules/projects/projects.routes";
+import { createApp } from "./app";
 
-app.use((req, res, next) => {
-  res.header("Access-Control-Allow-Origin", "*");
-  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.header(
-    "Access-Control-Allow-Headers",
-    "Origin, X-Requested-With, Content-Type, Accept, Authorization"
-  );
-
-  if (req.method === "OPTIONS") {
-    res.sendStatus(200);
-  } else {
-    next();
-  }
+const app = createApp({
+  containerRoutes,
+  fileRoutes,
+  generationRoutes,
+  projectRoutes,
 });
 
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
+logger.info(
+  { port: env.PORT, env: env.NODE_ENV },
+  `December API running on port ${env.PORT}`
+);
 
-app.use("/containers", containerRoutes);
-app.use("/chat", chatRoutes);
-
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => {
-  console.log(`Docker Container API running on port ${PORT}`);
-});
-
-export default app;
+export default {
+  port: env.PORT,
+  fetch: app.fetch,
+};

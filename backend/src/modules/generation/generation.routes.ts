@@ -1,0 +1,86 @@
+import { Hono } from "hono";
+import { zValidator } from "@hono/zod-validator";
+import * as generationService from "./generation.service";
+import { generationParamsSchema, sendMessageBodySchema } from "./generation.schema";
+import { logger } from "../../lib/logger";
+
+export const generationRoutes = new Hono()
+  .post(
+    "/:containerId/messages",
+    zValidator("param", generationParamsSchema),
+    zValidator("json", sendMessageBodySchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      const { message, attachments, stream } = c.req.valid("json");
+
+      if (stream) {
+        // Use raw streaming format compatible with current frontend
+        c.header("Content-Type", "text/event-stream");
+        c.header("Cache-Control", "no-cache");
+        c.header("Connection", "keep-alive");
+
+        return c.body(
+          new ReadableStream({
+            async start(controller) {
+              const encoder = new TextEncoder();
+              try {
+                const messageStream = generationService.sendMessageStream(
+                  containerId,
+                  message,
+                  attachments
+                );
+
+                for await (const chunk of messageStream) {
+                  controller.enqueue(
+                    encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`)
+                  );
+                }
+
+                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              } catch (err) {
+                logger.error({ err, containerId }, "Stream generation failed");
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({
+                      type: "error",
+                      data: {
+                        error: err instanceof Error ? err.message : "Unknown error",
+                      },
+                    })}\n\n`
+                  )
+                );
+              } finally {
+                controller.close();
+              }
+            },
+          })
+        );
+      }
+
+      const result = await generationService.sendMessage(
+        containerId,
+        message,
+        attachments
+      );
+
+      return c.json({
+        success: true,
+        userMessage: result.userMessage,
+        assistantMessage: result.assistantMessage,
+      });
+    }
+  )
+
+  .get(
+    "/:containerId/messages",
+    zValidator("param", generationParamsSchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      const session = generationService.getOrCreateChatSession(containerId);
+      return c.json({
+        success: true,
+        messages: session.messages,
+        sessionId: session.id,
+      });
+    }
+  );

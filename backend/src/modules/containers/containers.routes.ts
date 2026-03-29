@@ -1,0 +1,84 @@
+import { Hono } from "hono";
+import { zValidator } from "@hono/zod-validator";
+import { v4 as uuidv4 } from "uuid";
+import * as containerService from "./containers.service";
+import { containerParamsSchema } from "./containers.schema";
+
+export const containerRoutes = new Hono()
+  .get("/", async (c) => {
+    const containers = await containerService.listProjectContainers();
+    return c.json({ success: true, containers });
+  })
+
+  .post("/create", async (c) => {
+    const containerId = uuidv4();
+    try {
+      const imageName = await containerService.buildImage(containerId);
+      const { container, port } = await containerService.createContainer(
+        imageName,
+        containerId
+      );
+      return c.json({
+        success: true,
+        containerId: container.id,
+        container: {
+          id: containerId,
+          containerId: container.id,
+          status: "running",
+          port,
+          url: `http://localhost:${port}`,
+          createdAt: new Date().toISOString(),
+          type: "Next.js App",
+        },
+      });
+    } catch (error) {
+      await containerService.cleanupImage(containerId);
+      throw error;
+    }
+  })
+
+  .post(
+    "/:containerId/start",
+    zValidator("param", containerParamsSchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      const { port } = await containerService.startContainer(containerId);
+      return c.json({
+        success: true,
+        containerId,
+        port,
+        url: `http://localhost:${port}`,
+        status: "running",
+        message: "Container started successfully",
+      });
+    }
+  )
+
+  .post(
+    "/:containerId/stop",
+    zValidator("param", containerParamsSchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      await containerService.stopContainer(containerId);
+      return c.json({
+        success: true,
+        containerId,
+        status: "stopped",
+        message: "Container stopped successfully",
+      });
+    }
+  )
+
+  .delete(
+    "/:containerId",
+    zValidator("param", containerParamsSchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      await containerService.deleteContainer(containerId);
+      return c.json({
+        success: true,
+        containerId,
+        message: "Container deleted successfully",
+      });
+    }
+  );
