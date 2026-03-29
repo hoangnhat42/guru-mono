@@ -24,7 +24,12 @@ export const previewRoutes = new Hono()
 
     return sharedRuntime.fetch(newRequest);
   })
-  .get("/:projectId{.+}/*", async (c) => {
+  .get("/:projectId", async (c) => {
+    // Redirect to trailing slash
+    const projectId = c.req.param("projectId");
+    return c.redirect(`/preview/${projectId}/`);
+  })
+  .get("/:projectId/*", async (c) => {
     const projectId = c.req.param("projectId");
     const outDir = getOutDir(projectId);
 
@@ -57,8 +62,9 @@ export const previewRoutes = new Hono()
     }
 
     // Serve the static file
-    let requestedPath = c.req.path.replace(`/preview/${projectId}`, "") || "/";
-    if (requestedPath === "/") requestedPath = "/index.html";
+    // c.req.path includes the full path; strip /preview/{projectId} prefix
+    let requestedPath = c.req.path.replace(/^\/preview\/[^/]+/, "") || "/";
+    if (requestedPath === "/" || requestedPath === "") requestedPath = "/index.html";
 
     const filePath = join(outDir, requestedPath);
 
