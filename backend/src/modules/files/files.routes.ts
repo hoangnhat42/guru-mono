@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { docker } from "../containers/containers.service";
-import * as fileService from "./files.service";
+import * as diskFiles from "./disk-files.service";
 import * as exportService from "./export.service";
 import * as packageService from "./package.service";
 import { AppError } from "../../lib/errors";
@@ -20,7 +19,7 @@ export const fileRoutes = new Hono()
     zValidator("param", fileParamsSchema),
     async (c) => {
       const { containerId } = c.req.valid("param");
-      const fileTree = await fileService.getFileTree(docker, containerId);
+      const fileTree = await diskFiles.getFileTree(containerId);
       return c.json({ success: true, fileTree });
     }
   )
@@ -30,7 +29,7 @@ export const fileRoutes = new Hono()
     zValidator("param", fileParamsSchema),
     async (c) => {
       const { containerId } = c.req.valid("param");
-      const fileContentTree = await fileService.getFileContentTree(docker, containerId);
+      const fileContentTree = await diskFiles.getFileContentTree(containerId);
       return c.json({ success: true, fileContentTree });
     }
   )
@@ -42,7 +41,7 @@ export const fileRoutes = new Hono()
       const { containerId } = c.req.valid("param");
       const filePath = c.req.query("path");
       if (!filePath) throw AppError.badRequest("File path is required");
-      const content = await fileService.readFile(docker, containerId, filePath);
+      const content = await diskFiles.readProjectFile(containerId, filePath);
       return c.json({ success: true, content });
     }
   )
@@ -65,20 +64,19 @@ export const fileRoutes = new Hono()
   // === Backward-compatible routes (used by current frontend) ===
   .get("/:containerId/files", async (c) => {
     const containerId = c.req.param("containerId");
-    const containerPath = (c.req.query("path") as string) || "/app/my-nextjs-app";
-    const files = await fileService.listFiles(docker, containerId, containerPath);
-    return c.json({ success: true, path: containerPath, files });
+    const files = await diskFiles.listProjectFiles(containerId);
+    return c.json({ success: true, path: ".", files });
   })
 
   .get("/:containerId/file-tree", async (c) => {
     const containerId = c.req.param("containerId");
-    const fileTree = await fileService.getFileTree(docker, containerId);
+    const fileTree = await diskFiles.getFileTree(containerId);
     return c.json({ success: true, fileTree });
   })
 
   .get("/:containerId/file-content-tree", async (c) => {
     const containerId = c.req.param("containerId");
-    const fileContentTree = await fileService.getFileContentTree(docker, containerId);
+    const fileContentTree = await diskFiles.getFileContentTree(containerId);
     return c.json({ success: true, fileContentTree });
   })
 
@@ -86,28 +84,28 @@ export const fileRoutes = new Hono()
     const containerId = c.req.param("containerId");
     const filePath = c.req.query("path");
     if (!filePath) throw AppError.badRequest("File path is required");
-    const content = await fileService.readFile(docker, containerId, filePath);
+    const content = await diskFiles.readProjectFile(containerId, filePath);
     return c.json({ success: true, content });
   })
 
   .put("/:containerId/files", async (c) => {
     const containerId = c.req.param("containerId");
     const body = await c.req.json();
-    await fileService.writeFile(containerId, body.path, body.content);
+    await diskFiles.writeProjectFile(containerId, body.path, body.content);
     return c.json({ success: true, message: "File updated successfully" });
   })
 
   .put("/:containerId/files/rename", async (c) => {
     const containerId = c.req.param("containerId");
     const body = await c.req.json();
-    await fileService.renameFile(containerId, body.oldPath, body.newPath);
+    await diskFiles.renameProjectFile(containerId, body.oldPath, body.newPath);
     return c.json({ success: true, message: "File renamed successfully" });
   })
 
   .delete("/:containerId/files", async (c) => {
     const containerId = c.req.param("containerId");
     const body = await c.req.json();
-    await fileService.removeFile(containerId, body.path);
+    await diskFiles.removeProjectFile(containerId, body.path);
     return c.json({ success: true, message: "File removed successfully" });
   })
 
@@ -123,12 +121,5 @@ export const fileRoutes = new Hono()
   })
 
   .get("/:containerId/export", async (c) => {
-    const containerId = c.req.param("containerId");
-    const zipBuffer = await exportService.exportContainerCode(containerId);
-    c.header("Content-Type", "application/zip");
-    c.header(
-      "Content-Disposition",
-      `attachment; filename="nextjs-project-${containerId.slice(0, 8)}.zip"`
-    );
-    return c.body(new Uint8Array(zipBuffer));
+    throw AppError.badRequest("Export not yet available for file-based projects");
   });

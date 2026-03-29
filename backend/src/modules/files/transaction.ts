@@ -1,9 +1,7 @@
 import { db } from "../../db";
 import { fileOperations } from "../../db/schema";
-import { docker } from "../containers/containers.service";
-import * as fileService from "./files.service";
+import * as diskFiles from "./disk-files.service";
 import * as snapshotService from "./snapshot.service";
-import * as packageService from "./package.service";
 import { logger } from "../../lib/logger";
 import { v4 as uuidv4 } from "uuid";
 import type { FileOperation } from "../generation/tag-parser";
@@ -51,16 +49,16 @@ export async function executeOperations(
     try {
       switch (op.type) {
         case "write":
-          await fileService.writeFile(containerId, op.path, op.content!);
+          await diskFiles.writeProjectFile(containerId, op.path, op.content!);
           break;
         case "rename":
-          await fileService.renameFile(containerId, op.path, op.newPath!);
+          await diskFiles.renameProjectFile(containerId, op.path, op.newPath!);
           break;
         case "delete":
-          await fileService.removeFile(containerId, op.path);
+          await diskFiles.removeProjectFile(containerId, op.path);
           break;
         case "dependency":
-          await packageService.addDependency(containerId, op.packageName!);
+          logger.warn({ packageName: op.packageName }, "Dependency install not yet supported for file-based projects");
           break;
       }
 

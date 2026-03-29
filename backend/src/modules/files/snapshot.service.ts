@@ -1,8 +1,7 @@
 import { eq, desc, and } from "drizzle-orm";
 import { db } from "../../db";
 import { fileSnapshots, fileOperations } from "../../db/schema";
-import { docker } from "../containers/containers.service";
-import * as fileService from "./files.service";
+import * as diskFiles from "./disk-files.service";
 import { logger } from "../../lib/logger";
 import { v4 as uuidv4 } from "uuid";
 
@@ -14,7 +13,7 @@ export async function snapshotFile(
 ): Promise<string> {
   let currentContent = "";
   try {
-    currentContent = await fileService.readFile(docker, projectId, filePath);
+    currentContent = await diskFiles.readProjectFile(projectId, filePath);
   } catch {
     // File doesn't exist yet (new file) — snapshot empty
     currentContent = "";
@@ -56,17 +55,17 @@ export async function restoreSnapshots(
     try {
       if (snapshot.operation === "delete") {
         // File was deleted — restore it by writing original content
-        await fileService.writeFile(
+        await diskFiles.writeProjectFile(
           projectId,
           snapshot.filePath,
           snapshot.content
         );
       } else if (snapshot.operation === "write" && snapshot.content === "") {
         // File was created (didn't exist before) — delete it
-        await fileService.removeFile(projectId, snapshot.filePath);
+        await diskFiles.removeProjectFile(projectId, snapshot.filePath);
       } else {
         // File was modified — restore original content
-        await fileService.writeFile(
+        await diskFiles.writeProjectFile(
           projectId,
           snapshot.filePath,
           snapshot.content

@@ -9,7 +9,6 @@ import { generationRoutes } from "./modules/generation/generation.routes";
 import { projectRoutes } from "./modules/projects/projects.routes";
 import { previewRoutes } from "./modules/projects/preview.routes";
 import { createApp } from "./app";
-import { initPool, stopPool } from "./modules/containers/container-pool";
 
 const app = createApp({
   containerRoutes,
@@ -19,13 +18,9 @@ const app = createApp({
   previewRoutes,
 });
 
-// Start container pool in background (don't await — it's slow)
-initPool().catch((err) => logger.error({ err }, "Pool init failed"));
-
 // Graceful shutdown
 async function shutdown(signal: string) {
   logger.info({ signal }, "Shutdown signal received");
-  await stopPool();
   await queryClient.end();
   logger.info("Graceful shutdown complete");
   process.exit(0);

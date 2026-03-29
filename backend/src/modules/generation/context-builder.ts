@@ -1,9 +1,7 @@
 import { eq, desc } from "drizzle-orm";
 import { db } from "../../db";
 import { fileOperations } from "../../db/schema";
-import { docker } from "../containers/containers.service";
-import * as fileService from "../files/files.service";
-import * as containerMonitor from "../containers/container-monitor";
+import * as diskFiles from "../files/disk-files.service";
 import { logger } from "../../lib/logger";
 
 interface ContextOptions {
@@ -15,14 +13,14 @@ export async function buildContext(options: ContextOptions): Promise<string> {
   const { containerId, activeFiles = [] } = options;
 
   // 1. File tree (paths only) — always included, lightweight
-  const fileTree = await fileService.getFileTree(docker, containerId);
+  const fileTree = await diskFiles.getFileTree(containerId);
   const treePaths = flattenTree(fileTree);
 
   // 2. Active files — content of files user is viewing
   const activeContents: { path: string; content: string }[] = [];
   for (const filePath of activeFiles) {
     try {
-      const content = await fileService.readFile(docker, containerId, filePath);
+      const content = await diskFiles.readProjectFile(containerId, filePath);
       activeContents.push({ path: filePath, content });
     } catch {
       // File may not exist
@@ -48,7 +46,7 @@ export async function buildContext(options: ContextOptions): Promise<string> {
   for (const filePath of recentlyChanged.slice(0, 5)) {
     if (activeSet.has(filePath)) continue;
     try {
-      const content = await fileService.readFile(docker, containerId, filePath);
+      const content = await diskFiles.readProjectFile(containerId, filePath);
       changedContents.push({ path: filePath, content });
     } catch {
       // File may have been deleted
@@ -72,32 +70,13 @@ export async function buildContext(options: ContextOptions): Promise<string> {
     }
   }
 
-  // 5. Unresolved errors from container monitor (Task 6 error injection)
-  try {
-    const unresolvedErrors = await containerMonitor.getUnresolvedErrors(containerId);
-    if (unresolvedErrors.length > 0) {
-      context += `## Unresolved Errors\n\n`;
-      context += `The following errors were detected in the container and have not been resolved yet. Please address them:\n\n`;
-      for (const error of unresolvedErrors) {
-        context += `### ${error.type} error${error.filePath ? ` in ${error.filePath}` : ""}\n`;
-        context += `**Message:** ${error.message}\n`;
-        if (error.stackTrace) {
-          context += `\`\`\`\n${error.stackTrace}\n\`\`\`\n`;
-        }
-        context += `\n`;
-      }
-    }
-  } catch (err) {
-    logger.debug({ err, containerId }, "Could not fetch unresolved errors for context");
-  }
-
   context += `## Reading Other Files\nIf you need to read a file not shown above, use <dec-read path="file/path" /> and I will provide its content.\n`;
 
   return context;
 }
 
 function flattenTree(
-  items: fileService.FileItem[],
+  items: diskFiles.FileItem[],
   prefix = ""
 ): string[] {
   const paths: string[] = [];

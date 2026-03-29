@@ -2,8 +2,6 @@ import OpenAI from "openai";
 import { env } from "../../config/env";
 import { readFileSync } from "fs";
 import { resolve } from "path";
-import { docker } from "../containers/containers.service";
-import * as fileService from "../files/files.service";
 import * as contextBuilder from "./context-builder";
 import * as chatDb from "./chat-persistence";
 import { logger } from "../../lib/logger";
