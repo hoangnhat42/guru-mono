@@ -243,18 +243,6 @@ export const WorkspaceDashboard = ({
               <span className="hidden sm:inline">Export</span>
             </button>
 
-            <button
-              onClick={() =>
-                toast("This feature is coming soon!", {
-                  icon: "🙌",
-                  duration: 1000,
-                })
-              }
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white text-black hover:bg-gray-100 rounded-md text-xs font-medium transition-all shadow-sm hover:shadow-lg"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Deploy</span>
-            </button>
           </div>
         </div>
 

@@ -47,42 +47,48 @@ export async function createProjectFromTemplate(
   projectName: string
 ): Promise<void> {
   const projectDir = getSrcDir(projectId);
-  const baseTemplate = join(TEMPLATES_DIR, "base");
+
+  // Use v0 template as default (full shadcn/ui)
+  const v0Template = join(TEMPLATES_DIR, "v0");
   const typeTemplate = join(TEMPLATES_DIR, projectType);
 
   // Create project directory
   await mkdir(projectDir, { recursive: true });
 
-  // Copy base template
-  await cp(baseTemplate, projectDir, { recursive: true });
-  logger.info({ projectId, template: "base" }, "Copied base template");
+  // Copy v0 template as base
+  await cp(v0Template, projectDir, { recursive: true });
+  logger.info({ projectId, template: "v0" }, "Copied v0 template");
 
-  // Overlay type-specific template (if exists and not "blank" base)
-  if (projectType !== "base") {
+  // Overlay type-specific template (wms, crm) if exists
+  if (projectType !== "blank" && projectType !== "base") {
     try {
       await cp(typeTemplate, projectDir, { recursive: true, force: true });
       logger.info({ projectId, template: projectType }, "Overlaid type template");
     } catch {
-      // Type template doesn't exist — use base only
-      logger.info({ projectId, projectType }, "No type template found, using base");
+      logger.info({ projectId, projectType }, "No type template found, using v0 base");
     }
   }
 
-  // Replace {{PROJECT_NAME}} placeholder in all files
-  await replaceInFiles(projectDir, "{{PROJECT_NAME}}", projectName);
+  // Replace project name in layout
+  await replaceInFiles(projectDir, "v0 App", projectName);
+  await replaceInFiles(projectDir, "Created with v0", `${projectName} - Created with Guru`);
 
-  // Write next.config.ts with basePath for preview serving
-  const nextConfig = `import type { NextConfig } from "next";
+  // Write next.config.mjs with basePath for preview serving
+  // Remove existing next.config files first
+  await rm(join(projectDir, "next.config.ts"), { force: true }).catch(() => {});
+  await rm(join(projectDir, "next.config.mjs"), { force: true }).catch(() => {});
 
-const nextConfig: NextConfig = {
+  const nextConfig = `/** @type {import('next').NextConfig} */
+const nextConfig = {
   output: "export",
   basePath: "/preview/${projectId}",
+  typescript: { ignoreBuildErrors: true },
   images: { unoptimized: true },
 };
 
 export default nextConfig;
 `;
-  await writeFile(join(projectDir, "next.config.ts"), nextConfig, "utf-8");
+  await writeFile(join(projectDir, "next.config.mjs"), nextConfig, "utf-8");
   logger.info({ projectId }, "Set basePath in next.config.ts");
 }
 

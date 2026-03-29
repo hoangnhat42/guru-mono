@@ -36,6 +36,7 @@ export function parseOperations(content: string): FileOperation[] {
     "next.config.js",
     "tsconfig.json",
     "postcss.config.mjs",
+    "components.json",
     "bun.lock",
   ]);
 
