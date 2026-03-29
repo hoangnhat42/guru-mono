@@ -24,7 +24,9 @@ class ApiError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const url = `${getApiBase()}/api${path}`;
+  // Strip leading /api if AI accidentally includes it — prevents /api/api/... double prefix
+  const cleanPath = path.startsWith("/api/") ? path.slice(4) : path;
+  const url = `${getApiBase()}/api${cleanPath}`;
   const res = await fetch(url, {
     headers: {
       "Content-Type": "application/json",
