@@ -98,7 +98,6 @@ export const db = drizzle(sql, { schema });
   }
 
   // Auto-create database tables in project-specific PostgreSQL schema
-  const schemaName = `p_${projectId.replace(/-/g, "_")}`;
   try {
     logger.info({ projectId, schemaName }, "Setting up project database schema...");
     const schemaPath = join(backendDir, "src", "db", "schema.ts");
