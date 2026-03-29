@@ -13,31 +13,18 @@ import * as transaction from "../files/transaction";
 import { touchProject } from "../projects/projects.service";
 
 const PROMPTS_DIR = join(process.cwd(), "templates", "prompts");
-const BASE_PROMPT = readFileSync(
-  resolve(import.meta.dir, "../../utils/prompt.txt"),
-  "utf-8"
-);
 
-function getPhasePrompt(phase: string): string {
-  const phasePromptMap: Record<string, string> = {
-    setup: "planning.txt",
-    planning: "planning.txt",
-    frontend: "frontend.txt",
-    backend_confirm: "backend-proposal.txt",
-    backend: "backend-generation.txt",
-    complete: "frontend.txt", // fallback
-  };
-
-  const fileName = phasePromptMap[phase] || "planning.txt";
-  let phaseInstructions = "";
+// Single unified prompt — AI auto-detects intent
+const UNIFIED_PROMPT = (() => {
   try {
-    phaseInstructions = readFileSync(join(PROMPTS_DIR, fileName), "utf-8");
+    return readFileSync(join(PROMPTS_DIR, "unified.txt"), "utf-8");
   } catch {
-    // No phase-specific prompt — use base only
+    return readFileSync(resolve(import.meta.dir, "../../utils/prompt.txt"), "utf-8");
   }
+})();
 
-  // Combine: base prompt (has dec-write format docs) + phase-specific instructions
-  return `${BASE_PROMPT}\n\n## Phase-Specific Instructions\n\n${phaseInstructions}`;
+function getPhasePrompt(_phase: string): string {
+  return UNIFIED_PROMPT;
 }
 
 async function getProjectPhase(projectId: string): Promise<string> {
