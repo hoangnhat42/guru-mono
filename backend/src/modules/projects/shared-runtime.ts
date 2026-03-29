@@ -68,6 +68,26 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
   // Ensure package.json exists with required deps
   await ensureBackendPackageJson(backendDir);
 
+  // Rewrite db/index.ts to use project-specific schema
+  const schemaName = `p_${projectId.replace(/-/g, "_")}`;
+  const dbIndexPath = join(backendDir, "src", "db", "index.ts");
+  try {
+    await stat(dbIndexPath);
+    const { writeFile: writeFs } = await import("fs/promises");
+    const dbCode = `import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "./schema";
+const sql = postgres(process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/december", {
+  connection: { search_path: "${schemaName}" },
+});
+export const db = drizzle(sql, { schema });
+`;
+    await writeFs(dbIndexPath, dbCode);
+    logger.info({ projectId, schemaName }, "Configured DB with project schema");
+  } catch {
+    // No db/index.ts — skip
+  }
+
   // Install dependencies
   try {
     logger.info({ projectId }, "Installing backend dependencies...");
@@ -77,24 +97,26 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
     throw new Error(`Backend dependency install failed: ${err instanceof Error ? err.message : "unknown"}`);
   }
 
-  // Auto-create database tables — use SQL directly instead of drizzle-kit (which hangs)
+  // Auto-create database tables in project-specific PostgreSQL schema
+  const schemaName = `p_${projectId.replace(/-/g, "_")}`;
   try {
-    logger.info({ projectId }, "Creating database tables...");
+    logger.info({ projectId, schemaName }, "Setting up project database schema...");
     const schemaPath = join(backendDir, "src", "db", "schema.ts");
     try {
       await stat(schemaPath);
-      // Import schema and create tables using raw SQL via postgres.js
       const { default: pg } = await import("postgres");
       const sql = pg("postgresql://postgres:postgres@localhost:5432/december");
       const schemaContent = await (await import("fs/promises")).readFile(schemaPath, "utf-8");
 
-      // Extract table definitions and create simple CREATE TABLE IF NOT EXISTS
+      // Create project-specific PostgreSQL schema
+      await sql.unsafe(`CREATE SCHEMA IF NOT EXISTS ${schemaName}`);
+
+      // Parse table definitions from Drizzle schema
       const tableMatches = schemaContent.matchAll(/pgTable\("(\w+)",\s*\{([^}]+)\}/g);
       for (const match of tableMatches) {
         const tableName = match[1];
         const columnsRaw = match[2];
 
-        // Parse basic column types
         const columns: string[] = [];
         const colMatches = columnsRaw.matchAll(/(\w+):\s*(serial|text|boolean|integer|timestamp|varchar)\("(\w+)"\)([^,]*)/g);
         for (const col of colMatches) {
@@ -120,12 +142,10 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
         }
 
         if (columns.length > 0) {
-          // Drop and recreate to handle schema changes between projects
-          // TODO: use per-project schema prefix for production isolation
-          await sql.unsafe(`DROP TABLE IF EXISTS ${tableName} CASCADE`);
-          const createSQL = `CREATE TABLE ${tableName} (${columns.join(", ")})`;
-          await sql.unsafe(createSQL);
-          logger.info({ projectId, tableName }, "Table created");
+          // Create in project-specific schema — no conflict with other projects
+          await sql.unsafe(`DROP TABLE IF EXISTS ${schemaName}.${tableName} CASCADE`);
+          await sql.unsafe(`CREATE TABLE ${schemaName}.${tableName} (${columns.join(", ")})`);
+          logger.info({ projectId, schemaName, tableName }, "Table created in project schema");
         }
       }
 
