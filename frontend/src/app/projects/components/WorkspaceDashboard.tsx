@@ -20,12 +20,13 @@ import { toast } from "react-hot-toast";
 import { useWorkspaceStore } from "@/features/workspace/store";
 import { usePreviewStore } from "@/features/preview/store";
 import { usePreview } from "@/features/preview/hooks/usePreview";
-import { exportProject } from "@/lib/api/client";
+import { exportProject, getProject } from "@/lib/api/client";
+import { PhaseBar } from "@/features/workspace/components/PhaseBar";
 import { WorkspaceLayout } from "@/features/workspace/components/WorkspaceLayout";
 import { ChatPanel } from "@/features/chat/components/ChatPanel";
 import { LivePreviewPanel } from "@/features/preview/components/LivePreview";
 import { LazyCodeEditor } from "@/features/editor/components/LazyCodeEditor";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface WorkspaceDashboardProps {
   containerId: string;
@@ -46,6 +47,19 @@ export const WorkspaceDashboard = ({
   const containerUrl = usePreviewStore((s) => s.containerUrl);
   const { refresh } = usePreview(containerId);
   const [isExporting, setIsExporting] = useState(false);
+  const [projectPhase, setProjectPhase] = useState("planning");
+
+  useEffect(() => {
+    async function loadProject() {
+      try {
+        const project = await getProject(containerId);
+        if (project.phase) {
+          setProjectPhase(project.phase);
+        }
+      } catch {}
+    }
+    loadProject();
+  }, [containerId]);
 
   const handleExternalLink = () => {
     if (containerUrl) {
@@ -243,6 +257,9 @@ export const WorkspaceDashboard = ({
             </button>
           </div>
         </div>
+
+        {/* Phase bar */}
+        <PhaseBar projectId={containerId} initialPhase={projectPhase} />
 
         {/* Main content area */}
         <div className="flex-1 min-h-0">
