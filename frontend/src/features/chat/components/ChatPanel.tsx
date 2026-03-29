@@ -45,6 +45,15 @@ export function ChatPanel({ containerId }: ChatPanelProps) {
     loadHistory();
   }, [containerId, setMessages]);
 
+  // Watch for "Ask Guru Fix" messages from preview panel
+  const pendingFixMessage = useChatStore((s) => s.pendingFixMessage);
+  useEffect(() => {
+    if (pendingFixMessage && !isGenerating) {
+      send(pendingFixMessage);
+      useChatStore.getState().setPendingFixMessage(null);
+    }
+  }, [pendingFixMessage, isGenerating, send]);
+
   // Auto-scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

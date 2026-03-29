@@ -3,7 +3,7 @@
 import { usePreviewStore } from "../store";
 import { usePreview } from "../hooks/usePreview";
 import { useChatStore } from "@/features/chat/store";
-import { RefreshCw, AlertTriangle, Loader2, Wand2, Copy } from "lucide-react";
+import { RefreshCw, AlertTriangle, Loader2, Wand2, Copy, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
 
@@ -23,9 +23,9 @@ export function LivePreviewPanel({ containerId, onSendMessage }: LivePreviewProp
   const handleAskGuruFix = () => {
     const errorMsg = buildError || errors.map((e) => e.message).join("\n");
     const prompt = `Build Error - please fix this:\n\n${errorMsg}`;
-    // Copy to clipboard and notify user to paste in chat
-    navigator.clipboard.writeText(prompt);
-    toast.success("Error copied! Paste in chat and send to fix.", { duration: 3000 });
+    // Send directly to chat via Zustand store
+    useChatStore.getState().setPendingFixMessage(prompt);
+    toast.success("Sending error to Guru...", { duration: 1500 });
   };
 
   const handleCopyError = () => {
