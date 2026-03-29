@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@theme {
+  --color-surface-primary: #09090b;
+  --color-surface-secondary: #18181b;
+  --color-surface-tertiary: #27272a;
+  --color-border-default: #27272a;
+  --color-border-active: #3b82f6;
+  --color-text-primary: #fafafa;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #71717a;
+  --color-accent: #3b82f6;
+  --color-accent-hover: #2563eb;
+  --color-danger: #ef4444;
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+}
+
 @font-face {
   font-family: "XSpace";
   src: url("/xspace.ttf") format("truetype");
