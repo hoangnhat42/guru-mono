@@ -76,6 +76,13 @@ export const generationRoutes = new Hono()
 
                     // Invalidate shared runtime cache if backend files changed
                     invalidateProjectCache(containerId);
+
+                    // Auto-create version after AI changes files
+                    import("../../modules/projects/version.service").then(({ createVersion }) => {
+                      createVersion(containerId, undefined, lastAssistantId).catch((err) =>
+                        logger.error({ err }, "Auto-version failed")
+                      );
+                    });
                   }
                 }
 
