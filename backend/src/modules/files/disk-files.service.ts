@@ -40,36 +40,20 @@ export interface FileContentItem extends FileItem {
   children?: FileContentItem[];
 }
 
-// Copy template to create new project
+// Copy template to create new project — always uses v0 (shadcn/ui)
 export async function createProjectFromTemplate(
   projectId: string,
-  projectType: string,
+  _projectType: string,
   projectName: string
 ): Promise<void> {
   const projectDir = getSrcDir(projectId);
-
-  // Use v0 template as default (full shadcn/ui)
   const v0Template = join(TEMPLATES_DIR, "v0");
-  const typeTemplate = join(TEMPLATES_DIR, projectType);
 
-  // Create project directory
   await mkdir(projectDir, { recursive: true });
-
-  // Copy v0 template as base
   await cp(v0Template, projectDir, { recursive: true });
-  logger.info({ projectId, template: "v0" }, "Copied v0 template");
+  logger.info({ projectId }, "Copied v0 template");
 
-  // Overlay type-specific template (wms, crm) if exists
-  if (projectType !== "blank" && projectType !== "base") {
-    try {
-      await cp(typeTemplate, projectDir, { recursive: true, force: true });
-      logger.info({ projectId, template: projectType }, "Overlaid type template");
-    } catch {
-      logger.info({ projectId, projectType }, "No type template found, using v0 base");
-    }
-  }
-
-  // Replace project name in layout
+  // Replace project name
   await replaceInFiles(projectDir, "v0 App", projectName);
   await replaceInFiles(projectDir, "Created with v0", `${projectName} - Created with Guru`);
 
