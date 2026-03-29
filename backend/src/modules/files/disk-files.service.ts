@@ -102,10 +102,37 @@ async function replaceInFiles(dir: string, search: string, replace: string): Pro
   }
 }
 
-// Get file tree (paths only, no content)
+// Get file tree (paths only, no content) — includes both src/ and backend/
 export async function getFileTree(projectId: string): Promise<FileItem[]> {
   const srcDir = getSrcDir(projectId);
-  return buildTree(srcDir, srcDir);
+  const frontendTree = await buildTree(srcDir, srcDir);
+
+  // Also include backend/ if it exists
+  const backendDir = join(getProjectDir(projectId), "backend");
+  try {
+    await stat(backendDir);
+    const backendSrcDir = join(backendDir, "src");
+    const backendItems = await buildTree(backendSrcDir, backendSrcDir);
+    if (backendItems.length > 0) {
+      // Prefix all paths with "backend/src/" so read/write routes correctly
+      const prefixPaths = (items: FileItem[], prefix: string): FileItem[] =>
+        items.map((item) => ({
+          ...item,
+          path: `${prefix}/${item.path}`,
+          children: item.children ? prefixPaths(item.children, prefix) : undefined,
+        }));
+      frontendTree.push({
+        name: "backend",
+        path: "backend",
+        type: "directory",
+        children: prefixPaths(backendItems, "backend/src"),
+      });
+    }
+  } catch {
+    // No backend dir
+  }
+
+  return frontendTree;
 }
 
 async function buildTree(dir: string, rootDir: string): Promise<FileItem[]> {
