@@ -1,28 +1,55 @@
 "use client";
 
-import { Calendar, MoreHorizontal, Play, Square, Trash2 } from "lucide-react";
+import { Calendar, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Container } from "@/types/api";
-import {
-  deleteContainer,
-  getContainers,
-  startContainer,
-  stopContainer,
-} from "@/lib/api/client";
+import { deleteProject, getProjects } from "@/lib/api/client";
+
+interface Project {
+  id: string;
+  name: string;
+  projectType: string;
+  phase: string;
+  buildStatus: string;
+  previewUrl: string | null;
+  createdAt: string;
+}
+
+const phaseLabel: Record<string, string> = {
+  planning: "Planning",
+  frontend: "Frontend",
+  backend_confirm: "Backend Plan",
+  backend: "Backend",
+  complete: "Complete",
+};
+
+const phaseColor: Record<string, string> = {
+  planning: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
+  frontend: "bg-blue-500/20 text-blue-400 border-blue-500/30",
+  backend_confirm: "bg-purple-500/20 text-purple-400 border-purple-500/30",
+  backend: "bg-purple-500/20 text-purple-400 border-purple-500/30",
+  complete: "bg-green-500/20 text-green-400 border-green-500/30",
+};
+
+const buildStatusColor: Record<string, string> = {
+  pending: "bg-gray-500/20 text-gray-400 border-gray-500/30",
+  building: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
+  ready: "bg-green-500/20 text-green-400 border-green-500/30",
+  error: "bg-red-500/20 text-red-400 border-red-500/30",
+};
 
 export const ProjectsGrid = () => {
-  const [containers, setContainers] = useState<Container[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const fetchContainers = async () => {
+  const fetchProjects = async () => {
     try {
       setError(null);
-      const data = await getContainers();
-      setContainers(data);
+      const data = await getProjects();
+      setProjects(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch projects");
     } finally {
@@ -31,7 +58,7 @@ export const ProjectsGrid = () => {
   };
 
   useEffect(() => {
-    fetchContainers();
+    fetchProjects();
   }, []);
 
   useEffect(() => {
@@ -50,38 +77,13 @@ export const ProjectsGrid = () => {
     };
   }, []);
 
-  const handleProjectCreated = () => {
-    fetchContainers();
-  };
-
-  const handleStatusChange = () => {
-    fetchContainers();
-  };
-
-  const handleToggleStatus = async (container: Container) => {
-    setActionLoading(container.id);
+  const handleDeleteProject = async (project: Project) => {
+    setActionLoading(project.id);
     try {
-      if (container.status === "running") {
-        await stopContainer(container.id);
-      } else {
-        await startContainer(container.id);
-      }
-      fetchContainers();
+      await deleteProject(project.id);
+      fetchProjects();
     } catch (error) {
-      console.error("Failed to toggle container status:", error);
-    } finally {
-      setActionLoading(null);
-      setDropdownOpen(null);
-    }
-  };
-
-  const handleDeleteContainer = async (container: Container) => {
-    setActionLoading(container.id);
-    try {
-      await deleteContainer(container.id);
-      fetchContainers();
-    } catch (error) {
-      console.error("Failed to delete container:", error);
+      console.error("Failed to delete project:", error);
     } finally {
       setActionLoading(null);
       setDropdownOpen(null);
@@ -112,11 +114,11 @@ export const ProjectsGrid = () => {
       <div className="flex flex-col items-center justify-center h-64 gap-6">
         <div className="bg-red-500/10 backdrop-blur-md rounded-2xl border border-red-500/20 p-8 text-center shadow-xl max-w-md">
           <div className="text-red-400 text-xl font-semibold mb-2">
-            Docker likely not running
+            Failed to load projects
           </div>
           <div className="text-white/60 mb-4">{error}</div>
           <button
-            onClick={fetchContainers}
+            onClick={fetchProjects}
             className="px-6 py-3 bg-white text-black hover:bg-gray-100 rounded-lg transition-all duration-200 font-medium shadow-lg hover:shadow-xl cursor-pointer"
           >
             Retry
@@ -126,7 +128,7 @@ export const ProjectsGrid = () => {
     );
   }
 
-  if (containers.length === 0) {
+  if (projects.length === 0) {
     return (
       <div className="text-center py-16">
         <div className="max-w-md mx-auto">
@@ -153,7 +155,7 @@ export const ProjectsGrid = () => {
             assistance.
           </p>
           <button
-            onClick={handleProjectCreated}
+            onClick={fetchProjects}
             className="px-6 py-3 bg-white/10 hover:bg-white/15 text-white border border-white/20 hover:border-white/30 rounded-lg transition-all duration-200 font-medium backdrop-blur-sm cursor-pointer"
           >
             Create Your First Project
@@ -165,67 +167,57 @@ export const ProjectsGrid = () => {
 
   return (
     <div className="space-y-3">
-      {containers.map((container) => (
+      {projects.map((project) => (
         <div
-          key={container.id}
+          key={project.id}
           className="group relative bg-gray-900/60 hover:bg-gray-800/70 border border-gray-700/50 hover:border-gray-600/70 rounded-lg p-4 transition-all duration-200 backdrop-blur-sm"
         >
           <div className="flex items-center gap-4">
             <div className="relative flex-shrink-0">
               <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-blue-600 rounded-lg flex items-center justify-center shadow-sm">
-                <span className="text-white font-bold text-sm">D</span>
+                <span className="text-white font-bold text-sm">
+                  {(project.name || "P").charAt(0).toUpperCase()}
+                </span>
               </div>
-              <div
-                className={`absolute -top-1 -right-1 w-3 h-3 rounded-full border-2 border-gray-900 ${
-                  container.status === "running"
-                    ? "bg-green-400"
-                    : "bg-gray-500"
-                }`}
-              />
             </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-3 mb-1">
                 <h3 className="text-white font-medium text-base truncate">
-                  {container.name?.replace("/", "") ||
-                    `dec-nextjs-${container.id.slice(0, 8)}`}
+                  {project.name || "Untitled Project"}
                 </h3>
+                {project.projectType && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-white/10 text-white/70 border border-white/10">
+                    {project.projectType}
+                  </span>
+                )}
                 <span
-                  className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                    container.status === "running"
-                      ? "bg-green-500/20 text-green-400 border border-green-500/30"
-                      : "bg-gray-500/20 text-gray-400 border border-gray-500/30"
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                    phaseColor[project.phase] || "bg-gray-500/20 text-gray-400 border-gray-500/30"
                   }`}
                 >
-                  {container.status === "running" ? "Running" : "Exited"}
+                  {phaseLabel[project.phase] || project.phase}
+                </span>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                    buildStatusColor[project.buildStatus] || "bg-gray-500/20 text-gray-400 border-gray-500/30"
+                  }`}
+                >
+                  {project.buildStatus}
                 </span>
               </div>
 
               <div className="flex items-center gap-4 text-sm text-gray-400">
                 <div className="flex items-center gap-1">
                   <Calendar className="w-4 h-4" />
-                  <span>Created {formatDate(container.created)}</span>
+                  <span>Created {formatDate(project.createdAt)}</span>
                 </div>
-                {container.assignedPort && (
-                  <span>Port :{container.assignedPort}</span>
-                )}
-                <span>Next.js</span>
               </div>
             </div>
 
             <div className="flex items-center gap-2 flex-shrink-0">
-              {container.status !== "running" && (
-                <button
-                  onClick={() => handleToggleStatus(container)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600/20 hover:bg-green-600/30 text-green-400 border border-green-600/30 hover:border-green-500/50 rounded-md text-sm font-medium transition-all duration-200 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  Start
-                </button>
-              )}
-
               <a
-                href={`/projects/${container.id}`}
+                href={`/projects/${project.id}`}
                 className="px-4 py-1.5 bg-gray-700/50 hover:bg-gray-600/60 text-white border border-gray-600/50 hover:border-gray-500/70 rounded-md text-sm font-medium transition-all duration-200 cursor-pointer"
               >
                 Open Project
@@ -237,61 +229,27 @@ export const ProjectsGrid = () => {
                   onClick={(e) => {
                     e.stopPropagation();
                     setDropdownOpen(
-                      dropdownOpen === container.id ? null : container.id
+                      dropdownOpen === project.id ? null : project.id
                     );
                   }}
                 >
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
 
-                {dropdownOpen === container.id && (
+                {dropdownOpen === project.id && (
                   <div
                     ref={dropdownRef}
                     className="absolute right-0 top-full mt-1 w-36 bg-gray-800/90 backdrop-blur-xl border border-gray-600/30 rounded-lg shadow-xl z-[9999] py-1"
                   >
-                    {container.status === "running" ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleStatus(container);
-                        }}
-                        disabled={actionLoading === container.id}
-                        className="w-full text-left px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700/50 transition-all duration-200 flex items-center gap-2 disabled:opacity-50"
-                      >
-                        {actionLoading === container.id ? (
-                          <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                        ) : (
-                          <Square className="w-3.5 h-3.5" />
-                        )}
-                        Stop
-                      </button>
-                    ) : (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleStatus(container);
-                        }}
-                        disabled={actionLoading === container.id}
-                        className="w-full text-left px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700/50 transition-all duration-200 flex items-center gap-2 disabled:opacity-50"
-                      >
-                        {actionLoading === container.id ? (
-                          <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5" />
-                        )}
-                        Start
-                      </button>
-                    )}
-
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeleteContainer(container);
+                        handleDeleteProject(project);
                       }}
-                      disabled={actionLoading === container.id}
+                      disabled={actionLoading === project.id}
                       className="w-full text-left px-3 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all duration-200 flex items-center gap-2 disabled:opacity-50"
                     >
-                      {actionLoading === container.id ? (
+                      {actionLoading === project.id ? (
                         <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
                       ) : (
                         <Trash2 className="w-3.5 h-3.5" />
