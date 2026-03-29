@@ -68,6 +68,20 @@ export async function createProjectFromTemplate(
 
   // Replace {{PROJECT_NAME}} placeholder in all files
   await replaceInFiles(projectDir, "{{PROJECT_NAME}}", projectName);
+
+  // Write next.config.ts with basePath for preview serving
+  const nextConfig = `import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  output: "export",
+  basePath: "/preview/${projectId}",
+  images: { unoptimized: true },
+};
+
+export default nextConfig;
+`;
+  await writeFile(join(projectDir, "next.config.ts"), nextConfig, "utf-8");
+  logger.info({ projectId }, "Set basePath in next.config.ts");
 }
 
 async function replaceInFiles(dir: string, search: string, replace: string): Promise<void> {
