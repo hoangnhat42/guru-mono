@@ -21,7 +21,9 @@ export function createApp(deps: {
   // Global middleware
   app.use("*", requestId());
   app.use("*", loggerMiddleware());
-  app.use("*", secureHeaders());
+  app.use("*", secureHeaders({
+    xFrameOptions: false, // Allow iframe embedding for preview
+  }));
   app.use(
     "*",
     cors({
