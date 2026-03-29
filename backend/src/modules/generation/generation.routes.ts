@@ -30,10 +30,40 @@ export const generationRoutes = new Hono()
                   attachments
                 );
 
+                let lastAssistantContent = "";
+                let lastAssistantId = "";
+
                 for await (const chunk of messageStream) {
                   controller.enqueue(
                     encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`)
                   );
+
+                  // Track assistant content for file ops
+                  if (chunk.type === "assistant" || chunk.type === "done") {
+                    const data = chunk.data as { id: string; content: string };
+                    lastAssistantContent = data.content;
+                    lastAssistantId = data.id;
+                  }
+                }
+
+                // Execute file operations server-side
+                if (lastAssistantContent && lastAssistantId) {
+                  const opResults = await generationService.executeFileOperations(
+                    containerId,
+                    lastAssistantId,
+                    lastAssistantContent
+                  );
+
+                  if (opResults) {
+                    controller.enqueue(
+                      encoder.encode(
+                        `data: ${JSON.stringify({
+                          type: "file_operations",
+                          data: { operations: opResults, canUndo: opResults.every(r => r.status === "success") },
+                        })}\n\n`
+                      )
+                    );
+                  }
                 }
 
                 controller.enqueue(encoder.encode("data: [DONE]\n\n"));

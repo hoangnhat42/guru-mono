@@ -6,6 +6,8 @@ import { docker } from "../containers/containers.service";
 import * as fileService from "../files/files.service";
 import * as chatDb from "./chat-persistence";
 import { logger } from "../../lib/logger";
+import { parseOperations, hasOperations } from "./tag-parser";
+import * as transaction from "../files/transaction";
 
 const systemPromptTemplate = readFileSync(
   resolve(import.meta.dir, "../../utils/prompt.txt"),
@@ -212,4 +214,28 @@ export async function* sendMessageStream(
       timestamp: new Date().toISOString(),
     },
   };
+}
+
+export async function executeFileOperations(
+  containerId: string,
+  messageId: string,
+  assistantContent: string
+): Promise<transaction.OperationResult[] | null> {
+  if (!hasOperations(assistantContent)) return null;
+
+  const ops = parseOperations(assistantContent);
+  if (ops.length === 0) return null;
+
+  logger.info(
+    { containerId, messageId, opCount: ops.length },
+    "Executing file operations from AI response"
+  );
+
+  const { results } = await transaction.executeOperations(
+    containerId,
+    messageId,
+    ops
+  );
+
+  return results;
 }
