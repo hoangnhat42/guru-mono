@@ -4,22 +4,18 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 import { docker } from "../containers/containers.service";
 import * as fileService from "../files/files.service";
+import * as chatDb from "./chat-persistence";
 import { logger } from "../../lib/logger";
 
-const prompt = readFileSync(resolve(import.meta.dir, "../../utils/prompt.txt"), "utf-8");
+const systemPromptTemplate = readFileSync(
+  resolve(import.meta.dir, "../../utils/prompt.txt"),
+  "utf-8"
+);
 
 const openai = new OpenAI({
   apiKey: env.AI_API_KEY,
   baseURL: env.AI_BASE_URL,
 });
-
-export interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  timestamp: string;
-  attachments?: Attachment[];
-}
 
 export interface Attachment {
   type: "image" | "document";
@@ -29,79 +25,27 @@ export interface Attachment {
   size: number;
 }
 
-export interface ChatSession {
-  id: string;
-  containerId: string;
-  messages: Message[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-const chatSessions = new Map<string, ChatSession>();
-
-export async function createChatSession(
-  containerId: string
-): Promise<ChatSession> {
-  const sessionId = `${containerId}-${Date.now()}`;
-  const session: ChatSession = {
-    id: sessionId,
-    containerId,
-    messages: [],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  chatSessions.set(sessionId, session);
-  return session;
-}
-
-export function getChatSession(sessionId: string): ChatSession | undefined {
-  return chatSessions.get(sessionId);
-}
-
-export function getOrCreateChatSession(containerId: string): ChatSession {
-  const existingSession = Array.from(chatSessions.values()).find(
-    (session) => session.containerId === containerId
-  );
-
-  if (existingSession) {
-    return existingSession;
-  }
-
-  const sessionId = `${containerId}-${Date.now()}`;
-  const session: ChatSession = {
-    id: sessionId,
-    containerId,
-    messages: [],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  chatSessions.set(sessionId, session);
-  return session;
-}
+type MessageContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
 
 function buildMessageContent(
   message: string,
-  attachments: Attachment[] = []
-): any[] {
-  const content: any[] = [{ type: "text", text: message }];
+  messageAttachments: Attachment[] = []
+): MessageContentPart[] {
+  const content: MessageContentPart[] = [{ type: "text", text: message }];
 
-  for (const attachment of attachments) {
-    if (attachment.type === "image") {
+  for (const att of messageAttachments) {
+    if (att.type === "image") {
       content.push({
         type: "image_url",
-        image_url: {
-          url: `data:${attachment.mimeType};base64,${attachment.data}`,
-        },
+        image_url: { url: `data:${att.mimeType};base64,${att.data}` },
       });
-    } else if (attachment.type === "document") {
-      const decodedText = Buffer.from(attachment.data, "base64").toString(
-        "utf-8"
-      );
+    } else if (att.type === "document") {
+      const decoded = Buffer.from(att.data, "base64").toString("utf-8");
       content.push({
         type: "text",
-        text: `\n\nDocument "${attachment.name}" content:\n${decodedText}`,
+        text: `\n\nDocument "${att.name}" content:\n${decoded}`,
       });
     }
   }
@@ -109,43 +53,51 @@ function buildMessageContent(
   return content;
 }
 
-export async function sendMessage(
-  containerId: string,
-  userMessage: string,
-  attachments: Attachment[] = []
-): Promise<{ userMessage: Message; assistantMessage: Message }> {
-  const session = getOrCreateChatSession(containerId);
-
-  const userMsg: Message = {
-    id: `user-${Date.now()}`,
-    role: "user",
-    content: userMessage,
-    timestamp: new Date().toISOString(),
-    attachments: attachments.length > 0 ? attachments : undefined,
-  };
-
-  session.messages.push(userMsg);
-
+async function buildSystemPrompt(containerId: string): Promise<string> {
   const fileContentTree = await fileService.getFileContentTree(
     docker,
     containerId
   );
-
   const codeContext = JSON.stringify(fileContentTree, null, 2);
+  return `${systemPromptTemplate}\n\nCurrent codebase structure and content:\n${codeContext}`;
+}
 
-  const systemPrompt = `${prompt}
+export async function getOrCreateChatSession(containerId: string) {
+  const session = await chatDb.getOrCreateSession(containerId);
+  const msgs = await chatDb.getSessionMessages(containerId);
+  return {
+    id: session.id,
+    containerId,
+    messages: msgs,
+  };
+}
 
-Current codebase structure and content:
-${codeContext}`;
+export async function sendMessage(
+  containerId: string,
+  userMessage: string,
+  attachments: Attachment[] = []
+): Promise<{
+  userMessage: chatDb.MessageRecord;
+  assistantMessage: chatDb.MessageRecord;
+}> {
+  const session = await chatDb.getOrCreateSession(containerId);
+
+  const userMsgId = `user-${Date.now()}`;
+  await chatDb.saveMessage(session.id, {
+    id: userMsgId,
+    role: "user",
+    content: userMessage,
+    messageAttachments: attachments.length > 0 ? attachments : undefined,
+  });
+
+  const allMessages = await chatDb.getSessionMessages(containerId);
+  const systemPrompt = await buildSystemPrompt(containerId);
 
   const openaiMessages = [
     { role: "system" as const, content: systemPrompt },
-    ...session.messages.map((msg) => ({
+    ...allMessages.map((msg) => ({
       role: msg.role as "user" | "assistant",
-      content:
-        msg.role === "user" && msg.attachments
-          ? buildMessageContent(msg.content, msg.attachments)
-          : msg.content,
+      content: msg.content,
     })),
   ];
 
@@ -158,60 +110,63 @@ ${codeContext}`;
     completion.choices[0]?.message?.content ||
     "Sorry, I could not generate a response.";
 
-  const assistantMsg: Message = {
-    id: `assistant-${Date.now()}`,
+  const assistantMsgId = `assistant-${Date.now()}`;
+  await chatDb.saveMessage(session.id, {
+    id: assistantMsgId,
     role: "assistant",
     content: assistantContent,
+    model: env.AI_MODEL,
+  });
+
+  const userMsg: chatDb.MessageRecord = {
+    id: userMsgId,
+    role: "user",
+    content: userMessage,
     timestamp: new Date().toISOString(),
   };
 
-  session.messages.push(assistantMsg);
-  session.updatedAt = new Date().toISOString();
-
-  return {
-    userMessage: userMsg,
-    assistantMessage: assistantMsg,
+  const assistantMsg: chatDb.MessageRecord = {
+    id: assistantMsgId,
+    role: "assistant",
+    content: assistantContent,
+    timestamp: new Date().toISOString(),
+    model: env.AI_MODEL,
   };
+
+  return { userMessage: userMsg, assistantMessage: assistantMsg };
 }
 
 export async function* sendMessageStream(
   containerId: string,
   userMessage: string,
   attachments: Attachment[] = []
-): AsyncGenerator<{ type: "user" | "assistant" | "done"; data: any }> {
-  const session = getOrCreateChatSession(containerId);
+): AsyncGenerator<{ type: "user" | "assistant" | "done"; data: unknown }> {
+  const session = await chatDb.getOrCreateSession(containerId);
 
-  const userMsg: Message = {
-    id: `user-${Date.now()}`,
+  const userMsgId = `user-${Date.now()}`;
+  await chatDb.saveMessage(session.id, {
+    id: userMsgId,
+    role: "user",
+    content: userMessage,
+    messageAttachments: attachments.length > 0 ? attachments : undefined,
+  });
+
+  const userMsg: chatDb.MessageRecord = {
+    id: userMsgId,
     role: "user",
     content: userMessage,
     timestamp: new Date().toISOString(),
-    attachments: attachments.length > 0 ? attachments : undefined,
   };
-
-  session.messages.push(userMsg);
   yield { type: "user", data: userMsg };
 
-  const fileContentTree = await fileService.getFileContentTree(
-    docker,
-    containerId
-  );
-
-  const codeContext = JSON.stringify(fileContentTree, null, 2);
-
-  const systemPrompt = `${prompt}
-
-Current codebase structure and content:
-${codeContext}`;
+  const allMessages = await chatDb.getSessionMessages(containerId);
+  const systemPrompt = await buildSystemPrompt(containerId);
 
   const openaiMessages = [
     { role: "system" as const, content: systemPrompt },
-    ...session.messages.map((msg) => ({
+    ...allMessages.map((msg) => ({
       role: msg.role as "user" | "assistant",
-      content:
-        msg.role === "user" && msg.attachments
-          ? buildMessageContent(msg.content, msg.attachments)
-          : msg.content,
+      content: msg.content,
     })),
   ];
 
@@ -240,15 +195,21 @@ ${codeContext}`;
     }
   }
 
-  const finalAssistantMsg: Message = {
+  // Save final assistant message to DB
+  await chatDb.saveMessage(session.id, {
     id: assistantId,
     role: "assistant",
     content: assistantContent,
-    timestamp: new Date().toISOString(),
+    model: env.AI_MODEL,
+  });
+
+  yield {
+    type: "done",
+    data: {
+      id: assistantId,
+      role: "assistant",
+      content: assistantContent,
+      timestamp: new Date().toISOString(),
+    },
   };
-
-  session.messages.push(finalAssistantMsg);
-  session.updatedAt = new Date().toISOString();
-
-  yield { type: "done", data: finalAssistantMsg };
 }
