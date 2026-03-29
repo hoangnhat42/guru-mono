@@ -6,6 +6,7 @@ import { usePreviewStore } from "@/features/preview/store";
 import { useEditorStore } from "@/features/editor/store";
 import { useStreamingChat } from "../hooks/useStreamingChat";
 import { getChatHistory } from "@/lib/api/client";
+import { MessageRenderer } from "./MessageRenderer";
 import { Send } from "lucide-react";
 
 interface ChatPanelProps {
@@ -107,13 +108,13 @@ export function ChatPanel({ containerId }: ChatPanelProps) {
             className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
           >
             <div
-              className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${
+              className={`max-w-[90%] rounded-xl px-3 py-2 ${
                 msg.role === "user"
-                  ? "bg-blue-600 text-white"
-                  : "bg-zinc-800 text-zinc-200"
+                  ? "bg-blue-600 text-white text-sm"
+                  : "bg-zinc-800/50 text-zinc-200"
               }`}
             >
-              <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+              <MessageRenderer content={msg.content} role={msg.role} />
               {msg.isStreaming && (
                 <span className="inline-block w-1.5 h-4 bg-blue-400 animate-pulse ml-0.5" />
               )}
