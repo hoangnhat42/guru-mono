@@ -100,6 +100,7 @@ export const projectRoutes = new Hono()
           400
         );
       }
+      await projectService.scaffoldBackend(id, project.name);
       const updated = await projectService.updateProject(id, { phase: "backend" });
       return c.json({ data: updated });
     }

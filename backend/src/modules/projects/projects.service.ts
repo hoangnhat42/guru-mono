@@ -1,7 +1,10 @@
 import { eq } from "drizzle-orm";
+import { cp, mkdir, readdir, readFile, writeFile } from "fs/promises";
+import { join } from "path";
 import { db } from "../../db";
 import { projects } from "../../db/schema";
 import { AppError } from "../../lib/errors";
+import { logger } from "../../lib/logger";
 import * as diskFiles from "../files/disk-files.service";
 import * as buildWorker from "./build-worker";
 import { v4 as uuidv4 } from "uuid";
@@ -91,4 +94,33 @@ export async function triggerBuild(id: string) {
   const project = await getProject(id);
   await buildWorker.queueBuild(project.id);
   return { message: "Build queued", projectId: id };
+}
+
+export async function scaffoldBackend(projectId: string, projectName: string) {
+  const projectDir = diskFiles.getProjectDir(projectId);
+  const backendDir = join(projectDir, "backend");
+  const templateDir = join(process.cwd(), "templates", "backend", "base");
+
+  await mkdir(backendDir, { recursive: true });
+  await cp(templateDir, backendDir, { recursive: true });
+
+  // Replace placeholders
+  async function replaceInDir(dir: string, search: string, replace: string) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory() && entry.name !== "node_modules") {
+        await replaceInDir(fullPath, search, replace);
+      } else if (entry.name.match(/\.(ts|json|md)$/)) {
+        const content = await readFile(fullPath, "utf-8");
+        if (content.includes(search)) {
+          await writeFile(fullPath, content.replaceAll(search, replace));
+        }
+      }
+    }
+  }
+
+  await replaceInDir(backendDir, "{{PROJECT_NAME}}", projectName);
+
+  logger.info({ projectId }, "Backend scaffolded from template");
 }
