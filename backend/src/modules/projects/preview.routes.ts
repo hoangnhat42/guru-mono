@@ -62,19 +62,26 @@ export const previewRoutes = new Hono()
     }
 
     // Serve the static file
-    // c.req.path includes the full path; strip /preview/{projectId} prefix
     let requestedPath = c.req.path.replace(/^\/preview\/[^/]+/, "") || "/";
     if (requestedPath === "/" || requestedPath === "") requestedPath = "/index.html";
 
     const filePath = join(outDir, requestedPath);
+    const basePath = `/preview/${projectId}`;
 
     try {
       const fileStat = await stat(filePath);
       if (fileStat.isDirectory()) {
-        // Try index.html in directory
         const indexPath = join(filePath, "index.html");
-        const content = await readFile(indexPath);
-        return c.body(content, 200, { "Content-Type": "text/html; charset=utf-8" });
+        let content = await readFile(indexPath, "utf-8");
+        content = rewriteAssetPaths(content, basePath);
+        return c.html(content);
+      }
+
+      // HTML files get asset path rewriting
+      if (requestedPath.endsWith(".html")) {
+        let content = await readFile(filePath, "utf-8");
+        content = rewriteAssetPaths(content, basePath);
+        return c.html(content);
       }
 
       const content = await readFile(filePath);
@@ -83,13 +90,20 @@ export const previewRoutes = new Hono()
     } catch {
       // Fallback to index.html for SPA routing
       try {
-        const indexContent = await readFile(join(outDir, "index.html"));
-        return c.body(indexContent, 200, { "Content-Type": "text/html; charset=utf-8" });
+        let content = await readFile(join(outDir, "index.html"), "utf-8");
+        content = rewriteAssetPaths(content, basePath);
+        return c.html(content);
       } catch {
         return c.text("Not found", 404);
       }
     }
   });
+
+function rewriteAssetPaths(html: string, basePath: string): string {
+  // Rewrite absolute paths to include the preview base path
+  // Use regex to replace all /_next/ and other root-relative paths
+  return html.replace(/(href|src)="\/(?!\/)/g, `$1="${basePath}/`);
+}
 
 function getContentType(path: string): string {
   const ext = path.split(".").pop()?.toLowerCase();

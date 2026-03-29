@@ -1,7 +1,7 @@
 "use client";
 
-import { Group, Panel, Separator } from "react-resizable-panels";
 import { useWorkspaceStore } from "../store";
+import { useState, useRef, useCallback, useEffect } from "react";
 
 interface WorkspaceLayoutProps {
   chatPanel: React.ReactNode;
@@ -15,49 +15,68 @@ export function WorkspaceLayout({
   previewPanel,
 }: WorkspaceLayoutProps) {
   const viewMode = useWorkspaceStore((s) => s.viewMode);
+  const [chatWidth, setChatWidth] = useState(350);
+  const isDragging = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  if (viewMode === "preview") {
-    return (
-      <Group orientation="horizontal" id="workspace-preview">
-        <Panel defaultSize={30} minSize={20} maxSize={45}>
-          {chatPanel}
-        </Panel>
-        <Separator className="w-1.5 bg-surface-tertiary hover:bg-accent transition-colors" />
-        <Panel defaultSize={70} minSize={30}>
-          {previewPanel}
-        </Panel>
-      </Group>
-    );
-  }
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    isDragging.current = true;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  }, []);
 
-  if (viewMode === "editor") {
-    return (
-      <Group orientation="horizontal" id="workspace-editor">
-        <Panel defaultSize={30} minSize={20} maxSize={45}>
-          {chatPanel}
-        </Panel>
-        <Separator className="w-1.5 bg-surface-tertiary hover:bg-accent transition-colors" />
-        <Panel defaultSize={70} minSize={30}>
-          {editorPanel}
-        </Panel>
-      </Group>
-    );
-  }
+  useEffect(() => {
+    function handleMouseMove(e: MouseEvent) {
+      if (!isDragging.current || !containerRef.current) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const newWidth = Math.max(250, Math.min(600, e.clientX - rect.left));
+      setChatWidth(newWidth);
+    }
 
-  // Split view (default)
+    function handleMouseUp() {
+      isDragging.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, []);
+
+  const rightPanel =
+    viewMode === "editor"
+      ? editorPanel
+      : viewMode === "split"
+      ? (
+          <div className="flex h-full">
+            <div className="flex-1 h-full border-r border-zinc-800">
+              {editorPanel}
+            </div>
+            <div className="flex-1 h-full">{previewPanel}</div>
+          </div>
+        )
+      : previewPanel;
+
   return (
-    <Group orientation="horizontal" id="workspace-split">
-      <Panel defaultSize={25} minSize={15} maxSize={40}>
+    <div ref={containerRef} className="flex h-full">
+      {/* Chat panel — fixed width, resizable */}
+      <div style={{ width: chatWidth, minWidth: 250 }} className="h-full shrink-0">
         {chatPanel}
-      </Panel>
-      <Separator className="w-1.5 bg-surface-tertiary hover:bg-accent transition-colors" />
-      <Panel defaultSize={40} minSize={25}>
-        {editorPanel}
-      </Panel>
-      <Separator className="w-1.5 bg-surface-tertiary hover:bg-accent transition-colors" />
-      <Panel defaultSize={35} minSize={20}>
-        {previewPanel}
-      </Panel>
-    </Group>
+      </div>
+
+      {/* Resize handle */}
+      <div
+        onMouseDown={handleMouseDown}
+        className="w-1 bg-zinc-800 hover:bg-blue-500 cursor-col-resize shrink-0 transition-colors"
+      />
+
+      {/* Right panel */}
+      <div className="flex-1 h-full min-w-0">{rightPanel}</div>
+    </div>
   );
 }
