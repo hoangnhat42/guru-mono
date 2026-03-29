@@ -3,6 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { v4 as uuidv4 } from "uuid";
 import * as containerService from "./containers.service";
 import * as monitor from "./container-monitor";
+import * as pool from "./container-pool";
 import { containerParamsSchema } from "./containers.schema";
 
 export const containerRoutes = new Hono()
@@ -12,6 +13,27 @@ export const containerRoutes = new Hono()
   })
 
   .post("/create", async (c) => {
+    const pooled = await pool.acquireContainer();
+
+    if (pooled) {
+      // Got a pre-warmed container from pool
+      monitor.startMonitoring(pooled.dockerContainerId);
+      return c.json({
+        success: true,
+        containerId: pooled.dockerContainerId,
+        container: {
+          id: pooled.containerId,
+          containerId: pooled.dockerContainerId,
+          status: "running",
+          port: pooled.port,
+          url: `http://localhost:${pooled.port}`,
+          createdAt: new Date().toISOString(),
+          type: "Next.js App",
+        },
+      });
+    }
+
+    // Fallback: create on demand
     const containerId = uuidv4();
     try {
       const imageName = await containerService.buildImage(containerId);
@@ -19,9 +41,7 @@ export const containerRoutes = new Hono()
         imageName,
         containerId
       );
-      // Start error monitoring
       monitor.startMonitoring(container.id);
-
       return c.json({
         success: true,
         containerId: container.id,
@@ -97,4 +117,8 @@ export const containerRoutes = new Hono()
         message: "Container deleted successfully",
       });
     }
-  );
+  )
+
+  .get("/pool/status", async (c) => {
+    return c.json({ success: true, pool: pool.getPoolStatus() });
+  });

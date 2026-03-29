@@ -7,6 +7,7 @@ import { fileRoutes } from "./modules/files/files.routes";
 import { generationRoutes } from "./modules/generation/generation.routes";
 import { projectRoutes } from "./modules/projects/projects.routes";
 import { createApp } from "./app";
+import { initPool } from "./modules/containers/container-pool";
 
 const app = createApp({
   containerRoutes,
@@ -14,6 +15,9 @@ const app = createApp({
   generationRoutes,
   projectRoutes,
 });
+
+// Start container pool in background (don't await — it's slow)
+initPool().catch((err) => logger.error({ err }, "Pool init failed"));
 
 logger.info(
   { port: env.PORT, env: env.NODE_ENV },
