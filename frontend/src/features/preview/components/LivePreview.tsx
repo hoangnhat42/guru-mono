@@ -21,7 +21,10 @@ export function LivePreviewPanel({ containerId, onSendMessage }: LivePreviewProp
   const apiErrors = usePreviewStore((s) => s.apiErrors);
   const { refresh } = usePreview(containerId);
 
+  const isGenerating = useChatStore((s) => s.isGenerating);
+
   const handleAskGuruFix = () => {
+    if (isGenerating) return;
     let errorMsg = "";
     if (buildError) {
       errorMsg = `Frontend Build Error:\n${buildError}`;
@@ -124,10 +127,11 @@ export function LivePreviewPanel({ containerId, onSendMessage }: LivePreviewProp
                 <div className="flex items-center gap-2 px-4 py-3 border-t border-zinc-800 bg-zinc-900/50">
                   <button
                     onClick={handleAskGuruFix}
-                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium text-white transition-colors"
+                    disabled={isGenerating}
+                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-sm font-medium text-white transition-colors"
                   >
                     <Wand2 size={14} />
-                    Ask Guru Fix
+                    {isGenerating ? "Guru is working..." : "Ask Guru Fix"}
                   </button>
                   <button
                     onClick={handleCopyError}
