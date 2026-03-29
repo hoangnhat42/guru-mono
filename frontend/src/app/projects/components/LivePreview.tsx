@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Container, getContainers } from "../../../lib/backend/api";
+import type { Container } from "@/types/api";
+import { getContainers } from "@/lib/api/client";
 
 interface LivePreviewProps {
   containerId: string;

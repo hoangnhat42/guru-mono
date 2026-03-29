@@ -2,12 +2,12 @@
 
 import { Code, ExternalLink, Play, Square, Trash2 } from "lucide-react";
 import { useState } from "react";
+import type { Container } from "@/types/api";
 import {
-  Container,
   deleteContainer,
   startContainer,
   stopContainer,
-} from "../../../lib/backend/api";
+} from "@/lib/api/client";
 
 interface ProjectCardProps {
   container: Container;

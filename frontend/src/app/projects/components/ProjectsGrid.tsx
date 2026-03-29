@@ -2,13 +2,13 @@
 
 import { Calendar, MoreHorizontal, Play, Square, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { Container } from "@/types/api";
 import {
-  Container,
   deleteContainer,
   getContainers,
   startContainer,
   stopContainer,
-} from "../../../lib/backend/api";
+} from "@/lib/api/client";
 
 export const ProjectsGrid = () => {
   const [containers, setContainers] = useState<Container[]>([]);
