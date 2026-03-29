@@ -47,6 +47,21 @@ export const fileRoutes = new Hono()
     }
   )
 
+  .post(
+    "/:containerId/undo",
+    zValidator("param", fileParamsSchema),
+    async (c) => {
+      const { containerId } = c.req.valid("param");
+      const snapshotService = await import("./snapshot.service");
+      const messageId = await snapshotService.getLatestUndoableMessageId(containerId);
+      if (!messageId) {
+        throw AppError.badRequest("Nothing to undo");
+      }
+      const result = await snapshotService.restoreSnapshots(containerId, messageId);
+      return c.json({ success: true, ...result });
+    }
+  )
+
   // === Backward-compatible routes (used by current frontend) ===
   .get("/:containerId/files", async (c) => {
     const containerId = c.req.param("containerId");

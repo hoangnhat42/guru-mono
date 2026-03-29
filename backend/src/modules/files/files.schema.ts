@@ -22,3 +22,7 @@ export const addDependencyBodySchema = z.object({
   packageName: z.string().min(1),
   isDev: z.boolean().default(false),
 });
+
+export const undoParamsSchema = z.object({
+  containerId: z.string().min(1),
+});
