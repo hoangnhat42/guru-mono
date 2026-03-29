@@ -23,26 +23,55 @@ async function fetchApi<T>(
   return response.json();
 }
 
-// Container endpoints
+// Project endpoints (file-based)
+export async function createProject(input: {
+  name: string;
+  description?: string;
+  projectType: string;
+}) {
+  return fetchApi<{ data: { id: string; name: string; previewUrl: string; buildStatus: string } }>(
+    "/api/v1/projects",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function getProjects() {
+  const res = await fetchApi<{ data: Array<{ id: string; name: string; projectType: string; phase: string; buildStatus: string; previewUrl: string | null; createdAt: string }> }>(
+    "/api/v1/projects"
+  );
+  return res.data;
+}
+
+export async function getProject(id: string) {
+  const res = await fetchApi<{ data: { id: string; name: string; buildStatus: string; previewUrl: string | null } }>(
+    `/api/v1/projects/${id}`
+  );
+  return res.data;
+}
+
+export async function getBuildStatus(projectId: string) {
+  const res = await fetchApi<{ data: { buildStatus: string; previewUrl: string | null } }>(
+    `/api/v1/projects/${projectId}/build/status`
+  );
+  return res.data;
+}
+
+export async function triggerBuild(projectId: string) {
+  return fetchApi<{ data: { message: string } }>(
+    `/api/v1/projects/${projectId}/build`,
+    { method: "POST" }
+  );
+}
+
+// Legacy container endpoints (backward compat)
 export async function getContainers() {
   const res = await fetchApi<{ success: boolean; containers: import("@/types/api").Container[] }>(
     "/containers"
   );
   return res.containers;
-}
-
-export async function createContainer() {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 120_000); // 2min timeout for Docker build
-
-  try {
-    return await fetchApi<{ success: boolean; containerId: string; container: Record<string, unknown> }>(
-      "/containers/create",
-      { method: "POST", signal: controller.signal }
-    );
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 export async function startContainer(containerId: string) {

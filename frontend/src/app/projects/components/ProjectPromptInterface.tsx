@@ -4,7 +4,7 @@ import { Paperclip, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "react-hot-toast";
-import { createContainer } from "@/lib/api/client";
+import { createProject } from "@/lib/api/client";
 
 interface ProjectPromptInterfaceProps {
   selectedTemplate: string;
@@ -33,15 +33,18 @@ export const ProjectPromptInterface = ({
     });
 
     try {
-      const containerResponse = await createContainer();
-      const containerId = containerResponse.containerId;
+      const result = await createProject({
+        name: promptInput.trim().slice(0, 100) || "My Project",
+        description: promptInput.trim(),
+        projectType: selectedTemplate?.toLowerCase() || "blank",
+      });
 
       toast.success("Project created! Redirecting...", {
         duration: 2000,
       });
 
       router.push(
-        `/projects/${containerId}?prompt=${encodeURIComponent(
+        `/projects/${result.data.id}?prompt=${encodeURIComponent(
           promptInput.trim()
         )}`
       );

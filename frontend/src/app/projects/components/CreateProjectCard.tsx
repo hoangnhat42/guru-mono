@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { createContainer } from "@/lib/api/client";
+import { createProject } from "@/lib/api/client";
 
 interface CreateProjectCardProps {
   onProjectCreated: () => void;
@@ -16,7 +16,10 @@ export const CreateProjectCard = ({
   const handleCreateProject = async () => {
     setIsCreating(true);
     try {
-      await createContainer();
+      await createProject({
+        name: "New Project",
+        projectType: "next.js",
+      });
       onProjectCreated();
     } catch (error) {
       console.error("Failed to create project:", error);
@@ -43,11 +46,10 @@ export const CreateProjectCard = ({
             </div>
             <div className="text-center">
               <span className="text-lg font-semibold text-white mb-2 block">
-                Creating project... (the first time will take a bit longer due
-                to container setup)
+                Creating project...
               </span>
               <span className="text-sm text-white/60">
-                Setting up your container
+                Setting up your project
               </span>
             </div>
           </div>
@@ -67,7 +69,7 @@ export const CreateProjectCard = ({
                 Start a new Next.js application
                 <br />
                 <span className="text-white/50">
-                  with Docker containerization
+                  with file-based preview
                 </span>
               </span>
             </div>

@@ -2,34 +2,35 @@
 
 import { useEffect, useCallback } from "react";
 import { usePreviewStore } from "../store";
-import { getContainers } from "@/lib/api/client";
+import { getBuildStatus } from "@/lib/api/client";
 
 export function usePreview(containerId: string) {
   const { setContainerUrl, addError, setLoading } = usePreviewStore();
 
-  // Poll for container URL
+  // Poll for build status and set preview URL
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
-    async function checkContainer() {
+    async function checkBuild() {
       try {
-        const containers = await getContainers();
-        const container = containers.find(
-          (c) => c.id === containerId || c.name?.includes(containerId)
-        );
-        if (container?.url) {
-          setContainerUrl(container.url);
+        const status = await getBuildStatus(containerId);
+        if (status.buildStatus === "ready") {
+          setContainerUrl(`${API_URL}/preview/${containerId}`);
+          setLoading(false);
+        } else {
+          setContainerUrl(`${API_URL}/preview/${containerId}`);
+          setLoading(true);
         }
       } catch {
         // Will retry
       }
     }
 
-    checkContainer();
-    interval = setInterval(checkContainer, 5000);
+    checkBuild();
+    const interval = setInterval(checkBuild, 3000);
 
     return () => clearInterval(interval);
-  }, [containerId, setContainerUrl]);
+  }, [containerId, setContainerUrl, setLoading]);
 
   // Listen for iframe postMessage errors
   useEffect(() => {

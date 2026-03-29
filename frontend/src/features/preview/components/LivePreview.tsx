@@ -41,7 +41,7 @@ export function LivePreviewPanel({ containerId }: LivePreviewProps) {
         {isLoading && !containerUrl && (
           <div className="absolute inset-0 flex items-center justify-center bg-surface-secondary">
             <div className="text-text-muted text-sm animate-pulse">
-              Waiting for container...
+              Building project...
             </div>
           </div>
         )}
