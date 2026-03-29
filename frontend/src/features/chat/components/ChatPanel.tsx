@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { useChatStore } from "../store";
 import { useStreamingChat } from "../hooks/useStreamingChat";
 import { getChatHistory } from "@/lib/api/client";
-import { MessageList } from "./MessageList";
-import { ChatInput } from "@/app/create/components/ChatInput";
-import { useState } from "react";
+import { Send } from "lucide-react";
 
 interface ChatPanelProps {
   containerId: string;
@@ -14,9 +12,10 @@ interface ChatPanelProps {
 
 export function ChatPanel({ containerId }: ChatPanelProps) {
   const [inputValue, setInputValue] = useState("");
+  const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { messages, isGenerating, setMessages } = useChatStore();
-  const { send, cancel } = useStreamingChat(containerId);
+  const { send } = useStreamingChat(containerId);
 
   // Load chat history on mount
   useEffect(() => {
@@ -38,17 +37,17 @@ export function ChatPanel({ containerId }: ChatPanelProps) {
     loadHistory();
   }, [containerId, setMessages]);
 
-  const handleSend = useCallback(
-    (attachments?: File[]) => {
-      const text = inputValue.trim();
-      if (!text && !attachments?.length) return;
+  // Auto-scroll to bottom
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
-      // TODO: convert File[] to Attachment[] with base64 encoding
-      send(text);
-      setInputValue("");
-    },
-    [inputValue, send]
-  );
+  const handleSend = useCallback(() => {
+    const text = inputValue.trim();
+    if (!text || isGenerating) return;
+    send(text);
+    setInputValue("");
+  }, [inputValue, isGenerating, send]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -60,40 +59,78 @@ export function ChatPanel({ containerId }: ChatPanelProps) {
     [handleSend]
   );
 
-  const formatMessageContent = useCallback(
-    (content: string): React.ReactNode[] => {
-      return content
-        .split("\n")
-        .filter((line) => line.trim())
-        .map((line, i) => (
-          <p key={i} className="mb-1">
-            {line}
-          </p>
-        ));
-    },
-    []
-  );
+  // Auto-resize textarea
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (textarea) {
+      textarea.style.height = "auto";
+      textarea.style.height = Math.min(textarea.scrollHeight, 120) + "px";
+    }
+  }, [inputValue]);
 
   return (
-    <div className="flex flex-col h-full bg-surface-primary">
-      <div className="p-3 border-b border-border-default">
-        <h2 className="text-sm font-medium text-text-primary">Chat</h2>
+    <div className="flex flex-col h-full bg-zinc-950">
+      {/* Header */}
+      <div className="shrink-0 px-4 py-3 border-b border-zinc-800">
+        <h2 className="text-sm font-medium text-zinc-300">Chat</h2>
       </div>
 
-      <MessageList
-        containerId={containerId}
-        formatMessageContent={formatMessageContent}
-      />
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 min-h-0">
+        {messages.length === 0 && (
+          <div className="text-center text-zinc-500 text-sm mt-8">
+            <p>Describe what you want to build.</p>
+            <p className="mt-1 text-zinc-600">AI will help you plan and create it.</p>
+          </div>
+        )}
 
-      <div className="p-3 border-t border-border-default">
-        <ChatInput
-          inputValue={inputValue}
-          setInputValue={setInputValue}
-          onSendMessage={handleSend}
-          textareaRef={textareaRef}
-          onKeyDown={handleKeyDown}
-          disabled={isGenerating}
-        />
+        {messages.map((msg) => (
+          <div
+            key={msg.id}
+            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+          >
+            <div
+              className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${
+                msg.role === "user"
+                  ? "bg-blue-600 text-white"
+                  : "bg-zinc-800 text-zinc-200"
+              }`}
+            >
+              <div className="whitespace-pre-wrap break-words">{msg.content}</div>
+              {msg.isStreaming && (
+                <span className="inline-block w-1.5 h-4 bg-blue-400 animate-pulse ml-0.5" />
+              )}
+            </div>
+          </div>
+        ))}
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Input */}
+      <div className="shrink-0 px-4 py-3 border-t border-zinc-800">
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={textareaRef}
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Describe your app..."
+            rows={1}
+            disabled={isGenerating}
+            className="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white placeholder-zinc-500 resize-none focus:outline-none focus:border-blue-500 disabled:opacity-50"
+          />
+          <button
+            onClick={handleSend}
+            disabled={!inputValue.trim() || isGenerating}
+            className="shrink-0 p-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-30 disabled:hover:bg-blue-600 rounded-lg transition-colors"
+          >
+            {isGenerating ? (
+              <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+              <Send size={16} className="text-white" />
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );
