@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState } from "react";
 import { useChatStore } from "../store";
+import { usePreviewStore } from "@/features/preview/store";
 import { useStreamingChat } from "../hooks/useStreamingChat";
 import { getChatHistory } from "@/lib/api/client";
 import { Send } from "lucide-react";
@@ -17,8 +18,13 @@ export function ChatPanel({ containerId }: ChatPanelProps) {
   const { messages, isGenerating, setMessages } = useChatStore();
   const { send } = useStreamingChat(containerId);
 
-  // Load chat history on mount
+  // Clear state and load history when project changes
   useEffect(() => {
+    // Clear old project state immediately
+    useChatStore.getState().clearMessages();
+    usePreviewStore.getState().setContainerUrl(null);
+    usePreviewStore.getState().setLoading(true);
+
     async function loadHistory() {
       try {
         const res = await getChatHistory(containerId);
