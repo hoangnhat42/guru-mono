@@ -118,7 +118,7 @@ export const db = drizzle(sql, { schema });
         const columnsRaw = match[2];
 
         const columns: string[] = [];
-        const colMatches = columnsRaw.matchAll(/(\w+):\s*(serial|text|boolean|integer|timestamp|varchar)\("(\w+)"\)([^,]*)/g);
+        const colMatches = columnsRaw.matchAll(/(\w+):\s*(serial|text|boolean|integer|timestamp|varchar)\("(\w+)"(?:,\s*\{[^}]*\})?\)([^,]*)/g);
         for (const col of colMatches) {
           const colName = col[3];
           const colType = col[2];
