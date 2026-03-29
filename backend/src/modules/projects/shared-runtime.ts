@@ -120,9 +120,12 @@ async function loadProjectApp(projectId: string): Promise<Hono> {
         }
 
         if (columns.length > 0) {
-          const createSQL = `CREATE TABLE IF NOT EXISTS ${tableName} (${columns.join(", ")})`;
+          // Drop and recreate to handle schema changes between projects
+          // TODO: use per-project schema prefix for production isolation
+          await sql.unsafe(`DROP TABLE IF EXISTS ${tableName} CASCADE`);
+          const createSQL = `CREATE TABLE ${tableName} (${columns.join(", ")})`;
           await sql.unsafe(createSQL);
-          logger.info({ projectId, tableName }, "Table created/verified");
+          logger.info({ projectId, tableName }, "Table created");
         }
       }
 
