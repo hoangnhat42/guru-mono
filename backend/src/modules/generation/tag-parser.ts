@@ -28,15 +28,34 @@ export function parseOperations(content: string): FileOperation[] {
 
   let match: RegExpExecArray | null;
 
+  // Protected files that AI must NOT overwrite
+  const PROTECTED_FILES = new Set([
+    "package.json",
+    "next.config.ts",
+    "next.config.mjs",
+    "next.config.js",
+    "tsconfig.json",
+    "postcss.config.mjs",
+    "bun.lock",
+  ]);
+
   // Parse writes
   while ((match = patterns.write.exec(content)) !== null) {
+    const filePath = match[1];
+    const fileName = filePath.split("/").pop() || "";
+
+    // Skip protected config files
+    if (PROTECTED_FILES.has(fileName) && !filePath.startsWith("backend/")) {
+      continue;
+    }
+
     let fileContent = match[2].trim();
     // Strip markdown code fences that AI sometimes wraps around code
     fileContent = fileContent.replace(/^```(?:typescript|tsx|jsx|javascript|css|json|html|ts|js)?\n?/i, "");
     fileContent = fileContent.replace(/\n?```\s*$/, "");
     ops.push({
       type: "write",
-      path: match[1],
+      path: filePath,
       content: fileContent.trim(),
     });
   }

@@ -44,7 +44,17 @@ Available Icons: import { Plus, Trash2, Check, X, Search, Filter, Edit, Save, ..
 
 ## Writing Code — CRITICAL FORMAT
 
-When you write code, wrap it in <dec-write> tags. Do NOT use markdown code fences inside the tags:
+When you write code, wrap it in <dec-write> tags. Do NOT use markdown code fences inside the tags.
+
+NEVER modify these config files — they are managed by the platform:
+- package.json (frontend or backend) — platform auto-installs deps
+- next.config.ts / next.config.mjs — platform manages basePath and output settings
+- tsconfig.json — platform configured
+- postcss.config.mjs — platform configured
+- globals.css — only modify the content BELOW the @import and @theme sections
+If a build error is about missing packages, just fix the code to not use that package or use an available alternative.
+
+Format:
 
 <dec-write path="src/app/page.tsx">
 "use client";
