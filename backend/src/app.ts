@@ -7,6 +7,7 @@ import { loggerMiddleware } from "./middleware/logger";
 import { requestId } from "./middleware/request-id";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
+import { sharedRuntime } from "./modules/projects/shared-runtime";
 
 export function createApp(deps: {
   containerRoutes: Hono;
@@ -55,6 +56,9 @@ export function createApp(deps: {
   app.route("/api/v1/containers", deps.containerRoutes);
   app.route("/api/v1/files", deps.fileRoutes);
   app.route("/api/v1/generate", deps.generationRoutes);
+
+  // Shared backend runtime for user-generated APIs
+  app.route("/runtime", sharedRuntime);
 
   // Preview serving (before backward-compat routes)
   app.route("/preview", deps.previewRoutes);

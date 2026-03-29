@@ -4,6 +4,26 @@ import { join } from "path";
 import { getOutDir, hasBuiltOutput } from "../files/disk-files.service";
 
 export const previewRoutes = new Hono()
+  .all("/:projectId/api/*", async (c) => {
+    // Proxy API requests to shared runtime
+    const projectId = c.req.param("projectId");
+    const apiPath = c.req.path.replace(`/preview/${projectId}/api`, "");
+
+    // Forward to shared runtime
+    const { sharedRuntime } = await import("./shared-runtime");
+    const url = new URL(c.req.url);
+    url.pathname = `/${projectId}/api${apiPath}`;
+
+    const newRequest = new Request(url.toString(), {
+      method: c.req.method,
+      headers: c.req.raw.headers,
+      body: c.req.method !== "GET" && c.req.method !== "HEAD"
+        ? c.req.raw.body
+        : undefined,
+    });
+
+    return sharedRuntime.fetch(newRequest);
+  })
   .get("/:projectId{.+}/*", async (c) => {
     const projectId = c.req.param("projectId");
     const outDir = getOutDir(projectId);
