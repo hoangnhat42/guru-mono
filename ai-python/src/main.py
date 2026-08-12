@@ -74,12 +74,24 @@ async def lifespan(app: FastAPI):
     logger.info("[shutdown] Done")
 
 
-app = FastAPI(title="GURU AI Service", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
-
 from src.api.routes import router
 from src.api.pipeline_route import router as pipeline_router
 from src.api.websocket import router as ws_router
-app.include_router(router)
-app.include_router(pipeline_router)
-app.include_router(ws_router)
+
+
+def create_app() -> FastAPI:
+    application = FastAPI(title="GURU AI Service", lifespan=lifespan)
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    application.include_router(router)
+    application.include_router(pipeline_router)
+    application.include_router(ws_router)
+    return application
+
+
+app = create_app()

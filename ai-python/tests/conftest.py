@@ -1,10 +1,8 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 from starlette.testclient import TestClient
-from unittest.mock import AsyncMock
 
 from src.main import create_app
-from src.events.bus import ConversationEventBus
 
 
 @pytest.fixture
@@ -17,11 +15,6 @@ async def client(app):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
-
-
-@pytest.fixture
-def event_bus():
-    return ConversationEventBus()
 
 
 @pytest.fixture
