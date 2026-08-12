@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Guru</title>
+    <meta name="description" content="Guru — Build your Operating System" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Guard: prevent navigation outside the preview basename.
+      // If a raw <a href="/..."> or window.location change escapes the
+      // base path, rewrite it so the iframe stays within the generated app.
+      (function () {
+        var base = document.querySelector('base')?.getAttribute('href') || '';
+        if (!base) {
+          // Vite injects BASE_URL into import.meta.env but we can also
+          // derive it from the <script> src or the current pathname.
+          var m = location.pathname.match(/^(\/containers\/[^/]+\/preview\/)/);
+          if (m) base = m[1];
+        }
+        if (!base || base === '/') return; // not running under proxy
+
+        // Intercept clicks on <a> tags that use absolute paths without the base
+        document.addEventListener('click', function (e) {
+          var anchor = e.target.closest ? e.target.closest('a') : null;
+          if (!anchor) return;
+          var href = anchor.getAttribute('href');
+          if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+          // Skip external links
+          if (/^https?:\/\//.test(href)) return;
+          // If the href is absolute and doesn't start with our base, rewrite it
+          if (href.startsWith('/') && !href.startsWith(base)) {
+            e.preventDefault();
+            var newPath = base + href.replace(/^\//, '');
+            history.pushState(null, '', newPath);
+            // Dispatch popstate so React Router picks up the change
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          }
+        }, true);
+      })();
+    </script>
+  </body>
+</html>
