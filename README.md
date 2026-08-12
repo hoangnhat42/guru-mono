@@ -174,9 +174,7 @@ guru-mono/
 │   ├── src/knowledge/           pgvector-backed knowledge retrieval
 │   └── instructions/            Prompt and phase guidance
 ├── docs/                        Design and implementation notes
-├── docker-compose.yml           Local runtime topology
-├── deploy.sh                    Environment-specific deployment script
-└── deploy_nginx.sh              Environment-specific Nginx deployment helper
+└── docker-compose.yml           Local runtime topology
 ```
 
 ## API surface
@@ -225,7 +223,4 @@ bun run dev
 - The current control plane allows up to 20 active project processes, cleans up
   idle processes after three hours, and applies a process-local limit of 20 LLM
   requests per user per hour.
-- `deploy.sh` and `deploy_nginx.sh` contain environment-specific server
-  assumptions. Review them before use; the Compose quick start does not invoke
-  either script.
 - This repository currently does not include a license file.
