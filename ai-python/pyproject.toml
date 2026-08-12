@@ -3,27 +3,27 @@ name = "guru-ai"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115,<1.0",
-    "uvicorn[standard]>=0.34",
-    "pydantic>=2.10,<3.0",
-    "pydantic-settings>=2.6",
-    "structlog>=24.4",
-    "python-dotenv>=1.0",
-    "httpx>=0.28",
-    "sse-starlette>=3.2",
-    "cachetools>=5.5",
-    "asyncpg>=0.30",
-    "docker>=7.0,<8.0",
-    "pgvector>=0.3,<1.0",
-    "openhands-sdk>=1.14.0",
-    "openhands-tools>=1.14.0",
+    "fastapi>=0.141.1,<1.0",
+    "uvicorn[standard]>=0.52.1",
+    "pydantic>=2.13.4,<3.0",
+    "pydantic-settings>=2.15.0",
+    "structlog>=26.1.0",
+    "python-dotenv>=1.2.2",
+    "httpx>=0.28.1",
+    "sse-starlette>=3.4.8",
+    "cachetools>=7.1.7",
+    "asyncpg>=0.31.0",
+    "docker>=7.2.0,<8.0",
+    "pgvector>=0.5.0,<1.0",
+    "openhands-sdk>=1.41.0",
+    "openhands-tools>=1.41.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0",
-    "pytest-asyncio>=0.24",
-    "respx>=0.22",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "respx>=0.23.1",
 ]
 
 [tool.pytest.ini_options]
