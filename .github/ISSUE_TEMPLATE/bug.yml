@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a reproducible problem in GURU Mono
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping improve GURU. Remove credentials and personal data from logs.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Frontend workspace
+        - Go control plane
+        - Python AI service
+        - Docker or generated sandbox
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Provide minimal steps, expected behavior, and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the commit, OS, Docker version, and relevant runtime versions.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots
+      description: Optional. Redact tokens, keys, passwords, and personal data.
+  - type: checkboxes
+    id: security
+    attributes:
+      label: Security check
+      options:
+        - label: This report does not disclose a vulnerability or credential.
+          required: true

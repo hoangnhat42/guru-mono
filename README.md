@@ -1,5 +1,8 @@
 # GURU Mono
 
+[![CI](https://github.com/hoangnhat42/guru-mono/actions/workflows/ci.yml/badge.svg)](https://github.com/hoangnhat42/guru-mono/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 GURU is a self-hosted AI full-stack development workspace. A user describes an
 application in chat, reviews the generated specification, and works with the
 result in an integrated editor, console, and live preview. Generated projects
@@ -223,4 +226,13 @@ bun run dev
 - The current control plane allows up to 20 active project processes, cleans up
   idle processes after three hours, and applies a process-local limit of 20 LLM
   requests per user per hour.
-- This repository currently does not include a license file.
+
+## Community
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+- Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
+- Project decisions and maintainer roles are described in
+  [GOVERNANCE.md](GOVERNANCE.md).
+- Community support is best effort; see [SUPPORT.md](SUPPORT.md).
+
+GURU Mono is available under the [MIT License](LICENSE).
